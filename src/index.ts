@@ -3,6 +3,7 @@
 import { Hono, type Context } from 'hono';
 import { getSignedCookie, setSignedCookie } from 'hono/cookie';
 import type { Policy } from './agent.ts';
+import { priceCart, type CartLine } from './catalogue.ts';
 import { sha256, type Env } from './desk.ts';
 
 export { Desk } from './desk.ts';
@@ -76,13 +77,17 @@ app.post('/api/chat/:id/messages', async (c) => {
 
 /** Lets a visitor try the chat: creates a failed delivery in the sandbox. */
 app.post('/api/demo', async (c) => {
-  const { reason, language } = await c.req.json<{ reason?: string; language?: string }>().catch(() => ({ reason: '', language: '' }));
+  const { reason, language, lines } = await c.req.json<{ reason?: string; language?: string; lines?: CartLine[] }>()
+    .catch(() => ({ reason: '', language: '', lines: [] }));
+  const { items, total } = priceCart(Array.isArray(lines) ? lines.slice(0, 20) : []);
+  if (!items.length) return c.json({ error: 'The order has no products.' }, 400);
   const desk = await mainDesk(c.env);
   if (!(await desk.allowDemo())) return c.json({ error: 'Too many demo chats this hour. Please try later.' }, 429);
   const chat = await desk.createTest(
     pick(reason, ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
     pick(language, ['en', 'hinglish', 'hi', 'ta']),
     'Demo Customer',
+    { brand: 'Shopi', cod_amount: total, items: items.map(({ product, qty }) => ({ sku: product.id, name: product.name, qty })) },
   );
   return c.json(chat, 201);
 });

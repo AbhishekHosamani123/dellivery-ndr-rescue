@@ -3,26 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NDR ops console</title>
-  <link rel="stylesheet" href="./style.css">
+  <title>Dellivery Rescue console</title>
+  <link rel="stylesheet" href="./console.css">
 </head>
 <body>
   <main class="login" id="login" hidden>
-    <h1>NDR ops console</h1>
     <form id="loginForm">
+      <h1>Dellivery Rescue console</h1>
+      <p class="muted">Staff only. Customers do not have access.</p>
       <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
       <button class="primary">Log in</button>
       <p class="error" role="alert" hidden></p>
+      <p><a href="/">Back to the shop</a></p>
     </form>
   </main>
 
   <div class="console" id="console" hidden>
+    <div class="sidebar">
+      <div class="store"><b>D</b><div><strong>Dellivery</strong><small>NDR rescue desk</small></div></div>
+      <nav id="views" aria-label="Views">
+        <button data-status="">Overview</button>
+        <h2>Operations</h2>
+        <button data-status="needs_ops">Needs ops <span class="badge" id="waiting" hidden></span></button>
+        <button data-status="open">Chatting</button>
+        <button data-status="waiting">Not contacted</button>
+        <h2>Outcomes</h2>
+        <button data-status="rescued">Rescued</button>
+        <button data-status="resolved">Resolved</button>
+        <button data-status="closed">Closed</button>
+        <button data-status="opted_out">Opted out</button>
+        <h2>Settings</h2>
+        <button id="brandRules">Brand rules</button>
+      </nav>
+      <a href="/">Open the shop</a>
+    </div>
     <header class="topbar">
-      <h1>NDR ops console</h1>
+      <p>Dellivery / <b id="where">Overview</b></p>
       <span id="notice" role="status"></span>
-      <button id="contactNext">Contact next 20</button>
-      <button id="brandRules">Brand rules</button>
+      <span class="synced" id="synced">Connecting</span>
+      <button class="primary" id="contactNext">Contact next 20</button>
     </header>
+    <main class="board">
+    <h1>Failed Delivery Control Center</h1>
     <section class="metrics" id="metrics" aria-label="Metrics"></section>
     <form class="filters" id="filters">
       <input name="q" placeholder="Search name or AWB" aria-label="Search name or AWB">
@@ -53,6 +75,7 @@
       </div>
       <section class="detail" id="detail"><p class="muted">Choose a shipment to see its chat and timeline.</p></section>
     </div>
+    </main>
   </div>
 
   <dialog id="rules">

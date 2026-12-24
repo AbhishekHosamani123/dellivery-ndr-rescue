@@ -68,16 +68,14 @@ function drawMetrics(m) {
   ];
   // Redraw only on change, so a refresh never takes focus from the button.
   const key = JSON.stringify(items);
+  $('waiting').textContent = m.needsOps;
+  $('waiting').hidden = !m.needsOps;
   if (key !== drawnMetrics) $('metrics').replaceChildren(...items.map(([value, label]) => {
     // "Needs ops" is the desk's to-do list, so it opens that list.
     const opens = label === 'Needs ops';
     const node = el(opens ? 'button' : 'div', { className: `metric ${label.startsWith('Rescued') ? 'main' : ''}` },
       el('b', { textContent: value }), el('span', { textContent: label }));
-    if (opens) node.addEventListener('click', () => {
-      $('filters').elements.status.value = 'needs_ops';
-      page = 1;
-      refreshQuietly();
-    });
+    if (opens) node.addEventListener('click', () => showView('needs_ops'));
     return node;
   }));
   drawnMetrics = key;
@@ -173,6 +171,23 @@ function drawDetail(d) {
   ].filter(Boolean));
 }
 
+function showView(status) {
+  $('filters').elements.status.value = status;
+  page = 1;
+  markView();
+  refreshQuietly();
+}
+
+/** Keeps the side menu in step with the status filter. */
+function markView() {
+  const status = $('filters').elements.status.value;
+  for (const button of $('views').querySelectorAll('[data-status]')) {
+    const current = button.dataset.status === status;
+    button.setAttribute('aria-current', current);
+    if (current) $('where').textContent = button.firstChild.textContent.trim();
+  }
+}
+
 async function refresh() {
   const query = new URLSearchParams([...new FormData($('filters')), ['page', page]].filter(([, value]) => value));
   const wanted = selected;
@@ -185,7 +200,14 @@ async function refresh() {
   drawList(list);
   if (detail && wanted === selected) drawDetail(detail);
 }
-const refreshQuietly = () => refresh().catch((error) => { $('notice').textContent = error.message; });
+const refreshQuietly = () => refresh().then(() => synced(true), (error) => {
+  $('notice').textContent = error.message;
+  synced(false);
+});
+function synced(ok) {
+  $('synced').className = `synced ${ok ? '' : 'behind'}`;
+  $('synced').textContent = ok ? `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Not updated';
+}
 
 $('loginForm').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -204,6 +226,7 @@ $('loginForm').addEventListener('submit', async (event) => {
 let typing;
 $('filters').addEventListener('input', () => {
   clearTimeout(typing);
+  markView();
   typing = setTimeout(() => { page = 1; refreshQuietly(); }, 250);
 });
 $('filters').addEventListener('submit', (event) => event.preventDefault());
@@ -245,5 +268,11 @@ $('rules').addEventListener('close', () => {
   });
 });
 
+$('views').addEventListener('click', ({ target }) => {
+  const button = target.closest('[data-status]');
+  if (button) showView(button.dataset.status);
+});
+
+markView();
 refreshQuietly();
 setInterval(() => document.hidden || $('console').hidden || refreshQuietly(), REFRESH_MS);

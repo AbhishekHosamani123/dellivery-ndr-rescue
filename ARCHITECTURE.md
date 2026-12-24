@@ -10,7 +10,7 @@ flowchart LR
         A -->|masked text only| L[LLM on Workers AI]
         D --- S[(SQLite)]
     end
-    C[Customer web chat] --> W
+    C[Demo shop and customer chat] --> W
     O[Ops console] --> W
     D -->|saved decisions| TMS
 ```
@@ -27,7 +27,9 @@ flowchart LR
 | `src/replies.ts` | Every sentence the agent can say, in four languages |
 | `src/tms.ts` | TMS client: retries, rate limit and idempotency |
 | `src/dates.ts` | Which dates and slots can be booked |
-| `web/` | The start page (React), customer chat and ops console (plain JavaScript), built by Vite |
+| `src/catalogue.ts` | The demo shop's products, prices and search. Shared, so the server sets the price |
+| `web/shop/` | The demo shop and its chat panel (React) |
+| `web/console.*`, `web/chat.*` | The ops console and the plain customer chat (JavaScript), built by Vite |
 
 ## What happens when a customer writes
 

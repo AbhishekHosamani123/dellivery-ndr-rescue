@@ -10,10 +10,11 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 
 ## Try it in two minutes
 
-1. Open the live site, choose a reason and start a chat as the customer.
-2. Reply in any of the four languages, for example `kal shaam ko bhej do`, then `haan`.
-3. Open the console, search for `Demo Customer`, and see the chat, the timeline and the TMS update.
-4. Press **Take over**, reply as the desk, then hand the chat back.
+1. Open the live site. It is a demo shop called Shopi. Add a product to the cart and place a cash on delivery order.
+2. On the order page, choose a reason and press **Fail this delivery**. The agent opens a chat. To skip the shopping, use **Try it without shopping** on the home page.
+3. Reply in any of the four languages, for example `kal shaam ko bhej do`, then `haan`.
+4. Open the console, search for `Demo Customer`, and see the chat, the timeline and the TMS update.
+5. Press **Take over**, reply as the desk, then hand the chat back.
 
 ## Feature status
 
@@ -44,7 +45,7 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Unit tests | 36 of 36 |
+| Unit tests | 44 of 44 |
 | 300 sample conversations, rules only, simulated TMS | 300 of 300 |
 | 10 difficult conversations on the live site, with the real LLM and TMS sandbox | 10 of 10, after fixing 2 failures |
 
@@ -66,11 +67,15 @@ npm run eval:live -- https://dellivery-ndr-rescue.two27.workers.dev
 
 To deploy: `npm run deploy -- --secrets-file .dev.vars`.
 
+The shop follows the design and workflow of an earlier project of mine, [Shopi](https://github.com/AbhishekHosamani123/shopi-ai-commerce-platform). No files were copied from it: the code and drawings here are new.
+
 The split-flap board on the start page is [React Bits](https://reactbits.dev) SplitFlapText ([licence](web/react-bits/LICENSE.md)). `.mcp.json` and `components.json` connect Claude Code on Windows to the React Bits registry. The app does not need them.
 
 ## Known limits
 
 - The chat is a web page, not real WhatsApp.
+- The shop is a front door for the demo. Its cart and orders stay in the browser, its product search uses rules and not AI, and no payment is taken.
+- The TMS sandbox makes up its own product for each test delivery. The shop's product, brand and amount are kept only on our side.
 - The 2,000 seeded deliveries are not contacted automatically. New ones are. Use **Contact next 20** for the old ones.
 - Unusual address formats may be read wrongly. The customer sees the address and must confirm it before it is saved.
 - The free Cloudflare plan covers roughly 1,200 AI readings a day. After that the agent continues with rules only.
@@ -80,7 +85,7 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 
 | Date | Tool | Used for |
 |---|---|---|
-| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP |
+| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop and dark console from my earlier design |
 | In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates |
 
 What AI got wrong during the build, and how it was caught:

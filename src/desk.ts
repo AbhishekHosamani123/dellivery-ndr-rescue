@@ -271,9 +271,10 @@ export class Desk extends DurableObject<Env> {
   }
 
   /** Creates a new failed delivery in the sandbox and starts its chat. */
-  async createTest(reason: string, language: string, name: string): Promise<{ id: string; awb: string } | null> {
+  async createTest(reason: string, language: string, name: string, order?: Partial<NdrEvent>): Promise<{ id: string; awb: string } | null> {
     const event = await this.tms().createTestNdr({ reason_code: reason, language, customer_name: name }, crypto.randomUUID());
-    this.saveEvent(event);
+    // The sandbox always invents its own product, so orders from the demo shop keep their own details here.
+    this.saveEvent({ ...event, ...order });
     const started = await this.start(event.awb, true);
     return started && { id: started.id, awb: event.awb };
   }
