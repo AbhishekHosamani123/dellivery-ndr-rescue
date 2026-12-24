@@ -46,7 +46,7 @@ app.post('/api/eval/conversations', async (c) => {
     return c.json({ error: 'Send "awb" and "tms_api_key".' }, 400);
   }
   const desk = await deskForKey(c.env, body.tms_api_key);
-  const started = await desk.start(body.awb).catch(() => undefined);
+  const started = await desk.start(body.awb, true).catch(() => undefined);
   if (started === undefined) return c.json({ error: 'The TMS did not answer or refused the key.' }, 502);
   if (!started) return c.json({ error: 'No NDR found for this AWB.' }, 404);
   return c.json({ conversation_id: started.id, messages: started.messages.map(({ text }) => ({ text })) }, 201);

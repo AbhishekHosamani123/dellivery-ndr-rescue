@@ -28,7 +28,7 @@ const LANDMARK_NEAR = /\b(?:near|opposite|opp\.?|behind|next to|beside|in front 
 const LANDMARK_AFTER = /([^,.।\n]+?)\s*(?:\bke (?:paas|pass|pas|saamne|samne|peeche|piche|bagal)\b|के (?:पास|सामने|पीछे|बगल)|அருகில்|எதிரில்|பின்னால்|பக்கத்தில்)/i;
 
 /** Clauses that are about something other than the address. */
-const NOT_ADDRESS = /(?:\b(?:tomorrow|today|morning|afternoon|evening|deliver|please|thanks|kal|parso|parson|aaj|subah|dopahar|shaam|bhej|galat|wrong|missing|sorry|yes|haan|incomplete)\b|कल|परसों|आज|सुबह|दोपहर|शाम|गलत|भेज|धन्यवाद|நாளை|இன்று|காலை|மதியம்|மாலை|தவறு)/i;
+const NOT_ADDRESS = /(?:\b(?:tomorrow|today|morning|afternoon|evening|deliver|please|thanks|days?|din|baje|am|pm|rs|rupees|kal|parso|parson|aaj|subah|dopahar|shaam|bhej|galat|wrong|missing|sorry|yes|haan|incomplete)\b|कल|दिन|बजे|परसों|आज|सुबह|दोपहर|शाम|गलत|भेज|धन्यवाद|நாளை|இன்று|காலை|மதியம்|மாலை|தவறு)/i;
 
 const tidy = (text: string) => text.replace(/\s+/g, ' ').replace(/^[\s,:;-]+|[\s,:;-]+$/g, '').trim();
 

@@ -95,8 +95,12 @@ export class Desk extends DurableObject<Env> {
 
   // Conversations
 
-  /** Starts a chat for a shipment. Returns null when the TMS has no NDR for it. */
-  async start(awb: string): Promise<{ id: string; messages: Message[] } | null> {
+  /**
+   * Starts a chat for a shipment. Returns null when the TMS has no NDR for it.
+   * Sandbox test deliveries all share one phone number, so an opt-out on one
+   * test (`isTest`) must not silence the others.
+   */
+  async start(awb: string, isTest = false): Promise<{ id: string; messages: Message[] } | null> {
     return this.oneAtATime(awb, async () => {
       let event = this.savedEvent(awb);
       if (!event) {
@@ -118,7 +122,7 @@ export class Desk extends DurableObject<Env> {
         language: policy.languages.includes(wanted) ? wanted : policy.languages[0] ?? 'en',
         status: 'open', asked: 'want', draft: {}, outcomes: [], unclear: 0,
       };
-      const blocked = !!this.first('SELECT 1 AS x FROM opted_out WHERE customer = ?', await customerId(event));
+      const blocked = !isTest && !!this.first('SELECT 1 AS x FROM opted_out WHERE customer = ?', await customerId(event));
       const now = Date.now();
       if (blocked) c.status = 'opted_out';
       const opening = blocked ? [] : open(c);
@@ -270,7 +274,7 @@ export class Desk extends DurableObject<Env> {
   async createTest(reason: string, language: string, name: string): Promise<{ id: string; awb: string } | null> {
     const event = await this.tms().createTestNdr({ reason_code: reason, language, customer_name: name }, crypto.randomUUID());
     this.saveEvent(event);
-    const started = await this.start(event.awb);
+    const started = await this.start(event.awb, true);
     return started && { id: started.id, awb: event.awb };
   }
 
@@ -566,8 +570,5 @@ export async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Identifies a customer across orders without keeping the phone number in this table.
- * Sandbox test deliveries all share one phone number, so the name is part of it.
- */
+/** Identifies a customer across orders without keeping the phone number in this table. */
 const customerId = (event: NdrEvent) => sha256(`${event.customer.phone}:${event.customer.name.toLowerCase()}`);

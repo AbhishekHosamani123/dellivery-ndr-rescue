@@ -103,7 +103,12 @@ export async function respond(c: Conversation, message: string, tools: Tools): P
   const problem = await updateDraft(c, message, facts, tools);
   if (problem) return progress(c, problem);
 
-  if (facts.confirm === 'yes' && c.asked === 'confirm' && !facts.changed) return progress(c, await commit(c, tools));
+  if (c.asked === 'confirm' && !facts.changed) {
+    // Repeating the same request, as in "I don't want it, take it back", confirms it.
+    const repeated = (facts.cancel && !!c.draft.cancel)
+      || (facts.confirm !== 'no' && !c.draft.cancel && !!(facts.date || facts.slot || facts.payOnline));
+    if (facts.confirm === 'yes' || repeated) return progress(c, await commit(c, tools));
+  }
 
   // The brand does not allow this change, so a person has to decide.
   if ((c.draft.cancel && !c.policy.allowCancel) || (c.draft.prepaid && !c.policy.allowPrepaid)) {
