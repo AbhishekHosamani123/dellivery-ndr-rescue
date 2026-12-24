@@ -10,27 +10,46 @@ export interface Product {
   gender: 'men' | 'women' | 'all';
   price: number;
   was: number;
-  colour: string;
+  /** How many photos it has in web/public/photos. */
+  photos: number;
   about: string;
 }
 
 export const PRODUCTS: Product[] = [
-  { id: 'linen-shirt', name: 'Linen Summer Shirt', kind: 'shirt', group: 'clothing', gender: 'men', price: 599, was: 999, colour: '#7fb2e5', about: 'Light, breathable linen for hot days.' },
-  { id: 'oxford-shirt', name: 'Classic Oxford Shirt', kind: 'shirt', group: 'clothing', gender: 'men', price: 799, was: 1299, colour: '#e9eef6', about: 'A button-down shirt that suits office and evenings.' },
-  { id: 'check-shirt', name: 'Checked Casual Shirt', kind: 'shirt', group: 'clothing', gender: 'women', price: 549, was: 899, colour: '#e58f7f', about: 'Soft brushed cotton with a relaxed cut.' },
-  { id: 'plain-tee', name: 'Everyday Cotton T-Shirt', kind: 't-shirt', group: 'clothing', gender: 'men', price: 349, was: 599, colour: '#3f4a5f', about: 'Heavy cotton that keeps its shape.' },
-  { id: 'crop-tee', name: 'Relaxed Fit T-Shirt', kind: 't-shirt', group: 'clothing', gender: 'women', price: 399, was: 699, colour: '#f1b6c8', about: 'A loose fit in soft jersey cotton.' },
-  { id: 'slim-jeans', name: 'Slim Fit Jeans', kind: 'jeans', group: 'clothing', gender: 'men', price: 1199, was: 1999, colour: '#3d5f94', about: 'Stretch denim that moves with you.' },
-  { id: 'wide-jeans', name: 'Wide Leg Jeans', kind: 'jeans', group: 'clothing', gender: 'women', price: 1299, was: 2199, colour: '#86a8d3', about: 'High waist with a wide, easy leg.' },
-  { id: 'bomber', name: 'Light Bomber Jacket', kind: 'jacket', group: 'clothing', gender: 'men', price: 1899, was: 2999, colour: '#5d6b45', about: 'A thin layer for cool evenings.' },
-  { id: 'wrap-dress', name: 'Floral Wrap Dress', kind: 'dress', group: 'clothing', gender: 'women', price: 1099, was: 1899, colour: '#c4588a', about: 'A knee-length dress with a tie waist.' },
-  { id: 'day-dress', name: 'Cotton Day Dress', kind: 'dress', group: 'clothing', gender: 'women', price: 899, was: 1499, colour: '#5fae9d', about: 'Easy cotton with side pockets.' },
-  { id: 'run-shoe', name: 'Feather Running Shoes', kind: 'sneaker', group: 'footwear', gender: 'all', price: 1499, was: 2499, colour: '#e0463b', about: 'Light shoes with a cushioned sole.' },
-  { id: 'court-shoe', name: 'White Court Sneakers', kind: 'sneaker', group: 'footwear', gender: 'all', price: 1299, was: 2199, colour: '#e6e9ef', about: 'A clean everyday sneaker.' },
-  { id: 'derby', name: 'Leather Derby Shoes', kind: 'formal-shoe', group: 'footwear', gender: 'men', price: 1999, was: 3299, colour: '#6b4128', about: 'Polished leather for work and weddings.' },
-  { id: 'tote', name: 'Canvas Tote Bag', kind: 'bag', group: 'accessories', gender: 'women', price: 499, was: 899, colour: '#d9a441', about: 'Strong canvas with an inside pocket.' },
-  { id: 'backpack', name: 'City Backpack', kind: 'bag', group: 'accessories', gender: 'all', price: 1399, was: 2299, colour: '#39506e', about: 'Fits a 15-inch laptop and a day of things.' },
-  { id: 'steel-watch', name: 'Steel Minimal Watch', kind: 'watch', group: 'accessories', gender: 'all', price: 1799, was: 2999, colour: '#59616e', about: 'A slim watch with a steel case.' },
+  { id: 'linen-shirt', name: 'White Linen Shirt', kind: 'shirt', group: 'clothing', gender: 'men', price: 599, was: 999, photos: 2, about: 'Breathable linen with a band collar and short sleeves.' },
+  { id: 'cotton-shirt', name: 'Olive Relaxed Cotton Shirt', kind: 'shirt', group: 'clothing', gender: 'men', price: 749, was: 1299, photos: 1, about: 'A loose open-neck shirt for warm days.' },
+  { id: 'chambray-shirt', name: 'Blue Chambray Shirt', kind: 'shirt', group: 'clothing', gender: 'men', price: 899, was: 1499, photos: 1, about: 'A light denim-look shirt that works tucked in or open.' },
+  { id: 'maroon-shirt', name: 'Maroon Textured Shirt', kind: 'shirt', group: 'clothing', gender: 'men', price: 1099, was: 1799, photos: 2, about: 'Textured weave with wooden buttons.' },
+  { id: 'blue-tee', name: 'Washed Blue T-Shirt', kind: 't-shirt', group: 'clothing', gender: 'all', price: 349, was: 699, photos: 1, about: 'Soft cotton with a round neck.' },
+  { id: 'green-tee', name: 'Leaf Green T-Shirt', kind: 't-shirt', group: 'clothing', gender: 'all', price: 349, was: 699, photos: 1, about: 'Soft cotton with a round neck.' },
+  { id: 'beige-tee', name: 'Sand Everyday T-Shirt', kind: 't-shirt', group: 'clothing', gender: 'men', price: 399, was: 799, photos: 1, about: 'A plain tee in a warm sand shade.' },
+  { id: 'stripe-tee', name: 'Black and White Striped Tee', kind: 't-shirt', group: 'clothing', gender: 'women', price: 449, was: 899, photos: 1, about: 'Bold stripes in stretchy cotton.' },
+  { id: 'red-tee', name: 'Red Ringer Tee', kind: 't-shirt', group: 'clothing', gender: 'women', price: 499, was: 899, photos: 1, about: 'Contrast collar and cuffs with a small chest pocket.' },
+  { id: 'slim-jeans', name: 'Slim Indigo Jeans', kind: 'jeans', group: 'clothing', gender: 'men', price: 1199, was: 1999, photos: 1, about: 'Slim fit in deep indigo with some stretch.' },
+  { id: 'dark-jeans', name: 'Dark Straight Jeans', kind: 'jeans', group: 'clothing', gender: 'men', price: 1299, was: 2199, photos: 1, about: 'A straight leg in dark blue denim.' },
+  { id: 'denim-shorts', name: 'Frayed Denim Shorts', kind: 'jeans', group: 'clothing', gender: 'women', price: 799, was: 1399, photos: 1, about: 'High-waist shorts with a frayed hem.' },
+  { id: 'wind-jacket', name: 'Blue Windbreaker', kind: 'jacket', group: 'clothing', gender: 'men', price: 1499, was: 2499, photos: 2, about: 'A light two-tone jacket with a hood and a chest zip.' },
+  { id: 'leather-jacket', name: 'Black Biker Jacket', kind: 'jacket', group: 'clothing', gender: 'women', price: 2999, was: 4999, photos: 2, about: 'A cropped biker jacket with quilted shoulders.' },
+  { id: 'denim-jacket', name: 'Classic Denim Jacket', kind: 'jacket', group: 'clothing', gender: 'women', price: 1699, was: 2799, photos: 2, about: 'A relaxed blue denim jacket with chest pockets.' },
+  { id: 'polka-dress', name: 'White Polka Dress', kind: 'dress', group: 'clothing', gender: 'women', price: 999, was: 1699, photos: 1, about: 'A strappy summer dress with small dots.' },
+  { id: 'floral-dress', name: 'Floral Summer Dress', kind: 'dress', group: 'clothing', gender: 'women', price: 1099, was: 1899, photos: 1, about: 'A gathered dress in a small floral print.' },
+  { id: 'boho-dress', name: 'Boho Print Dress', kind: 'dress', group: 'clothing', gender: 'women', price: 1399, was: 2299, photos: 1, about: 'Printed cotton with lace at the sleeves and hem.' },
+  { id: 'green-dress', name: 'Emerald Maxi Dress', kind: 'dress', group: 'clothing', gender: 'women', price: 2199, was: 3499, photos: 2, about: 'A floor-length dress that moves as you walk.' },
+  { id: 'sequin-dress', name: 'Black Sequin Dress', kind: 'dress', group: 'clothing', gender: 'women', price: 2499, was: 3999, photos: 1, about: 'A party dress covered in sequins.' },
+  { id: 'run-shoe', name: 'Black Running Shoes', kind: 'sneaker', group: 'footwear', gender: 'all', price: 1499, was: 2499, photos: 2, about: 'Light knit running shoes with a soft white sole.' },
+  { id: 'chunky-shoe', name: 'Monochrome Chunky Sneakers', kind: 'sneaker', group: 'footwear', gender: 'women', price: 1899, was: 2999, photos: 1, about: 'Black and white sneakers with a thick sole.' },
+  { id: 'navy-shoe', name: 'Navy Canvas Sneakers', kind: 'sneaker', group: 'footwear', gender: 'men', price: 1299, was: 1999, photos: 2, about: 'Navy canvas with tan laces and trim.' },
+  { id: 'loafers', name: 'Leather Penny Loafers', kind: 'formal-shoe', group: 'footwear', gender: 'women', price: 1599, was: 2599, photos: 1, about: 'Slip-on loafers for work or weekends. Sold as one pair.' },
+  { id: 'dress-boots', name: 'Black Formal Boots', kind: 'formal-shoe', group: 'footwear', gender: 'men', price: 2499, was: 3999, photos: 1, about: 'Polished black boots for formal days.' },
+  { id: 'brown-boots', name: 'Brown Lace-Up Boots', kind: 'formal-shoe', group: 'footwear', gender: 'men', price: 2299, was: 3799, photos: 1, about: 'Sturdy brown boots that look good with denim.' },
+  { id: 'backpack', name: 'Black City Backpack', kind: 'bag', group: 'accessories', gender: 'all', price: 1399, was: 2299, photos: 2, about: 'Fits a laptop and a day of things.' },
+  { id: 'tan-bag', name: 'Tan Shoulder Bag', kind: 'bag', group: 'accessories', gender: 'women', price: 1199, was: 1999, photos: 1, about: 'A slim everyday bag with a long strap.' },
+  { id: 'red-bag', name: 'Red Chain Bag', kind: 'bag', group: 'accessories', gender: 'women', price: 1299, was: 2199, photos: 1, about: 'A small bag with a gold chain and clasp.' },
+  { id: 'pink-bag', name: 'Blush Mini Bag', kind: 'bag', group: 'accessories', gender: 'women', price: 899, was: 1499, photos: 1, about: 'A small bag with a tassel, just right for essentials.' },
+  { id: 'black-tote', name: 'Black Carry-All Bag', kind: 'bag', group: 'accessories', gender: 'women', price: 1799, was: 2999, photos: 1, about: 'A roomy bag with handles and a shoulder strap.' },
+  { id: 'bamboo-watch', name: 'Bamboo Watch', kind: 'watch', group: 'accessories', gender: 'all', price: 1499, was: 2499, photos: 1, about: 'A bamboo case on a tan strap.' },
+  { id: 'white-watch', name: 'White Dial Watch', kind: 'watch', group: 'accessories', gender: 'all', price: 1799, was: 2999, photos: 1, about: 'A slim watch with a clean white dial.' },
+  { id: 'black-watch', name: 'Black Marble Watch', kind: 'watch', group: 'accessories', gender: 'all', price: 1899, was: 3199, photos: 1, about: 'A marble-pattern dial on a black strap.' },
 ];
 
 export const productById = (id: string) => PRODUCTS.find((product) => product.id === id);
@@ -57,10 +76,10 @@ export function priceCart(lines: CartLine[]) {
 const KIND_WORDS: [Kind, RegExp][] = [
   ['t-shirt', /\b(t-? ?shirts?|tees?)\b/],
   ['shirt', /\bshirts?\b/],
-  ['jeans', /\b(jeans?|pants?|denims?)\b/],
-  ['jacket', /\b(jackets?|bombers?)\b/],
+  ['jeans', /\b(jeans?|pants?|shorts)\b/],
+  ['jacket', /\b(jackets?|windbreakers?)\b/],
   ['dress', /\bdress(es)?\b/],
-  ['formal-shoe', /\b(formal|leather|derby)\b/],
+  ['formal-shoe', /\b(formal|loafers?|boots?)\b/],
   ['sneaker', /\b(sneakers?|running|sports?|trainers?)\b/],
   ['bag', /\b(bags?|backpacks?|totes?)\b/],
   ['watch', /\bwatch(es)?\b/],

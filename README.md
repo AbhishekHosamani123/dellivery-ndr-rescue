@@ -67,7 +67,9 @@ npm run eval:live -- https://dellivery-ndr-rescue.two27.workers.dev
 
 To deploy: `npm run deploy -- --secrets-file .dev.vars`.
 
-The shop follows the design and workflow of an earlier project of mine, [Shopi](https://github.com/AbhishekHosamani123/shopi-ai-commerce-platform). No files were copied from it: the code and drawings here are new.
+The shop follows the design and workflow of an earlier project of mine, [Shopi](https://github.com/AbhishekHosamani123/shopi-ai-commerce-platform). No files were copied from it: the code here is new.
+
+Product photos are from [Burst by Shopify](https://www.shopify.com/stock-photos), which are free to use under the [Burst licence](https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved). [CREDITS.md](web/public/photos/CREDITS.md) lists the original of each one. The shop's animations are plain CSS and browser APIs, with no animation library, and they switch off when a visitor asks for reduced motion.
 
 The split-flap board on the start page is [React Bits](https://reactbits.dev) SplitFlapText ([licence](web/react-bits/LICENSE.md)). `.mcp.json` and `components.json` connect Claude Code on Windows to the React Bits registry. The app does not need them.
 

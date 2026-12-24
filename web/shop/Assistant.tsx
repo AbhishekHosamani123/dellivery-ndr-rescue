@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { searchProducts, type Product } from '../../src/catalogue';
-import { Art, Icon } from './art';
-import { addToCart } from './store';
+import { add } from './Added';
+import { Icon, Photo } from './media';
 
 const CHIPS = ["Men's shirts under ₹600", 'Running shoes', "Women's dresses", 'Bags under ₹1000'];
 const POLL_MS = 4000;
@@ -54,12 +54,12 @@ function ShoppingChat({ onOpen }: { onOpen: (id: string) => void }) {
           <div key={index} className={`say ${message.mine ? 'mine' : ''}`}>
             {message.text}
             {message.products?.map((product) => (
-              <div className="found" key={product.id}>
+              <div className="found" data-item key={product.id}>
                 <button className="found-open" onClick={() => onOpen(product.id)}>
-                  <Art kind={product.kind} colour={product.colour} />
+                  <Photo product={product} sizes="48px" />
                   <span>{product.name}<b>₹{product.price}</b></span>
                 </button>
-                <button className="found-add" onClick={() => addToCart(product.id)} aria-label={`Add ${product.name} to cart`}>Add</button>
+                <button className="found-add" onClick={(event) => add(product.id, event.currentTarget)} aria-label={`Add ${product.name} to cart`}>Add</button>
               </div>
             ))}
           </div>
@@ -112,7 +112,7 @@ function DeliveryChat({ id }: { id: string }) {
             {message.text}
           </div>
         ))}
-        {sending && <><div className="say mine">{sending}</div><div className="say quiet">Typing…</div></>}
+        {sending && <><div className="say mine">{sending}</div><div className="say quiet typing" aria-label="Typing"><i /><i /><i /></div></>}
         {problem && <p className="talk-problem" role="alert">{problem}</p>}
       </div>
       <Compose placeholder="Reply in any of the four languages" busy={!!sending} onSend={send} />

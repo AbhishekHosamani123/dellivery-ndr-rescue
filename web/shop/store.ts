@@ -1,7 +1,7 @@
 /** The visitor's cart, saved products and orders. They stay in this browser. */
 
 import { useSyncExternalStore } from 'react';
-import type { CartLine } from '../../src/catalogue';
+import { productById, type CartLine } from '../../src/catalogue';
 
 export interface Order {
   id: string;
@@ -22,7 +22,13 @@ let shop = load();
 
 function load(): Shop {
   try {
-    return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const old: Shop = { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const sold = (lines: CartLine[]) => lines.filter(({ id }) => productById(id));
+    return { // Products that have left the catalogue are dropped.
+      cart: sold(old.cart),
+      saved: old.saved.filter(productById),
+      orders: old.orders.map((order) => ({ ...order, lines: sold(order.lines) })).filter((order) => order.lines.length),
+    };
   } catch {
     return EMPTY;
   }
