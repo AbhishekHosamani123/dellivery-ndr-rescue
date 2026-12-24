@@ -10,13 +10,16 @@ import {
   DEFAULT_POLICY, open, reminder, respond, startLanguage,
   type Conversation, type Policy, type Tools, type WriteResult,
 } from './agent.ts';
+import { askModel, USD_PER_TOKEN } from './llm.ts';
 import { savedText } from './replies.ts';
+import type { Shop } from './shop.ts';
 import { RateLimiter, TmsClient, TmsRefused, TmsUnavailable, type NdrEvent, type Write } from './tms.ts';
 import { readWithRules, type Llm } from './understand.ts';
 
 export interface Env {
   AI: Ai;
   DESK: DurableObjectNamespace<Desk>;
+  SHOP: DurableObjectNamespace<Shop>;
   TMS_BASE_URL: string;
   TMS_API_KEY: string;
   EVAL_HOOKS: string;
@@ -42,8 +45,6 @@ export interface Message {
 
 type Row = Record<string, SqlStorageValue>;
 
-const MODEL = '@cf/google/gemma-4-26b-a4b-it';
-const USD_PER_TOKEN = { input: 0.1 / 1e6, output: 0.3 / 1e6 };
 const INR_PER_USD = 90;
 
 const MINUTE = 60_000;
@@ -193,6 +194,14 @@ export class Desk extends DurableObject<Env> {
       ...values, ((filters.page ?? 1) - 1) * PAGE_SIZE,
     ).toArray();
     return { rows, total, pageSize: PAGE_SIZE };
+  }
+
+  /** How the given rescue chats are going, by chat id. */
+  outcomes(ids: string[]): Record<string, { status: string; rescued: boolean }> {
+    return Object.fromEntries(ids.flatMap((id) => {
+      const row = this.first('SELECT status, rescued FROM conversations WHERE id = ?', id);
+      return row ? [[id, { status: row.status as string, rescued: !!row.rescued }]] : [];
+    }));
   }
 
   detail(awb: string) {
@@ -440,24 +449,7 @@ export class Desk extends DurableObject<Env> {
     };
   }
 
-  private llm: Llm = async (system, user) => {
-    const call = this.env.AI.run(MODEL as Parameters<Ai['run']>[0], {
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-      max_tokens: 400,
-      temperature: 0,
-      chat_template_kwargs: { enable_thinking: false },
-    } as never);
-    const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('LLM timeout')), 12_000));
-    const result = (await Promise.race([call, timeout])) as {
-      response?: string;
-      choices?: { message: { content: string } }[];
-      usage?: { prompt_tokens: number; completion_tokens: number };
-    };
-    return {
-      text: result.response ?? result.choices?.[0]?.message.content ?? '',
-      usage: { inputTokens: result.usage?.prompt_tokens ?? 0, outputTokens: result.usage?.completion_tokens ?? 0 },
-    };
-  };
+  private llm: Llm = (system, user) => askModel(this.env.AI, system, user);
 
   /** Saves a decision before sending it, so a crash can never lose it or send it twice. */
   private async decide(id: string, awb: string, action: Write['action'], body: Write['body']): Promise<WriteResult> {

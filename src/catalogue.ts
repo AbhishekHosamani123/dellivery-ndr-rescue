@@ -12,6 +12,9 @@ export interface Product {
   was: number;
   /** How many photos it has in web/public/photos. */
   photos: number;
+  /** Set by the shop's database: how many are left, and whether the merchant has taken it off sale. */
+  stock?: number;
+  hidden?: boolean;
   about: string;
 }
 
@@ -62,9 +65,9 @@ const FREE_SHIPPING_FROM = 999;
 const SHIPPING = 99;
 
 /** Adds up a cart. Unknown products are ignored. */
-export function priceCart(lines: CartLine[]) {
+export function priceCart(lines: CartLine[], products: Product[] = PRODUCTS) {
   const items = lines.flatMap(({ id, qty }) => {
-    const product = productById(id);
+    const product = products.find((one) => one.id === id);
     return product && Number.isInteger(qty) && qty > 0 ? [{ product, qty: Math.min(qty, MAX_QTY) }] : [];
   });
   const subtotal = items.reduce((sum, { product, qty }) => sum + product.price * qty, 0);

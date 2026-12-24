@@ -1,21 +1,13 @@
-/** The visitor's cart, saved products and orders. They stay in this browser. */
+/** The visitor's cart and saved products stay in this browser. Orders, prices and stock are on the server. */
 
 import { useSyncExternalStore } from 'react';
-import { productById, type CartLine } from '../../src/catalogue';
+import { MAX_QTY, PRODUCTS, productById, type CartLine, type Product } from '../../src/catalogue';
+import type { ShopOrder } from '../../src/orders';
 
-export interface Order {
-  id: string;
-  lines: CartLine[];
-  total: number;
-  placedAt: number;
-  /** Set once the delivery has failed: the rescue chat and its tracking number. */
-  chat?: string;
-  awb?: string;
-}
+/** `orders` is a copy of this visitor's orders, newest first. */
+interface Shop { cart: CartLine[]; saved: string[]; orders: ShopOrder[] }
 
-interface Shop { cart: CartLine[]; saved: string[]; orders: Order[] }
-
-const KEY = 'shopi-demo';
+const KEY = 'shopi-shop';
 const EMPTY: Shop = { cart: [], saved: [], orders: [] };
 const listeners = new Set<() => void>();
 let shop = load();
@@ -23,12 +15,7 @@ let shop = load();
 function load(): Shop {
   try {
     const old: Shop = { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
-    const sold = (lines: CartLine[]) => lines.filter(({ id }) => productById(id));
-    return { // Products that have left the catalogue are dropped.
-      cart: sold(old.cart),
-      saved: old.saved.filter(productById),
-      orders: old.orders.map((order) => ({ ...order, lines: sold(order.lines) })).filter((order) => order.lines.length),
-    };
+    return { ...old, cart: old.cart.filter(({ id }) => productById(id)), saved: old.saved.filter(productById) };
   } catch {
     return EMPTY;
   }
@@ -48,20 +35,54 @@ const subscribe = (listener: () => void) => {
 };
 export const useShop = () => useSyncExternalStore(subscribe, () => shop);
 
+export async function call<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`/api/shop/${path}`, body === undefined ? undefined : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error || 'That did not work. Please try again.');
+  return data;
+}
+
+/** Puts the merchant's current prices and stock into the catalogue. */
+export async function loadPrices() {
+  const live = await call<Pick<Product, 'id' | 'price' | 'was' | 'stock' | 'hidden'>[]>('products');
+  for (const one of live) Object.assign(productById(one.id) ?? {}, one);
+  save({});
+}
+
+export const onSale = () => PRODUCTS.filter((product) => !product.hidden);
+export const canAdd = (product: Product, qty = 1) => !product.hidden && qty <= Math.min(MAX_QTY, product.stock ?? MAX_QTY);
+export const inCart = (id: string) => shop.cart.find((line) => line.id === id)?.qty ?? 0;
+
 export function setQty(id: string, qty: number) {
+  if (qty > 0 && inCart(id)) return save({ cart: shop.cart.map((line) => (line.id === id ? { id, qty } : line)) });
   const others = shop.cart.filter((line) => line.id !== id);
   save({ cart: qty > 0 ? [...others, { id, qty }] : others });
 }
-export const addToCart = (id: string) => setQty(id, Math.min(5, (shop.cart.find((line) => line.id === id)?.qty ?? 0) + 1));
+
+/** Returns false when there are no more to add. */
+export function addToCart(id: string): boolean {
+  const qty = inCart(id) + 1;
+  if (!canAdd(productById(id)!, qty)) return false;
+  setQty(id, qty);
+  return true;
+}
 export const toggleSaved = (id: string) =>
   save({ saved: shop.saved.includes(id) ? shop.saved.filter((saved) => saved !== id) : [...shop.saved, id] });
 
-export function placeOrder(total: number): string {
-  const id = `SH${Date.now().toString().slice(-8)}`;
-  save({ orders: [{ id, lines: shop.cart, total, placedAt: Date.now() }, ...shop.orders].slice(0, 20), cart: [] });
-  return id;
-}
+const keep = (order: ShopOrder) => {
+  const known = shop.orders.some(({ id }) => id === order.id);
+  save({ orders: known ? shop.orders.map((one) => (one.id === order.id ? order : one)) : [order, ...shop.orders].slice(0, 20) });
+  return order;
+};
 
-export const addOrder = (order: Order) => save({ orders: [order, ...shop.orders].slice(0, 20) });
-export const updateOrder = (id: string, change: Partial<Order>) =>
-  save({ orders: shop.orders.map((order) => (order.id === id ? { ...order, ...change } : order)) });
+export async function placeOrder(lines: CartLine[]): Promise<ShopOrder> {
+  const order = keep(await call<ShopOrder>('orders', { lines }));
+  if (lines === shop.cart) save({ cart: [] });
+  loadPrices().catch(() => {});
+  return order;
+}
+export const refreshOrder = async (id: string) => keep(await call<ShopOrder>(`orders/${id}`));
+/** Fails the delivery in the TMS sandbox. The agent then starts a chat. */
+export const failOrder = async (id: string, reason: string, language: string) => keep(await call<ShopOrder>(`orders/${id}/fail`, { reason, language }));

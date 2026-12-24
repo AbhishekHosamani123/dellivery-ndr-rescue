@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { searchProducts, type Product } from '../../src/catalogue';
+import { productById } from '../../src/catalogue';
 import { add } from './Added';
 import { Icon, Photo } from './media';
+import { call, canAdd } from './store';
 
-const CHIPS = ["Men's shirts under ₹600", 'Running shoes', "Women's dresses", 'Bags under ₹1000'];
+const CHIPS = ["Men's shirts under ₹600", 'Something for a beach trip', "Women's dresses", 'Bags under ₹1000'];
 const POLL_MS = 4000;
 
 interface ShopMessage { mine?: boolean; text: string; products?: Product[] }
@@ -13,10 +15,16 @@ interface ChatMessage { sender: 'agent' | 'customer' | 'ops'; text: string; at: 
 
 const HELLO: ShopMessage = { text: "Hi! I'm Shopi, your shopping assistant. Tell me what you're looking for, and I'll find it in our catalogue." };
 
-function answer(text: string): ShopMessage {
-  const products = searchProducts(text).slice(0, 4);
-  if (!products.length) return { text: "I couldn't find a match. Try a product and a price, such as “jeans under ₹1500”." };
-  return { text: products.length === 1 ? 'I found this one:' : `Here are ${products.length} matches, lowest price first:`, products };
+const found = (products: Product[]): ShopMessage =>
+  ({ text: products.length === 1 ? 'I found this one:' : `Here are ${products.length} matches:`, products });
+
+/** Clear wishes are answered at once. The language model reads the others, such as "something for a beach wedding". */
+async function answer(text: string): Promise<ShopMessage> {
+  const quick = searchProducts(text).filter((product) => canAdd(product)).slice(0, 4);
+  if (quick.length) return found(quick);
+  const { ids } = await call<{ ids: string[] }>('ask', { text }).catch(() => ({ ids: [] }));
+  if (ids.length) return found(ids.map((id) => productById(id)!));
+  return { text: "I couldn't find a match. Tell me what it is for, or try a product and a price, such as “jeans under ₹1500”." };
 }
 
 function Compose({ placeholder, busy, onSend }: { placeholder: string; busy?: boolean; onSend: (text: string) => void }) {
@@ -45,8 +53,16 @@ function useScrollDown(changed: unknown) {
 
 function ShoppingChat({ onOpen }: { onOpen: (id: string) => void }) {
   const [messages, setMessages] = useState([HELLO]);
-  const box = useScrollDown(messages);
-  const ask = (text: string) => setMessages((old) => [...old, { mine: true, text }, answer(text)]);
+  const [busy, setBusy] = useState(false);
+  const box = useScrollDown(`${messages.length}${busy}`);
+  async function ask(text: string) {
+    if (busy) return;
+    setMessages((old) => [...old, { mine: true, text }]);
+    setBusy(true);
+    const reply = await answer(text);
+    setMessages((old) => [...old, reply]);
+    setBusy(false);
+  }
   return (
     <>
       <div className="talk" ref={box} aria-live="polite">
@@ -64,9 +80,10 @@ function ShoppingChat({ onOpen }: { onOpen: (id: string) => void }) {
             ))}
           </div>
         ))}
+        {busy && <div className="say quiet typing" aria-label="Typing"><i /><i /><i /></div>}
       </div>
       <div className="chips">{CHIPS.map((chip) => <button key={chip} onClick={() => ask(chip)}>{chip}</button>)}</div>
-      <Compose placeholder="Ask Shopi about products or price" onSend={ask} />
+      <Compose placeholder="Ask Shopi about products or price" busy={busy} onSend={ask} />
     </>
   );
 }

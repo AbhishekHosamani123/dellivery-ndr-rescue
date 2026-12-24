@@ -3,10 +3,14 @@
 import { Hono, type Context } from 'hono';
 import { getSignedCookie, setSignedCookie } from 'hono/cookie';
 import type { Policy } from './agent.ts';
-import { priceCart, type CartLine } from './catalogue.ts';
+import { answerMerchant, chooseProducts } from './advice.ts';
+import { productById, type CartLine } from './catalogue.ts';
 import { sha256, type Env } from './desk.ts';
+import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
+import type { ProductChange } from './shop.ts';
 
 export { Desk } from './desk.ts';
+export { Shop } from './shop.ts';
 
 type App = { Bindings: Env };
 const app = new Hono<App>();
@@ -75,24 +79,65 @@ app.post('/api/chat/:id/messages', async (c) => {
   return replies ? c.json({ messages: replies }) : c.json({ error: 'No such chat.' }, 404);
 });
 
-/** Lets a visitor try the chat: creates a failed delivery in the sandbox. */
-app.post('/api/demo', async (c) => {
-  const { reason, language, lines } = await c.req.json<{ reason?: string; language?: string; lines?: CartLine[] }>()
-    .catch(() => ({ reason: '', language: '', lines: [] }));
-  const { items, total } = priceCart(Array.isArray(lines) ? lines.slice(0, 20) : []);
-  if (!items.length) return c.json({ error: 'The order has no products.' }, 400);
-  const desk = await mainDesk(c.env);
-  if (!(await desk.allowDemo())) return c.json({ error: 'Too many demo chats this hour. Please try later.' }, 429);
-  const chat = await desk.createTest(
-    pick(reason, ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
-    pick(language, ['en', 'hinglish', 'hi', 'ta']),
-    'Demo Customer',
-    { brand: 'Shopi', cod_amount: total, items: items.map(({ product, qty }) => ({ sku: product.id, name: product.name, qty })) },
-  );
-  return c.json(chat, 201);
+// The shop
+
+const shop = (env: Env) => env.SHOP.get(env.SHOP.idFromName('main'));
+const pick = (value: string | undefined, allowed: string[]) => (value && allowed.includes(value) ? value : allowed[0]);
+
+app.get('/api/shop/products', async (c) => c.json((await shop(c.env).products()).map(({ id, price, was, stock, hidden }) => ({ id, price, was, stock, hidden }))));
+
+app.post('/api/shop/orders', async (c) => {
+  const { lines } = await c.req.json<{ lines?: CartLine[] }>().catch(() => ({ lines: [] }));
+  const order = await shop(c.env).placeOrder(Array.isArray(lines) ? lines.filter((line) => line && typeof line === 'object').slice(0, 20) : []);
+  return typeof order === 'string' ? c.json({ error: order }, 409) : c.json(order, 201);
 });
 
-const pick = (value: string | undefined, allowed: string[]) => (value && allowed.includes(value) ? value : allowed[0]);
+app.get('/api/shop/orders/:id', async (c) => {
+  const order = await shop(c.env).order(c.req.param('id'));
+  return order && !order.sample ? c.json(order) : c.json({ error: 'No such order.' }, 404);
+});
+
+/** Creates a failed delivery in the TMS sandbox for this order. That starts the rescue chat. */
+async function failDelivery(c: Context<App>) {
+  const { reason, language } = await c.req.json<{ reason?: string; language?: string }>().catch(() => ({ reason: '', language: '' }));
+  const desk = await mainDesk(c.env);
+  const id = c.req.param('id')!;
+  const order = await shop(c.env).beginFailure(id);
+  if (!order) return c.json({ error: 'This order cannot be marked as failed now.' }, 409);
+  let chat: { id: string; awb: string } | null = null;
+  try {
+    if (await desk.allowDemo()) {
+      chat = await desk.createTest(
+        pick(reason, ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
+        pick(language, ['en', 'hinglish', 'hi', 'ta']),
+        order.name,
+        { brand: 'Shopi', cod_amount: order.total, items: order.lines.map((line) => ({ sku: line.id, name: productById(line.id)!.name, qty: line.qty })) },
+      );
+    }
+  } catch (error) {
+    console.warn('Could not create the failed delivery:', error instanceof Error ? error.name : 'unknown');
+  }
+  const saved = await shop(c.env).endFailure(id, chat);
+  return chat ? c.json(saved, 201) : c.json({ error: 'The delivery system is busy. Please try again in a minute.' }, 502);
+}
+
+app.post('/api/shop/orders/:id/fail', async (c, next) => {
+  if ((await shop(c.env).order(c.req.param('id')))?.sample) return next();
+  return failDelivery(c);
+});
+
+/** Finds products for a wish the shop's own search did not understand. The model may only choose from the catalogue. */
+app.post('/api/shop/ask', async (c) => {
+  const text = await readText(c);
+  if (!text) return c.json({ error: 'Please type a message.' }, 400);
+  if (!(await shop(c.env).allow('search'))) return c.json({ ids: [] });
+  const products = (await shop(c.env).products()).filter((product) => !product.hidden && product.stock);
+  try {
+    return c.json({ ids: await chooseProducts(c.env.AI, text, products) });
+  } catch {
+    return c.json({ ids: [] });
+  }
+});
 
 // Ops console
 
@@ -167,6 +212,85 @@ app.put('/api/ops/brands/:brand', async (c) => {
     allowCancel: body.allowCancel !== false,
   });
   return c.json({ ok: true });
+});
+
+// Merchant dashboard: sales, orders and products
+
+/** Adds how each rescue chat is going. */
+async function withRescue(env: Env, orders: ShopOrder[]) {
+  const chats = orders.flatMap((order) => order.chat ?? []);
+  const outcomes: Record<string, { status: string; rescued: boolean }> = chats.length ? await (await mainDesk(env)).outcomes(chats) : {};
+  return orders.map((order) => ({ ...order, rescue: (order.chat && outcomes[order.chat]) || null, next: NEXT[order.status] }));
+}
+
+const daysIn = (c: Context<App>) => ([7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30);
+
+app.get('/api/ops/overview', async (c) => {
+  const [report, rescue] = await Promise.all([shop(c.env).overview(daysIn(c)), mainDesk(c.env).then((desk) => desk.metrics())]);
+  return c.json({ ...report, needsOps: rescue.needsOps });
+});
+
+app.get('/api/ops/orders', async (c) => {
+  const { status, q, page } = c.req.query();
+  const list = await shop(c.env).orders({ status, q, page: Math.max(1, Number(page) || 1) });
+  return c.json({ ...list, rows: await withRescue(c.env, list.rows) });
+});
+
+app.get('/api/ops/orders.csv', async (c) => {
+  const { status, q } = c.req.query();
+  const { rows } = await shop(c.env).orders({ status, q, all: true });
+  const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
+  const table = rows.map((order) => [order.id, new Date(order.at).toISOString(), order.name, order.city,
+    order.lines.map((line) => `${productById(line.id)?.name} x ${line.qty}`).join('; '), order.total, order.status, order.sample ? 'yes' : 'no']);
+  const text = [['Order', 'Placed', 'Customer', 'City', 'Items', 'Total', 'Status', 'Sample'], ...table].map((row) => row.map(cell).join(',')).join('\r\n');
+  return c.body(`\uFEFF${text}`, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="orders.csv"' });
+});
+
+app.get('/api/ops/orders/:id', async (c) => {
+  const order = await shop(c.env).order(c.req.param('id'));
+  return order ? c.json((await withRescue(c.env, [order]))[0]) : c.json({ error: 'No such order.' }, 404);
+});
+
+app.post('/api/ops/orders/:id/status', async (c) => {
+  const { status } = await c.req.json<{ status?: OrderStatus }>().catch(() => ({ status: undefined }));
+  const order = status && (await shop(c.env).move(c.req.param('id'), status));
+  return order ? c.json((await withRescue(c.env, [order]))[0]) : c.json({ error: 'The order has moved on. Please check it again.' }, 409);
+});
+
+app.post('/api/ops/orders/:id/fail', failDelivery);
+
+app.get('/api/ops/products', async (c) => {
+  const [products, sold] = await Promise.all([shop(c.env).products(), shop(c.env).sold()]);
+  return c.json(products.map((product) => ({ ...product, sold: sold[product.id] ?? 0 })));
+});
+
+app.put('/api/ops/products/:id', async (c) => {
+  const { price, stock, hidden } = await c.req.json<ProductChange>().catch(() => ({}) as ProductChange);
+  const whole = (value: number | undefined, from: number, to: number) => value === undefined || (Number.isInteger(value) && value >= from && value <= to);
+  if (!whole(price, 1, 100_000)) return c.json({ error: 'The price must be a whole number from 1 to 1,00,000.' }, 400);
+  if (!whole(stock, 0, 10_000)) return c.json({ error: 'The stock must be a whole number from 0 to 10,000.' }, 400);
+  const saved = await shop(c.env).changeProduct(c.req.param('id'), { price, stock, hidden: hidden === undefined ? undefined : !!hidden });
+  return saved ? c.json({ ok: true }) : c.json({ error: 'No such product.' }, 404);
+});
+
+app.put('/api/ops/samples', async (c) => {
+  const { on } = await c.req.json<{ on?: boolean }>().catch(() => ({ on: true }));
+  await shop(c.env).showSamples(on !== false);
+  return c.json({ ok: true });
+});
+
+app.post('/api/ops/ask', async (c) => {
+  const question = await readText(c);
+  if (!question) return c.json({ error: 'Please type a question.' }, 400);
+  if (!(await shop(c.env).allow('advice'))) return c.json({ error: 'Too many questions this hour. Please try later.' }, 429);
+  const [report, products, sold, rescue] = await Promise.all([
+    shop(c.env).overview(30), shop(c.env).products(), shop(c.env).sold(), mainDesk(c.env).then((desk) => desk.metrics()),
+  ]);
+  try {
+    return c.json({ text: await answerMerchant(c.env.AI, question, report, products, sold, rescue) });
+  } catch {
+    return c.json({ error: 'The AI did not answer. Please try again.' }, 502);
+  }
 });
 
 // The TMS calls this for ndr.created. The content is not trusted: it only makes us check the feed now.

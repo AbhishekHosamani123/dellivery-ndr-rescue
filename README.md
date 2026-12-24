@@ -2,10 +2,12 @@
 
 When a cash-on-delivery order fails, this AI agent chats with the customer in English, Hinglish, Hindi or Tamil, fixes the problem, and writes the result back to the delivery system (TMS). The ops team sees every chat and can take over.
 
+It comes with a working demo shop and a merchant dashboard, so you can follow one order from the cart to a failed delivery, a rescue chat and a second attempt.
+
 Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 
 - **Live site:** https://dellivery-ndr-rescue.two27.workers.dev
-- **Ops console:** https://dellivery-ndr-rescue.two27.workers.dev/console
+- **Merchant dashboard, with the ops console:** https://dellivery-ndr-rescue.two27.workers.dev/console
 - **Documents:** [discovery note](docs/discovery.md) and [architecture](ARCHITECTURE.md)
 
 ## Try it in two minutes
@@ -13,8 +15,22 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 1. Open the live site. It is a demo shop called Shopi. Add a product to the cart and place a cash on delivery order.
 2. On the order page, choose a reason and press **Fail this delivery**. The agent opens a chat. To skip the shopping, use **Try it without shopping** on the home page.
 3. Reply in any of the four languages, for example `kal shaam ko bhej do`, then `haan`.
-4. Open the console, search for `Demo Customer`, and see the chat, the timeline and the TMS update.
-5. Press **Take over**, reply as the desk, then hand the chat back.
+4. Log in to the dashboard. **Orders** shows your order, and **Failed deliveries** shows its chat, timeline and TMS update.
+5. Press **Take over the chat**, reply as the team, then hand the chat back.
+6. Back in **Orders**, send the order out again. The shopper's order page follows along.
+
+## The merchant dashboard
+
+| Page | What it does |
+|---|---|
+| Overview | Jobs waiting now, sales against the period before, sales by category, best sellers and low stock |
+| Orders | Pack, hand to the courier, mark delivered or failed, cancel, take back, search, download as CSV |
+| Products | Change price and stock, or take a product off sale. The shop follows at once |
+| Failed deliveries | The ops console: chats, human takeover, filters and metrics |
+| Agent rules | Tone, languages and allowed actions per brand |
+| Ask AI | Answers questions about the store's own figures. It cannot change anything |
+
+About 1,000 made-up **sample orders** fill the charts. They are marked as samples, and a link on the overview hides them.
 
 ## Feature status
 
@@ -45,7 +61,7 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Unit tests | 44 of 44 |
+| Unit tests | 51 of 51 |
 | 300 sample conversations, rules only, simulated TMS | 300 of 300 |
 | 10 difficult conversations on the live site, with the real LLM and TMS sandbox | 10 of 10, after fixing 2 failures |
 
@@ -76,9 +92,11 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 ## Known limits
 
 - The chat is a web page, not real WhatsApp.
-- The shop is a front door for the demo. Its cart and orders stay in the browser, its product search uses rules and not AI, and no payment is taken.
+- The shop is a front door for the demo. No payment is taken, and every order goes to the same made-up customer and address.
+- The dashboard edits the 34 products of the catalogue. It cannot add new ones.
+- Dashboard answers come from an LLM and can be wrong. Its figures are worked out by code first.
 - The TMS sandbox makes up its own product for each test delivery. The shop's product, brand and amount are kept only on our side.
-- The 2,000 seeded deliveries are not contacted automatically. New ones are. Use **Contact next 20** for the old ones.
+- The 2,000 seeded deliveries are not contacted automatically. New ones are. Use **Contact the next 20** for the old ones.
 - Unusual address formats may be read wrongly. The customer sees the address and must confirm it before it is saved.
 - The free Cloudflare plan covers roughly 1,200 AI readings a day. After that the agent continues with rules only.
 - The console has one shared password and no separate users.
@@ -87,8 +105,8 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 
 | Date | Tool | Used for |
 |---|---|---|
-| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop and dark console from my earlier design |
-| In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates |
+| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop from my earlier design, then the merchant dashboard |
+| In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates. It also finds products for shoppers when the normal search finds none, and answers the merchant's questions about store figures |
 
 What AI got wrong during the build, and how it was caught:
 
@@ -96,3 +114,4 @@ What AI got wrong during the build, and how it was caught:
 - One test customer's STOP silenced others who shared a phone number. Caught by the live tests.
 - "I don't want it, take it back", said at the confirmation step, was read as "no". Caught by the live tests.
 - Customers waited behind the import of 2,000 deliveries. Caught by using the live chat by hand.
+- A message full of typos failed once on the live site although the same words worked six times after it, most likely because one LLM call timed out. Caught by the live tests. LLM calls are now tried twice.

@@ -11,7 +11,7 @@ let tell: ((product: Product) => void) | undefined;
 
 /** `button` sits inside the element marked `data-item`, which also holds the photo. */
 export function add(id: string, button: Element) {
-  addToCart(id);
+  if (!addToCart(id)) return;
   flyToCart(button.closest('[data-item]')?.querySelector('img'));
   const product = productById(id);
   if (product) tell?.(product);

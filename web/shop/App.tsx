@@ -1,13 +1,14 @@
 /** The demo shop: browse, order cash on delivery, then see a failed delivery being rescued. */
 
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent, type ReactNode } from 'react';
-import { MAX_QTY, priceCart, PRODUCTS, productById, searchProducts, type CartLine, type Kind, type Product } from '../../src/catalogue';
+import { MAX_QTY, priceCart, productById, searchProducts, type CartLine, type Kind, type Product } from '../../src/catalogue';
 import SplitFlapText from '../react-bits/SplitFlapText';
 import { add, Added } from './Added';
 import { Assistant } from './Assistant';
 import { Icon, Photo } from './media';
 import { rearrange, reveal, turnPage, useSlider } from './motion';
-import { addOrder, addToCart, placeOrder, setQty, toggleSaved, updateOrder, useShop, type Order } from './store';
+import type { ShopOrder } from '../../src/orders';
+import { addToCart, canAdd, failOrder, inCart, loadPrices, onSale, placeOrder, refreshOrder, setQty, toggleSaved, useShop } from './store';
 
 const REPO = 'https://github.com/AbhishekHosamani123/dellivery-ndr-rescue';
 
@@ -63,7 +64,7 @@ const go = (path: string) => { location.hash = `/${path}`; };
 const percentOff = ({ price, was }: Product) => Math.round((1 - price / was) * 100);
 const belongs = (product: Product, place: string) =>
   product.kind === place || product.group === place || product.gender === place || (product.gender === 'all' && /^(wo)?men$/.test(place));
-const cheapest = (place: string) => Math.min(...PRODUCTS.filter((product) => belongs(product, place)).map((product) => product.price));
+const cheapest = (place: string) => Math.min(...onSale().filter((product) => belongs(product, place)).map((product) => product.price));
 const count = (lines: CartLine[]) => lines.reduce((sum, line) => sum + line.qty, 0);
 
 /** The page in the address bar. A product's photo moves between its card and its page. */
@@ -115,16 +116,6 @@ function useRoute(): string[] {
   return route;
 }
 
-/** Fails a delivery in the TMS sandbox and returns the chat the agent has started. */
-async function failDelivery(lines: CartLine[], reason: string, language: string): Promise<{ id: string; awb: string }> {
-  const response = await fetch('/api/demo', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines, reason, language }),
-  });
-  const body = (await response.json()) as { id: string; awb: string; error?: string };
-  if (!response.ok) throw new Error(body.error);
-  return body;
-}
-
 function Header({ page }: { page: string }) {
   const { cart, saved } = useShop();
   const menu = useSlider<HTMLElement>(page);
@@ -138,7 +129,7 @@ function Header({ page }: { page: string }) {
       <div className="strip">
         <a href={REPO}>Source code</a>
         <span>Free shipping on orders from ₹999</span>
-        <a href="/console">Ops console</a>
+        <a href="/console">Merchant dashboard</a>
       </div>
       <div className="brandbar">
         <a className="logo" href="#/"><Icon name="spark" /> Shopi</a>
@@ -209,18 +200,34 @@ function Heart({ product }: { product: Product }) {
   );
 }
 
+function AddButton({ product, className }: { product: Product; className: string }) {
+  const out = !canAdd(product);
+  const full = !out && !canAdd(product, inCart(product.id) + 1);
+  return (
+    <button className={className} disabled={out || full} onClick={(event) => add(product.id, event.currentTarget)}>
+      {out ? 'Sold out' : full ? 'All in your cart' : 'Add to cart'}
+    </button>
+  );
+}
+
+function Stock({ product }: { product: Product }) {
+  if (product.stock === undefined || product.stock > 5) return null;
+  return <span className="few">{product.stock ? `Only ${product.stock} left` : 'Sold out'}</span>;
+}
+
 function Card({ product }: { product: Product }) {
   return (
     <article className="card reveal" ref={reveal} data-item data-move={product.id}>
       <a className="picture" data-photo={product.id} href={`#/p/${product.id}`} tabIndex={-1} aria-hidden="true">
         <Photo product={product} sizes="(max-width: 640px) 46vw, 300px" />
         {product.photos > 1 && <Photo product={product} view={1} sizes="(max-width: 640px) 46vw, 300px" />}
+        <Stock product={product} />
       </a>
       <Heart product={product} />
       <span className="kind">{KINDS.find(([kind]) => kind === product.kind)![1]}</span>
       <a className="name" href={`#/p/${product.id}`}>{product.name}</a>
       <Price product={product} />
-      <button className="add" onClick={(event) => add(product.id, event.currentTarget)}>Add to cart</button>
+      <AddButton product={product} className="add" />
     </article>
   );
 }
@@ -259,7 +266,8 @@ function CategoryBox() {
   );
 }
 
-function FailForm({ lines, onFailed, title }: { lines: CartLine[]; onFailed: (chat: { id: string; awb: string }) => void; title: string }) {
+/** `onFail` fails the delivery and opens the chat. */
+function FailForm({ onFail, title }: { onFail: (reason: string, language: string) => Promise<void>; title: string }) {
   const [language, setLanguage] = useState('en');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -269,7 +277,7 @@ function FailForm({ lines, onFailed, title }: { lines: CartLine[]; onFailed: (ch
     setBusy(true);
     setError('');
     try {
-      onFailed(await failDelivery(lines, reason, language));
+      await onFail(reason, language);
     } catch (problem) {
       setError((problem instanceof Error && problem.message) || 'That did not work. Please try again.');
     }
@@ -296,10 +304,10 @@ function FailForm({ lines, onFailed, title }: { lines: CartLine[]; onFailed: (ch
 }
 
 function RescueBand({ onChat }: { onChat: (id: string) => void }) {
-  const lines = [{ id: 'linen-shirt', qty: 1 }];
-  function failed({ id, awb }: { id: string; awb: string }) {
-    addOrder({ id: `SH${Date.now().toString().slice(-8)}`, lines, total: priceCart(lines).total, placedAt: Date.now(), chat: id, awb });
-    onChat(id);
+  async function tryIt(reason: string, language: string) {
+    const product = onSale().find((one) => one.stock) ?? onSale()[0];
+    const order = await placeOrder([{ id: product.id, qty: 1 }]);
+    onChat((await failOrder(order.id, reason, language)).chat!);
   }
   return (
     <section className="rescue reveal" ref={reveal}>
@@ -315,7 +323,7 @@ function RescueBand({ onChat }: { onChat: (id: string) => void }) {
           ))}
         </div>
       </div>
-      <FailForm lines={lines} onFailed={failed} title="Try it without shopping" />
+      <FailForm onFail={tryIt} title="Try it without shopping" />
     </section>
   );
 }
@@ -323,7 +331,7 @@ function RescueBand({ onChat }: { onChat: (id: string) => void }) {
 function Home({ onChat }: { onChat: (id: string) => void }) {
   const [group, setGroup] = useState(keptGroup);
   useEffect(() => { keptGroup = group; }, [group]);
-  const products = group ? PRODUCTS.filter((product) => product.group === group) : FEATURED.map((id) => productById(id)!);
+  const products = group ? onSale().filter((product) => product.group === group) : FEATURED.map((id) => productById(id)!).filter((product) => !product.hidden);
   return (
     <>
       <Hero />
@@ -338,7 +346,7 @@ function Home({ onChat }: { onChat: (id: string) => void }) {
           {KINDS.map(([kind, label]) => (
             <a key={kind} href={`#/c/${kind}`} className="reveal" ref={reveal}>
               <span className="tile-photo"><Photo product={productById(COVERS[kind])!} sizes="150px" /></span>
-              {label}<small>{PRODUCTS.filter((product) => product.kind === kind).length} products</small>
+              {label}<small>{onSale().filter((product) => product.kind === kind).length} products</small>
             </a>
           ))}
         </div>
@@ -450,7 +458,7 @@ function ProductPage({ product }: { product: Product }) {
   const { saved } = useShop();
   const isSaved = saved.includes(product.id);
   const near = (other: Product) => (other.kind === product.kind ? 0 : 1) + (other.gender === product.gender ? 0 : 1);
-  const similar = PRODUCTS.filter((other) => other.group === product.group && other.id !== product.id).sort((a, b) => near(a) - near(b)).slice(0, 4);
+  const similar = onSale().filter((other) => other.group === product.group && other.id !== product.id).sort((a, b) => near(a) - near(b)).slice(0, 4);
   return (
     <>
       <Crumbs><a href={`#/c/${product.group}`}>{product.group}</a> <span aria-hidden="true">»</span> {product.name}</Crumbs>
@@ -460,11 +468,12 @@ function ProductPage({ product }: { product: Product }) {
           <h1>{product.name}</h1>
           <p>{product.about}</p>
           <Price product={product} />
+          <Stock product={product} />
           <p className="cod"><Icon name="truck" /> Cash on delivery available</p>
           <p className="cod"><Icon name="chat" /> If the delivery fails, you can fix it over chat</p>
           <div className="buttons">
-            <button className="solid" onClick={() => { addToCart(product.id); go('checkout'); }}>Buy now</button>
-            <button className="outline" onClick={(event) => add(product.id, event.currentTarget)}>Add to cart</button>
+            <button className="solid" disabled={!canAdd(product)} onClick={() => { addToCart(product.id); go('checkout'); }}>Buy now</button>
+            <AddButton product={product} className="outline" />
             <button className="outline" onClick={() => toggleSaved(product.id)} aria-pressed={isSaved}>{isSaved ? 'Saved' : 'Save'}</button>
           </div>
         </div>
@@ -482,8 +491,8 @@ function Steps({ at }: { at: number }) {
   );
 }
 
-function Totals({ lines, children }: { lines: CartLine[]; children?: ReactNode }) {
-  const { subtotal, shipping, codFee, total } = priceCart(lines);
+function Totals({ cost, children }: { cost: Pick<ShopOrder, 'subtotal' | 'shipping' | 'codFee' | 'total'>; children?: ReactNode }) {
+  const { subtotal, shipping, codFee, total } = cost;
   return (
     <div className="panel totals">
       <h2>Order Summary</h2>
@@ -496,10 +505,11 @@ function Totals({ lines, children }: { lines: CartLine[]; children?: ReactNode }
   );
 }
 
-function Lines({ lines, change }: { lines: CartLine[]; change?: boolean }) {
+/** A placed order keeps the price it was bought at. */
+function Lines({ lines, change }: { lines: (CartLine & { price?: number })[]; change?: boolean }) {
   return (
     <ul className="lines">
-      {priceCart(lines).items.map(({ product, qty }) => (
+      {lines.map(({ id, qty, price }) => ({ product: productById(id)!, qty, price })).map(({ product, qty, price }) => (
         <li key={product.id} data-move={product.id}>
           <Photo product={product} sizes="60px" />
           <a href={`#/p/${product.id}`}>{product.name}</a>
@@ -507,10 +517,10 @@ function Lines({ lines, change }: { lines: CartLine[]; change?: boolean }) {
             <span className="qty">
               <button onClick={() => (qty > 1 ? setQty(product.id, qty - 1) : rearrange(() => setQty(product.id, 0)))} aria-label={`One less ${product.name}`}>−</button>
               <span className="tick" key={qty}>{qty}</span>
-              <button onClick={() => setQty(product.id, qty + 1)} disabled={qty >= MAX_QTY} aria-label={`One more ${product.name}`}>+</button>
+              <button onClick={() => setQty(product.id, qty + 1)} disabled={!canAdd(product, qty + 1)} aria-label={`One more ${product.name}`}>+</button>
             </span>
           ) : <span>× {qty}</span>}
-          <b>{rupees(product.price * qty)}</b>
+          <b>{rupees((price ?? product.price) * qty)}</b>
         </li>
       ))}
     </ul>
@@ -521,6 +531,19 @@ const ADDRESS = [['Full name', 'Demo Customer'], ['Phone number', '90000 00000']
 
 function Checkout() {
   const { cart } = useShop();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function order() {
+    setBusy(true);
+    setError('');
+    try {
+      go(`order/${(await placeOrder(cart)).id}`);
+    } catch (problem) {
+      setError((problem as Error).message);
+      setBusy(false);
+      loadPrices().catch(() => {}); // The price or the stock may have changed.
+    }
+  }
   if (!cart.length) {
     return <div className="empty"><h2>Your cart is empty</h2><p>Add a product, then come back here to order it.</p><a className="solid" href="#/">Continue shopping</a></div>;
   }
@@ -541,8 +564,9 @@ function Checkout() {
           <h2>Payment Method</h2>
           <div className="payment"><Icon name="check" /><p><b>Cash on Delivery (COD)</b>Pay when it arrives. ₹15 handling fee. No real money is taken.</p></div>
         </div>
-        <Totals lines={cart}>
-          <button className="solid dark" onClick={() => go(`order/${placeOrder(priceCart(cart).total)}`)}>Place order</button>
+        <Totals cost={priceCart(cart)}>
+          <button className="solid dark" disabled={busy} onClick={order}>{busy ? 'Placing your order…' : 'Place order'}</button>
+          {error && <p className="problem" role="alert">{error}</p>}
         </Totals>
       </div>
     </>
@@ -572,36 +596,51 @@ function useChatStatus(chat?: string) {
   return status;
 }
 
-function OrderPage({ order, onChat }: { order: Order; onChat: (id: string) => void }) {
-  const status = useChatStatus(order.chat);
-  const [justPlaced] = useState(() => !order.chat && Date.now() - order.placedAt < 5000);
+const STEP: Record<ShopOrder['status'], string> = {
+  new: 'Order placed', packed: 'Packed', shipped: 'Out for delivery', delivered: 'Delivered',
+  failed: 'Delivery attempt failed', returned: 'Returned to the shop', cancelled: 'Cancelled by the shop',
+};
+const BAD: ShopOrder['status'][] = ['failed', 'cancelled'];
+
+function OrderPage({ order, onChat }: { order: ShopOrder; onChat: (id: string) => void }) {
+  const status = useChatStatus(order.chat ?? undefined);
+  const failed = order.status === 'failed';
+  const canFail = ['new', 'packed', 'shipped'].includes(order.status);
+  const [justPlaced] = useState(() => canFail && Date.now() - order.at < 8000);
+  useEffect(() => { // The merchant moves the order along in the dashboard.
+    const read = () => { refreshOrder(order.id).catch(() => {}); };
+    read();
+    const timer = setInterval(() => document.hidden || read(), 5000);
+    return () => clearInterval(timer);
+  }, [order.id]);
   return (
     <>
       <Steps at={2} />
       <div className="checkout">
         <div>
           <section className="panel">
-            {justPlaced && !order.chat && <p className="placed"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" /><path d="M14 25l7 7 14-15" /></svg> Thank you. Your order is placed.</p>}
+            {justPlaced && canFail && <p className="placed"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" /><path d="M14 25l7 7 14-15" /></svg> Thank you. Your order is placed.</p>}
             <h1>Order {order.id}</h1>
-            <p className="note">Placed {new Date(order.placedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
-            <ol className="track">
-              <li className="done">Order placed</li>
-              <li className="done">Out for delivery</li>
-              {order.chat && <li className="bad">Delivery attempt failed{order.awb && <small>Tracking number {order.awb}</small>}</li>}
-              {order.chat && <li className={status === 'resolved' ? 'done' : 'now'} aria-live="polite">{PROGRESS[status] ?? 'Checking…'}</li>}
+            <p className="note">Placed {new Date(order.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</p>
+            <ol className="track" aria-live="polite">
+              {order.history.map((step, index) => (
+                <li key={index} className={BAD.includes(step.status) ? 'bad' : 'done'}>{STEP[step.status]}
+                  <small>{new Date(step.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{step.status === 'failed' && order.awb && ` · Tracking number ${order.awb}`}</small>
+                </li>
+              ))}
+              {failed && <li className={status === 'resolved' ? 'done' : 'now'}>{PROGRESS[status] ?? 'Checking…'}</li>}
+              {order.status === 'new' && <li className="now">The shop is packing your order</li>}
+              {order.status === 'packed' && <li className="now">Waiting for the courier</li>}
             </ol>
             {order.chat && <button className="solid" onClick={() => onChat(order.chat!)}>Open the chat</button>}
           </section>
           <section className="panel"><h2>Items</h2><Lines lines={order.lines} /></section>
         </div>
         <div>
-          <Totals lines={order.lines} />
-          {!order.chat && (
+          <Totals cost={order} />
+          {canFail && (
             <div className="panel">
-              <FailForm lines={order.lines} title="Demo: what if the delivery fails?" onFailed={({ id, awb }) => {
-                updateOrder(order.id, { chat: id, awb });
-                onChat(id);
-              }} />
+              <FailForm title="Demo: what if the delivery fails?" onFail={async (reason, language) => onChat((await failOrder(order.id, reason, language)).chat!)} />
             </div>
           )}
         </div>
@@ -619,8 +658,8 @@ function Orders() {
       {orders.map((order) => (
         <a key={order.id} href={`#/order/${order.id}`}>
           <b>{order.id}</b>
-          <span>{priceCart(order.lines).items.map(({ product }) => <Photo key={product.id} product={product} sizes="40px" />)}{priceCart(order.lines).items.map(({ product }) => product.name).join(', ')}</span>
-          <em className={order.chat ? 'bad' : ''}>{order.chat ? 'Delivery failed' : 'Out for delivery'}</em>
+          <span>{order.lines.map(({ id }) => <Photo key={id} product={productById(id)!} sizes="40px" />)}{order.lines.map(({ id }) => productById(id)!.name).join(', ')}</span>
+          <em className={BAD.includes(order.status) ? 'bad' : ''}>{STEP[order.status]}</em>
           <b>{rupees(order.total)}</b>
         </a>
       ))}
@@ -640,7 +679,7 @@ function Footer() {
       <div className="footer-columns">
         <div><h2>Popular categories</h2>{NAV.slice(1).map(([label, path]) => <a key={path} href={`#/c/${path}`}>{label}</a>)}</div>
         <div><h2>Your shopping</h2><a href="#/orders">Orders</a><a href="#/saved">Saved products</a><a href="#/checkout">Cart</a></div>
-        <div><h2>For Dellivery</h2><a href="/console">Ops console</a><a href={REPO}>Source code</a></div>
+        <div><h2>For the merchant</h2><a href="/console">Merchant dashboard</a><a href={REPO}>Source code</a></div>
       </div>
       <p>Demo shop for India AI Open 2026. Nothing here is for sale, and deliveries use a test system. Photos: <a href="https://www.shopify.com/stock-photos">Burst by Shopify</a>.</p>
     </footer>
@@ -650,6 +689,7 @@ function Footer() {
 export function App() {
   const [page, argument = ''] = useRoute();
   const { saved, orders } = useShop();
+  useEffect(() => { loadPrices().catch(() => {}); }, [page]);
   const [open, setOpen] = useState(false);
   const [chat, setChat] = useState<string | null>(null);
   const openChat = (id: string) => {
@@ -662,9 +702,9 @@ export function App() {
   let content: ReactNode;
   if (page === 'c') {
     const label = KINDS.find(([kind]) => kind === argument)?.[1] ?? NAV.find(([, path]) => path === argument)?.[0] ?? 'Products';
-    content = <Listing key={argument} title={label} products={PRODUCTS.filter((one) => belongs(one, argument))} />;
-  } else if (page === 'search') content = <Listing key={argument} title={`Results for “${argument}”`} products={searchProducts(argument)} />;
-  else if (page === 'saved') content = <Grid title="Saved products" products={PRODUCTS.filter((one) => saved.includes(one.id))} />;
+    content = <Listing key={argument} title={label} products={onSale().filter((one) => belongs(one, argument))} />;
+  } else if (page === 'search') content = <Listing key={argument} title={`Results for “${argument}”`} products={searchProducts(argument).filter((one) => !one.hidden)} />;
+  else if (page === 'saved') content = <Grid title="Saved products" products={onSale().filter((one) => saved.includes(one.id))} />;
   else if (page === 'p' && product) content = <ProductPage key={product.id} product={product} />;
   else if (page === 'checkout') content = <Checkout />;
   else if (page === 'orders') content = <Orders />;

@@ -8,10 +8,12 @@ flowchart LR
         D --> A[Agent: agent.ts]
         A --> R[Rules and address parser]
         A -->|masked text only| L[LLM on Workers AI]
+        W --> P[Shop: one Durable Object with orders and products]
+        P --- Q[(SQLite)]
         D --- S[(SQLite)]
     end
     C[Demo shop and customer chat] --> W
-    O[Ops console] --> W
+    O[Merchant dashboard] --> W
     D -->|saved decisions| TMS
 ```
 
@@ -27,9 +29,23 @@ flowchart LR
 | `src/replies.ts` | Every sentence the agent can say, in four languages |
 | `src/tms.ts` | TMS client: retries, rate limit and idempotency |
 | `src/dates.ts` | Which dates and slots can be booked |
-| `src/catalogue.ts` | The demo shop's products, prices and search. Shared, so the server sets the price |
+| `src/catalogue.ts` | The demo shop's products and search, shared by the server and the shop |
+| `src/shop.ts` | Orders, prices, stock and sales reports |
+| `src/orders.ts` | The steps an order can take |
+| `src/samples.ts` | Made-up orders for the charts |
+| `src/llm.ts` | The one place that calls the LLM |
+| `src/advice.ts` | Product suggestions for shoppers and answers for the merchant |
 | `web/shop/` | The demo shop and its chat panel (React) |
-| `web/console.*`, `web/chat.*` | The ops console and the plain customer chat (JavaScript), built by Vite |
+| `web/merchant/` | The merchant dashboard at `/console`, with the ops console (React) |
+| `web/chat.*` | The plain customer chat (JavaScript) |
+
+## From an order to a rescue
+
+1. The shop sends only product ids and quantities. The server sets the price and checks the stock.
+2. The merchant packs the order and hands it to the courier. Each step is checked against the list in `orders.ts`.
+3. When a delivery fails, the order is marked first and then the TMS delivery is made, so two clicks cannot start two chats. If the TMS does not answer, the order goes back to its earlier step.
+4. The agent chats with the customer. The order shows how the chat is going.
+5. Once it is fixed, the merchant sends the order out again or takes it back into stock.
 
 ## What happens when a customer writes
 
@@ -52,6 +68,8 @@ flowchart LR
 | `opted_out` | A hash of the phone number and name of customers who said STOP |
 | `settings` | Brand rules and the feed position |
 
+The shop has its own database with `products` (price, stock, on sale), `orders` and `settings`.
+
 ## Never booking twice
 
 The TMS sometimes saves a write but loses the answer. A plain retry would then book twice.
@@ -64,7 +82,7 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 
 | Choice | Why | Cost |
 |---|---|---|
-| The LLM reads, but never replies or writes | It cannot promise a discount or book a wrong date by itself | Replies sound less natural |
+| In rescue chats, the LLM reads but never replies or writes | It cannot promise a discount or book a wrong date by itself | Replies sound less natural |
 | Addresses are read by code, not the LLM | Legal does not allow addresses in AI logs | Unusual formats may need another question |
 | Rules first, then the LLM | Clear messages are free and instant, and the agent still works when the LLM is down | Rules must be maintained in four languages |
 | One Durable Object per TMS key | One place counts the 30-a-minute limit and holds the timers | One desk handles its chats on a single thread |
@@ -75,6 +93,7 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 ## Safety
 
 - Names, phones, emails, long numbers and the addresses our parser finds are masked before the LLM. `tests/address.test.ts` and `tests/agent.test.ts` check this.
+- Shop and dashboard questions go to the LLM with emails and phone numbers masked. The merchant's answers are built from totals, never from customer details.
 - Logs contain error types only, never message text.
 - STOP works even while a person has taken over, and the console then refuses to send messages.
 - An angry "stop wasting my time" ends the chat politely. It is not recorded as a legal opt-out.

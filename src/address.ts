@@ -92,9 +92,12 @@ function readLine1(text: string): string | undefined {
 
 export const hasAddress = (parts: AddressParts) => Object.keys(parts).length > 0;
 
+/** Hides emails and phone numbers only. Shop questions need their other numbers, such as a budget. */
+export const maskContacts = (message: string) => message.replace(/\S+@\S+/g, '[EMAIL]').replace(PHONE, '[PHONE]');
+
 /** Returns text that is safe to send to an LLM: no phone, address, email, name or long number. */
 export function maskPersonalData(message: string, customerName = ''): string {
-  let text = message.replace(/\S+@\S+/g, '[EMAIL]').replace(PHONE, '[PHONE]');
+  let text = maskContacts(message);
   const parts = parseAddress(message);
   if (parts.line1 || parts.landmark || parts.pincode || parts.badPincode) {
     const values = [parts.landmark, ...(parts.line1?.split(', ') ?? [])].filter((v): v is string => !!v);
