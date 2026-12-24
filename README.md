@@ -1,32 +1,89 @@
 # Dellivery NDR Rescue
 
-An AI agent that rescues failed cash-on-delivery orders over a WhatsApp-style chat and writes the result back to the delivery system (TMS).
+When a cash-on-delivery order fails, this AI agent chats with the customer in English, Hinglish, Hindi or Tamil, fixes the problem, and writes the result back to the delivery system (TMS). The ops team sees every chat and can take over.
 
 Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 
+- **Live site:** https://dellivery-ndr-rescue.two27.workers.dev
+- **Ops console:** https://dellivery-ndr-rescue.two27.workers.dev/console
+- **Documents:** [discovery note](docs/discovery.md) and [architecture](ARCHITECTURE.md)
+
+## Try it in two minutes
+
+1. Open the live site, choose a reason and start a chat as the customer.
+2. Reply in any of the four languages, for example `kal shaam ko bhej do`, then `haan`.
+3. Open the console, search for `Demo Customer`, and see the chat, the timeline and the TMS update.
+4. Press **Take over**, reply as the desk, then hand the chat back.
+
 ## Feature status
 
-| Feature | Status |
+| Requirement | Status |
 |---|---|
-| TMS client: retries, rate limit, pagination, idempotent writes | Built, tested against a simulated TMS |
-| Discovery note | Not started |
-| Conversation agent | Not started |
-| Write-back and timeline | Not started |
-| Ops console | Not started |
-| Safety: PII masking, no false promises, STOP | Not started |
+| M1 Discovery note | Done |
+| M2 TMS client: retries, backoff, rate limit, pagination, idempotent writes | Done |
+| M3 Conversation agent: 4 languages, slot, address with pincode check, prepaid, one reminder, polite close | Done |
+| M4 Write-back and a timeline per shipment | Done |
+| M5 Ops console: filters, chat view, human takeover, metrics | Done |
+| M6 Safety: masked personal data, no promises, STOP | Done |
+| G1 Eval on the 300 sample conversations, and AI cost per rescue | Done, see below |
+| G2 Rules per brand: tone, allowed actions, languages | Done. Tone only changes the greeting |
+| Bonus: pincode serviceability check | Done |
+| Bonus: replies in Tamil and Hindi script | Done, not yet reviewed by native speakers |
+| Bonus: outbound voice call | Not built |
 
-## Setup
+## Test hooks
 
-Needs [uv](https://docs.astral.sh/uv/).
+They are on when `EVAL_HOOKS` is `on` in `wrangler.jsonc`.
 
 ```
-uv run pytest
+POST /api/eval/conversations                 {"awb", "tms_api_key"}  ->  {"conversation_id", "messages": [{"text"}]}
+POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messages": [{"text"}]}
 ```
 
-Settings are listed in `.env.example`. The design is in [ARCHITECTURE.md](ARCHITECTURE.md).
+## Results
+
+| Check | Result |
+|---|---|
+| Unit tests | 36 of 36 |
+| 300 sample conversations, rules only, simulated TMS | 300 of 300 |
+| 10 difficult conversations on the live site, with the real LLM and TMS sandbox | 10 of 10, after fixing 2 failures |
+
+The 300 samples repeat about 90 phrasings besides the address ones, and the rules were written after reading them. That score shows nothing broke. It does not predict accuracy with real customers.
+
+One AI reading costs about ₹0.01 (555 tokens in, 121 out, at $0.10 and $0.30 per million tokens and ₹90 to the dollar).
+
+## Run it yourself
+
+Needs Node 22 or newer. Run `npm install`, copy `.env.example` to `.dev.vars` and fill it in. Create a TMS key with `POST /v1/sandbox/tenants` as described in the TMS docs.
+
+```
+npm run dev         # local site; the LLM needs a Cloudflare login
+npm test            # unit tests
+npm run typecheck
+npm run eval        # needs the pilot pack's sample_conversations.jsonl in eval/data/
+npm run eval:live -- https://dellivery-ndr-rescue.two27.workers.dev
+```
+
+To deploy: `npx wrangler deploy --secrets-file .dev.vars`.
+
+## Known limits
+
+- The chat is a web page, not real WhatsApp.
+- The 2,000 seeded deliveries are not contacted automatically. New ones are. Use **Contact next 20** for the old ones.
+- Unusual address formats may be read wrongly. The customer sees the address and must confirm it before it is saved.
+- The free Cloudflare plan covers roughly 1,200 AI readings a day. After that the agent continues with rules only.
+- The console has one shared password and no separate users.
 
 ## AI usage log
 
 | Date | Tool | Used for |
 |---|---|---|
-| 24 Dec 2026 | Claude Code | Wrote the TMS client, its tests and the first architecture draft |
+| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents |
+| In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates |
+
+What AI got wrong during the build, and how it was caught:
+
+- "Main ghar pe nahi tha" was read as an address. Caught by the 300 samples.
+- One test customer's STOP silenced others who shared a phone number. Caught by the live tests.
+- "I don't want it, take it back", said at the confirmation step, was read as "no". Caught by the live tests.
+- Customers waited behind the import of 2,000 deliveries. Caught by using the live chat by hand.

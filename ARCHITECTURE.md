@@ -1,30 +1,78 @@
 # Architecture
 
-Status: only the TMS client (`app/tms.py`) exists so far. The rest is the plan.
-
 ```mermaid
 flowchart LR
-    TMS[Dellivery TMS] -->|NDR events| O[Agent orchestrator]
-    O <--> C[Customer web chat]
-    O <--> L[LLM, sees masked text only]
-    O --> D[(Postgres)]
-    O -->|saved decisions| TMS
-    D --> P[Ops console]
-    P -->|human takeover| O
+    TMS[Dellivery TMS] -->|webhook and polling| D
+    subgraph Cloudflare
+        W[Worker: routes in index.ts] --> D[Desk: one Durable Object per TMS key]
+        D --> A[Agent: agent.ts]
+        A --> R[Rules and address parser]
+        A -->|masked text only| L[LLM on Workers AI]
+        D --- S[(SQLite)]
+    end
+    C[Customer web chat] --> W
+    O[Ops console] --> W
+    D -->|saved decisions| TMS
 ```
 
-## Data model (planned)
+## Files
+
+| File | Job |
+|---|---|
+| `src/index.ts` | HTTP routes: test hooks, chat, console, webhook |
+| `src/desk.ts` | Storage, timers, TMS writes, metrics and takeover |
+| `src/agent.ts` | Decides what to say and which changes to make |
+| `src/understand.ts` | Turns a message into facts, with rules and the LLM |
+| `src/address.ts` | Reads addresses and masks personal data |
+| `src/replies.ts` | Every sentence the agent can say, in four languages |
+| `src/tms.ts` | TMS client: retries, rate limit and idempotency |
+| `src/dates.ts` | Which dates and slots can be booked |
+
+## What happens when a customer writes
+
+1. The desk stores the message. Messages in one chat are handled one at a time.
+2. Rules read clear messages, such as STOP, "yes" or "tomorrow morning". Our own parser reads addresses.
+3. For anything else, personal data is masked and the LLM returns facts as JSON. The code checks every field.
+4. The agent updates a draft, asks for what is missing, then asks the customer to confirm.
+5. After a "yes", each change is saved as a decision and sent to the TMS.
+6. The reply is chosen from fixed text, and the timeline is updated.
+
+## Data model
 
 | Table | Holds |
 |---|---|
-| `shipments` | AWB, NDR reason, language, current status |
-| `conversations` | Shipment, state, who is in control (agent or human), reminder time |
-| `messages` | Conversation, sender, text, time |
-| `decisions` | Agreed outcome, its details, and whether the TMS has accepted it |
-| `events` | Per-shipment timeline |
+| `shipments` | The NDR event and a link to its chat |
+| `conversations` | Status, language, who is in control, draft, timer, tokens used |
+| `messages` | Every message, from the agent, customer or ops |
+| `decisions` | Each TMS change and its state: pending, saved, refused, replaced or failed |
+| `events` | The timeline of each shipment |
+| `opted_out` | A hash of the phone number and name of customers who said STOP |
+| `settings` | Brand rules and the feed position |
 
-## Decisions and trade-offs
+## Never booking twice
 
-- **Save the decision, then write to the TMS.** The decision id makes the idempotency key, so a retry after a lost response or a restart cannot reschedule twice. A customer who changes their mind creates a new decision and a new key.
-- **The LLM understands, code decides.** The LLM turns a message into structured data. Ordinary code checks dates, slots and pincodes and performs every write.
-- **28 requests a minute, not 30.** This leaves a margin for clock differences. The limit is counted per running process, so with several processes the 429 handling is the backstop.
+The TMS sometimes saves a write but loses the answer. A plain retry would then book twice.
+
+- The decision is saved **before** it is sent, and its id is the idempotency key. Every retry uses the same key, even after a restart.
+- If all five tries fail, the decision stays pending and is sent again each minute. The customer is told it is not saved yet.
+- If the customer changes their mind, a new decision replaces the pending one.
+
+## Choices and trade-offs
+
+| Choice | Why | Cost |
+|---|---|---|
+| The LLM reads, but never replies or writes | It cannot promise a discount or book a wrong date by itself | Replies sound less natural |
+| Addresses are read by code, not the LLM | Legal does not allow addresses in AI logs | Unusual formats may need another question |
+| Rules first, then the LLM | Clear messages are free and instant, and the agent still works when the LLM is down | Rules must be maintained in four languages |
+| One Durable Object per TMS key | One place counts the 30-a-minute limit and holds the timers | One desk handles its chats on a single thread |
+| Customers go before feed polling in the rate limit | A chat should not wait for a bulk import | The first import of 2,000 events takes about 5 minutes |
+| The webhook only triggers a check of the feed | It can drop events, and anyone could call it | A few extra TMS calls |
+| Limit of 28 calls a minute, not 30 | Leaves room for clock differences | Slightly slower |
+
+## Safety
+
+- Names, phones, emails, long numbers and the addresses our parser finds are masked before the LLM. `tests/address.test.ts` and `tests/agent.test.ts` check this.
+- Logs contain error types only, never message text.
+- STOP works even while a person has taken over, and the console then refuses to send messages.
+- An angry "stop wasting my time" ends the chat politely. It is not recorded as a legal opt-out.
+- Test deliveries from the sandbox share one phone number, so an opt-out on one does not block the others.

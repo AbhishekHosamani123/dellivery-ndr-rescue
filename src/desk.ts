@@ -203,13 +203,13 @@ export class Desk extends DurableObject<Env> {
       event: JSON.parse(shipment.event as string) as NdrEvent,
       conversation: id && this.first('SELECT id, status, language, controller, rescued, started_at, resolved_at, tokens_in, tokens_out FROM conversations WHERE id = ?', id),
       messages: id ? this.messages(id) : [],
-      timeline: this.sql.exec('SELECT at, kind, detail FROM events WHERE awb = ? ORDER BY at, id', awb).toArray(),
+      timeline: this.sql.exec('SELECT at, kind, detail FROM events WHERE awb = ? ORDER BY id', awb).toArray(),
       decisions: this.sql.exec('SELECT action, body, status, at FROM decisions WHERE awb = ? ORDER BY at', awb).toArray(),
     };
   }
 
   metrics() {
-    const m = this.first(`SELECT COUNT(*) AS contacted, SUM(status = 'resolved') AS resolved, SUM(rescued) AS rescued,
+    const m = this.first(`SELECT COUNT(*) AS contacted, SUM(resolved_at IS NOT NULL) AS resolved, SUM(rescued) AS rescued,
       SUM(status = 'needs_ops') AS needs_ops, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out
       FROM conversations WHERE id IN (SELECT conversation_id FROM shipments) AND EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id)`)!;
     const times = this.sql.exec(`SELECT resolved_at - started_at AS t FROM conversations WHERE resolved_at IS NOT NULL ORDER BY t`).toArray();
