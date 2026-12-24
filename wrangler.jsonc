@@ -2,7 +2,7 @@
   "name": "dellivery-ndr-rescue",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public" },
+  "assets": { "directory": "./dist" },
   "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "DESK", "class_name": "Desk" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],

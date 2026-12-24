@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Dellivery chat</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="phone">
+    <header>
+      <h1>Dellivery</h1>
+      <p id="about">About your order</p>
+    </header>
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <form class="compose" id="compose">
+      <input id="text" aria-label="Message" placeholder="Type a message" autocomplete="off" maxlength="1000" autofocus>
+      <button class="primary">Send</button>
+    </form>
+  </div>
+  <script type="module" src="./chat.js"></script>
+</body>
+</html>

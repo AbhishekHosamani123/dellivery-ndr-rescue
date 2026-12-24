@@ -9,9 +9,12 @@ const LANGUAGE = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil'
 let page = 1;
 let selected = null;
 let drawnDetail = '';
+let drawnMetrics = '';
+let drawnList = '';
 let draftReply = '';
 
 const words = (code) => (code ?? '').toLowerCase().replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+const reasonName = (code) => words(code).replace(/^Cod /, 'COD ');
 const when = (at) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** Builds an element. Text is always set as text, never as HTML, because customers write it. */
@@ -63,32 +66,51 @@ function drawMetrics(m) {
     [m.needsOps, 'Needs ops'],
     [m.costPerRescue === null ? '–' : `₹${m.costPerRescue.toFixed(3)}`, 'AI cost per rescue'],
   ];
-  $('metrics').replaceChildren(...items.map(([value, label]) =>
-    el('div', { className: 'metric' }, el('b', { textContent: value }), el('span', { textContent: label }))));
+  // Redraw only on change, so a refresh never takes focus from the button.
+  const key = JSON.stringify(items);
+  if (key !== drawnMetrics) $('metrics').replaceChildren(...items.map(([value, label]) => {
+    // "Needs ops" is the desk's to-do list, so it opens that list.
+    const opens = label === 'Needs ops';
+    const node = el(opens ? 'button' : 'div', { className: `metric ${label.startsWith('Rescued') ? 'main' : ''}` },
+      el('b', { textContent: value }), el('span', { textContent: label }));
+    if (opens) node.addEventListener('click', () => {
+      $('filters').elements.status.value = 'needs_ops';
+      page = 1;
+      refreshQuietly();
+    });
+    return node;
+  }));
+  drawnMetrics = key;
 
   for (const [name, values] of [['reason', m.reasons], ['brand', m.brands]]) {
     const select = $('filters').elements[name];
     if (select.options.length === values.length + 1) continue;
     const current = select.value;
-    select.replaceChildren(select.options[0], ...values.map((value) => el('option', { value, textContent: name === 'reason' ? words(value) : value })));
+    select.replaceChildren(select.options[0], ...values.map((value) => el('option', { value, textContent: name === 'reason' ? reasonName(value) : value })));
     select.value = current;
   }
 }
 
 function drawList({ rows, total, pageSize }) {
+  const key = JSON.stringify([rows, total, selected, page]);
+  if (key === drawnList) return;
+  drawnList = key;
   $('list').replaceChildren(...rows.map((row) => {
     const button = el('button', { className: `row ${row.awb === selected ? 'selected' : ''}`, type: 'button' },
       el('span', {}, el('strong', { textContent: row.name }), ` · ${row.brand} · ${row.city}`),
       el('span', { className: `tag ${row.status ?? ''}`, textContent: STATUS[row.status] + (row.controller === 'human' && row.status !== 'needs_ops' ? ' · ops' : '') }),
-      el('span', { className: 'last', textContent: `${row.awb} · ${words(row.reason)}${row.last_message ? ` · ${row.last_message}` : ''}` }));
+      el('span', { className: 'last', textContent: `${row.awb} · ${reasonName(row.reason)}${row.last_message ? ` · ${row.last_message}` : ''}` }));
     button.addEventListener('click', () => {
       selected = row.awb;
       drawnDetail = draftReply = '';
-      refresh();
+      refreshQuietly().then(() => {
+        // On a phone the details are below the list.
+        if (matchMedia('(max-width: 860px)').matches) $('detail').scrollIntoView({ block: 'start' });
+      });
     });
     return button;
   }));
-  if (!rows.length) $('list').append(el('p', { className: 'muted', style: 'padding:20px', textContent: 'No shipments match these filters.' }));
+  if (!rows.length) $('list').append(el('p', { className: 'muted', textContent: 'No shipments match these filters.' }));
   $('count').textContent = `Page ${page} of ${Math.max(1, Math.ceil(total / pageSize))} · ${total} shipments`;
   $('previous').disabled = page === 1;
   $('next').disabled = page * pageSize >= total;
@@ -108,10 +130,10 @@ function drawDetail(d) {
 
   if (!c) button('Start the chat', () => api(`ops/shipments/${event.awb}/contact`, 'POST'), 'primary');
   else {
-    if (c.controller === 'human') button('Hand back to agent', () => api(`ops/conversations/${c.id}/release`, 'POST'));
+    if (c.controller === 'human' && c.status !== 'opted_out') button('Hand back to agent', () => api(`ops/conversations/${c.id}/release`, 'POST'));
     else if (c.status !== 'opted_out') button('Take over', () => api(`ops/conversations/${c.id}/takeover`, 'POST'), 'primary');
     if (c.status === 'open' && c.controller === 'agent') button('Send reminder now', () => api(`ops/conversations/${c.id}/remind`, 'POST'));
-    actions.append(el('a', { href: `/chat#${c.id}`, target: '_blank', rel: 'noopener', textContent: 'Open customer view', style: 'align-self:center' }));
+    actions.append(el('a', { href: `/chat#${c.id}`, target: '_blank', rel: 'noopener', textContent: 'Open customer view' }));
   }
 
   const thread = d.messages.length && el('div', { className: 'thread' }, ...d.messages.map((message) =>
@@ -123,7 +145,7 @@ function drawDetail(d) {
     const input = el('input', { value: draftReply, placeholder: 'Reply to the customer', ariaLabel: 'Reply to the customer', maxLength: 1000 });
     input.addEventListener('input', () => { draftReply = input.value; });
     const send = el('button', { className: 'primary', textContent: 'Send' });
-    reply = el('form', { className: 'compose', style: 'padding:0;background:none' }, input, send);
+    reply = el('form', { className: 'compose' }, input, send);
     reply.addEventListener('submit', (submit) => {
       submit.preventDefault();
       if (!input.value.trim()) return;
@@ -138,7 +160,7 @@ function drawDetail(d) {
     el('div', {},
       el('h2', { textContent: event.customer.name }),
       el('p', { className: 'muted', textContent: `${event.awb} · ${event.brand} · ${event.items.map((item) => item.name).join(', ')} · ₹${event.cod_amount}` }),
-      el('p', { textContent: `${words(event.reason_code)}: ${event.courier_remark}` }),
+      el('p', { textContent: `${reasonName(event.reason_code)}: ${event.courier_remark}` }),
       el('p', { className: 'muted', textContent: `Original address: ${event.address.line1}, ${event.address.city}, ${event.address.pincode} · Phone ${event.customer.phone}` }),
       c && el('p', { className: 'muted', textContent: `${STATUS[c.status]} · ${LANGUAGE[c.language]} · ${c.controller === 'human' ? 'Handled by ops' : 'Handled by agent'}` })),
     actions,

@@ -64,7 +64,9 @@ npm run eval        # needs the pilot pack's sample_conversations.jsonl in eval/
 npm run eval:live -- https://dellivery-ndr-rescue.two27.workers.dev
 ```
 
-To deploy: `npx wrangler deploy --secrets-file .dev.vars`.
+To deploy: `npm run deploy -- --secrets-file .dev.vars`.
+
+The split-flap board on the start page is [React Bits](https://reactbits.dev) SplitFlapText ([licence](web/react-bits/LICENSE.md)). `.mcp.json` and `components.json` connect Claude Code on Windows to the React Bits registry. The app does not need them.
 
 ## Known limits
 
@@ -78,7 +80,7 @@ To deploy: `npx wrangler deploy --secrets-file .dev.vars`.
 
 | Date | Tool | Used for |
 |---|---|---|
-| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents |
+| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP |
 | In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates |
 
 What AI got wrong during the build, and how it was caught:

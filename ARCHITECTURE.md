@@ -27,6 +27,7 @@ flowchart LR
 | `src/replies.ts` | Every sentence the agent can say, in four languages |
 | `src/tms.ts` | TMS client: retries, rate limit and idempotency |
 | `src/dates.ts` | Which dates and slots can be booked |
+| `web/` | The start page (React), customer chat and ops console (plain JavaScript), built by Vite |
 
 ## What happens when a customer writes
 
