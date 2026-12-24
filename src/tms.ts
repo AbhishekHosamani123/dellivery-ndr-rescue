@@ -61,38 +61,44 @@ export class TmsUnavailable extends Error {}
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-/** Allows at most `limit` calls in any `windowMs`. Callers wait their turn in order. */
+/**
+ * Allows at most `limit` calls in any `windowMs`. Background work, such as
+ * reading the NDR feed, gets only part of it, so customers never wait behind it.
+ */
 export class RateLimiter {
   private calls: number[] = [];
-  private queue: Promise<void> = Promise.resolve();
-  private limit: number;
+  private queues = { customer: Promise.resolve(), background: Promise.resolve() };
+  private limits: { customer: number; background: number };
   private windowMs: number;
   private clock: { now: () => number; sleep: (ms: number) => Promise<void> };
 
   constructor(limit = 28, windowMs = 60_000, clock = { now: () => Date.now(), sleep }) {
-    this.limit = limit;
+    this.limits = { customer: limit, background: Math.floor(limit / 3) };
     this.windowMs = windowMs;
     this.clock = clock;
   }
 
-  wait(): Promise<void> {
-    this.queue = this.queue.then(async () => {
+  wait(kind: 'customer' | 'background' = 'customer'): Promise<void> {
+    this.queues[kind] = this.queues[kind].then(async () => {
       for (;;) {
         const now = this.clock.now();
         this.calls = this.calls.filter((at) => now - at < this.windowMs);
-        if (this.calls.length < this.limit) {
+        const over = this.calls.length - this.limits[kind];
+        if (over < 0) {
           this.calls.push(now);
           return;
         }
-        await this.clock.sleep(this.windowMs - (now - this.calls[0]));
+        // Wait until enough old calls have left the window.
+        await this.clock.sleep(this.windowMs - (now - this.calls[over]));
       }
     });
-    return this.queue;
+    return this.queues[kind];
   }
 }
 
 interface Options {
   limiter?: RateLimiter;
+  background?: boolean;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   maxAttempts?: number;
@@ -102,6 +108,7 @@ export class TmsClient {
   private baseUrl: string;
   private apiKey: string;
   private limiter: RateLimiter;
+  private background: boolean;
   private fetch: typeof fetch;
   private sleep: (ms: number) => Promise<void>;
   private maxAttempts: number;
@@ -110,6 +117,7 @@ export class TmsClient {
     this.baseUrl = baseUrl;
     this.apiKey = apiKey;
     this.limiter = options.limiter ?? new RateLimiter();
+    this.background = options.background ?? false;
     this.fetch = options.fetch ?? ((input, init) => fetch(input, init));
     this.sleep = options.sleep ?? sleep;
     this.maxAttempts = options.maxAttempts ?? 5;
@@ -152,7 +160,7 @@ export class TmsClient {
 
     let problem = '';
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
-      await this.limiter.wait();
+      await this.limiter.wait(this.background ? 'background' : 'customer');
       let delay = Math.min(500 * 2 ** (attempt - 1), 4000) * (0.5 + Math.random() / 2);
       try {
         const response = await this.fetch(this.baseUrl + path, {

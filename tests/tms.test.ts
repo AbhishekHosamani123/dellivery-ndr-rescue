@@ -68,3 +68,14 @@ test('the limiter holds the 29th call until the minute is over', async () => {
   await limiter.wait();
   expect(now).toBe(60_000);
 });
+
+test('customers are not held up by background work', async () => {
+  let now = 0;
+  const limiter = new RateLimiter(28, 60_000, { now: () => now, sleep: async (ms) => void (now += ms) });
+  for (let n = 0; n < 9; n++) await limiter.wait('background');
+  expect(now).toBe(0);
+  for (let n = 0; n < 19; n++) await limiter.wait();
+  expect(now).toBe(0);
+  await limiter.wait('background');
+  expect(now).toBe(60_000);
+});

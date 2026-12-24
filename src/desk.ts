@@ -321,8 +321,8 @@ export class Desk extends DurableObject<Env> {
 
   /** First run: reads the whole feed, a few pages at a time. */
   private async importNextPages(): Promise<void> {
-    for (let n = 0; n < 10; n++) {
-      const page = await this.tms().openNdrs(Number(this.setting('import_page')), PAGE_SIZE);
+    for (let n = 0; n < 5; n++) {
+      const page = await this.tms(true).openNdrs(Number(this.setting('import_page')), PAGE_SIZE);
       for (const event of page.data) this.saveEvent(event);
       if (page.next_page === null) {
         this.sql.exec(`DELETE FROM settings WHERE key = 'import_page'`);
@@ -335,10 +335,10 @@ export class Desk extends DurableObject<Env> {
 
   /** New NDRs are added at the end of the feed, so the last two pages are enough. */
   private async poll(): Promise<void> {
-    const { total } = await this.tms().openNdrs(1, 1);
+    const { total } = await this.tms(true).openNdrs(1, 1);
     const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
     for (let page = Math.max(1, last - 1); page <= last; page++) {
-      for (const event of (await this.tms().openNdrs(page, PAGE_SIZE)).data) {
+      for (const event of (await this.tms(true).openNdrs(page, PAGE_SIZE)).data) {
         if (this.saveEvent(event)) await this.start(event.awb);
       }
     }
@@ -416,8 +416,8 @@ export class Desk extends DurableObject<Env> {
 
   // TMS and LLM
 
-  private tms(): TmsClient {
-    return new TmsClient(this.env.TMS_BASE_URL, this.setting('tms_key') ?? '', { limiter: this.limiter });
+  private tms(background = false): TmsClient {
+    return new TmsClient(this.env.TMS_BASE_URL, this.setting('tms_key') ?? '', { limiter: this.limiter, background });
   }
 
   private toolsFor(id: string, awb: string): Tools {
