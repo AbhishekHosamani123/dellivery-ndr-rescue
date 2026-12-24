@@ -1,1 +1,64 @@
-<!doctype html><title>Dellivery NDR Rescue</title><p>Coming soon.</p>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dellivery NDR Rescue</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="center">
+    <div>
+      <h1>Dellivery NDR Rescue</h1>
+      <p class="muted">When a cash-on-delivery order fails, this agent chats with the customer, fixes the problem and updates the delivery system.</p>
+    </div>
+    <form class="card" id="demo">
+      <h2>Try it as a customer</h2>
+      <label>Why did the delivery fail?
+        <select name="reason">
+          <option value="CUSTOMER_NOT_REACHABLE">Customer could not be reached</option>
+          <option value="ADDRESS_ISSUE">Wrong or incomplete address</option>
+          <option value="COD_NOT_READY">Cash was not ready</option>
+          <option value="CUSTOMER_REFUSED">Customer refused it</option>
+          <option value="FUTURE_DELIVERY_REQUESTED">Customer asked for a later day</option>
+        </select>
+      </label>
+      <label>First message in
+        <select name="language">
+          <option value="en">English</option>
+          <option value="hinglish">Hinglish</option>
+          <option value="hi">Hindi</option>
+          <option value="ta">Tamil</option>
+        </select>
+      </label>
+      <button class="primary">Start a chat</button>
+      <p class="error" id="error" role="alert" hidden></p>
+    </form>
+    <p>Working at the NDR desk? <a href="/console">Open the ops console</a></p>
+  </main>
+  <script type="module">
+    const form = document.getElementById('demo');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button');
+      const error = document.getElementById('error');
+      button.disabled = true;
+      error.hidden = true;
+      try {
+        const response = await fetch('/api/demo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error);
+        location.href = `/chat#${body.id}`;
+      } catch (problem) {
+        error.textContent = problem.message || 'Could not start the chat. Please try again.';
+        error.hidden = false;
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

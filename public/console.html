@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NDR ops console</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="center" id="login" hidden>
+    <h1>NDR ops console</h1>
+    <form class="card" id="loginForm">
+      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="primary">Log in</button>
+      <p class="error" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <div class="console" id="console" hidden>
+    <header class="topbar">
+      <h1>NDR ops console</h1>
+      <span class="muted" id="notice" role="status"></span>
+      <button id="contactNext">Contact next 20</button>
+      <button id="brandRules">Brand rules</button>
+    </header>
+    <section class="metrics" id="metrics" aria-label="Metrics"></section>
+    <form class="filters" id="filters">
+      <input name="q" placeholder="Search name or AWB" aria-label="Search name or AWB">
+      <select name="status" aria-label="Status">
+        <option value="">All statuses</option>
+        <option value="needs_ops">Needs ops</option>
+        <option value="open">Chatting</option>
+        <option value="rescued">Rescued</option>
+        <option value="resolved">Resolved</option>
+        <option value="closed">Closed</option>
+        <option value="opted_out">Opted out</option>
+        <option value="waiting">Not contacted</option>
+      </select>
+      <select name="reason" aria-label="Reason"><option value="">All reasons</option></select>
+      <select name="brand" aria-label="Brand"><option value="">All brands</option></select>
+      <select name="language" aria-label="Language">
+        <option value="">All languages</option>
+        <option value="en">English</option>
+        <option value="hinglish">Hinglish</option>
+        <option value="hi">Hindi</option>
+        <option value="ta">Tamil</option>
+      </select>
+    </form>
+    <div class="panes">
+      <div>
+        <div class="list" id="list" style="height:calc(100% - 58px)"></div>
+        <div class="pager"><button id="previous">Previous</button><span class="muted" id="count"></span><button id="next">Next</button></div>
+      </div>
+      <section class="detail" id="detail"><p class="muted">Choose a shipment to see its chat and timeline.</p></section>
+    </div>
+  </div>
+
+  <dialog id="rules">
+    <form method="dialog" id="rulesForm">
+      <h2>Brand rules</h2>
+      <label>Brand <select name="brand"></select></label>
+      <label>Tone <select name="tone"><option value="formal">Formal</option><option value="friendly">Friendly</option></select></label>
+      <label class="check"><input type="checkbox" name="allowPrepaid"> Agent may switch to online payment</label>
+      <label class="check"><input type="checkbox" name="allowCancel"> Agent may cancel and send back</label>
+      <fieldset>
+        <legend>Languages</legend>
+        <label class="check"><input type="checkbox" name="languages" value="en"> English</label>
+        <label class="check"><input type="checkbox" name="languages" value="hinglish"> Hinglish</label>
+        <label class="check"><input type="checkbox" name="languages" value="hi"> Hindi</label>
+        <label class="check"><input type="checkbox" name="languages" value="ta"> Tamil</label>
+      </fieldset>
+      <p class="muted">Changes apply to new chats.</p>
+      <div class="actions"><button class="primary" value="save">Save</button><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/console.js"></script>
+</body>
+</html>
