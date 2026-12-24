@@ -1,4 +1,5 @@
+node_modules/
+.wrangler/
+.dev.vars
 .env
-.venv/
-__pycache__/
-.pytest_cache/
+eval/data/
