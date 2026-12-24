@@ -14,6 +14,7 @@ flowchart LR
     end
     C[Demo shop and customer chat] --> W
     O[Merchant dashboard] --> W
+    X[ChatGPT, Claude, Gemini] -->|MCP with OAuth| W
     D -->|saved decisions| TMS
 ```
 
@@ -34,6 +35,8 @@ flowchart LR
 | `src/orders.ts` | The steps an order can take |
 | `src/samples.ts` | Made-up orders for the charts |
 | `src/llm.ts` | The one place that calls the LLM |
+| `src/mcp.ts` | The tools for AI apps. Each calls a dashboard route |
+| `src/connect.ts` | Password check, and the OAuth login that connects AI apps |
 | `src/advice.ts` | Product suggestions for shoppers and answers for the merchant |
 | `web/shop/` | The demo shop and its chat panel (React) |
 | `web/merchant/` | The merchant dashboard at `/console`, with the ops console (React) |
@@ -87,6 +90,8 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 | Rules first, then the LLM | Clear messages are free and instant, and the agent still works when the LLM is down | Rules must be maintained in four languages |
 | One Durable Object per TMS key | One place counts the 30-a-minute limit and holds the timers | One desk handles its chats on a single thread |
 | Customers go before feed polling in the rate limit | A chat should not wait for a bulk import | The first import of 2,000 events takes about 5 minutes |
+| MCP tools call the dashboard's own routes | One set of checks for people and AI apps | A tool can only do what the dashboard can |
+| OAuth for AI apps, not a copied key | The AI app never sees the password, and each app can be disconnected | Needs a KV store for the connections |
 | The webhook only triggers a check of the feed | It can drop events, and anyone could call it | A few extra TMS calls |
 | Limit of 28 calls a minute, not 30 | Leaves room for clock differences | Slightly slower |
 
@@ -94,6 +99,8 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 
 - Names, phones, emails, long numbers and the addresses our parser finds are masked before the LLM. `tests/address.test.ts` and `tests/agent.test.ts` check this.
 - Shop and dashboard questions go to the LLM with emails and phone numbers masked. The merchant's answers are built from totals, never from customer details.
+- AI apps connected through MCP get no customer names, phones or addresses. They look only, unless the merchant allows changes at login. Tools that cannot be undone are marked, so an AI app can ask first. The shop itself cannot force the app to ask.
+- Password tries and app registrations are limited per visitor address.
 - Logs contain error types only, never message text.
 - STOP works even while a person has taken over, and the console then refuses to send messages.
 - An angry "stop wasting my time" ends the chat politely. It is not recorded as a legal opt-out.

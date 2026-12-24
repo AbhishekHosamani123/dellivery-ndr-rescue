@@ -5,6 +5,7 @@
  * object per key means the 30-a-minute limit is counted in exactly one place.
  */
 
+import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import { DurableObject } from 'cloudflare:workers';
 import {
   DEFAULT_POLICY, open, reminder, respond, startLanguage,
@@ -26,6 +27,9 @@ export interface Env {
   REMINDER_MINUTES: string;
   CONSOLE_PASSWORD: string;
   SESSION_SECRET: string;
+  LOGIN_LIMIT: RateLimit;
+  OAUTH_KV: KVNamespace;
+  OAUTH_PROVIDER: OAuthHelpers;
 }
 
 export interface Filters {
@@ -267,9 +271,11 @@ export class Desk extends DurableObject<Env> {
   }
 
   /** Sends the reminder now instead of waiting for the timer. */
-  async remindNow(id: string): Promise<void> {
-    const row = this.first('SELECT due, due_at FROM conversations WHERE id = ?', id);
-    if (row?.due_at) await this.runDue(id, true);
+  async remindNow(id: string): Promise<boolean> {
+    const row = this.first('SELECT due, due_at, controller FROM conversations WHERE id = ?', id);
+    if (!row?.due_at) return false;
+    await this.runDue(id, true);
+    return row.due === 'remind' && row.controller === 'agent';
   }
 
   /** Contacts the newest shipments that have no chat yet. */

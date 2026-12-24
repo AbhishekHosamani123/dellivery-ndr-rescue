@@ -1,0 +1,153 @@
+/** Lets AI apps such as ChatGPT, Claude and Gemini log in with OAuth. The merchant approves each app with the dashboard password. */
+
+import { AuthorizationError, CimdFetchError, OAuthProvider, type ConsentDescription, type OAuthResourceContext } from '@cloudflare/workers-oauth-provider';
+import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
+import { Hono } from 'hono';
+import { html } from 'hono/html';
+import { sha256, type Env } from './desk.ts';
+
+/** The shop has one login, so every connection belongs to this user. */
+export const MERCHANT = 'merchant';
+const VIEW = 'shop:read';
+const CHANGE = 'shop:write';
+
+interface Connection { name: string; host: string; canChange: boolean }
+
+const mayTry = async (env: Env, request: Request, what: string) =>
+  (await env.LOGIN_LIMIT.limit({ key: `${what}:${request.headers.get('CF-Connecting-IP') ?? 'local'}` })).success;
+
+/** Returns what is wrong, or null when the password is right. */
+export async function checkPassword(env: Env, request: Request, password: unknown): Promise<string | null> {
+  if (!(await mayTry(env, request, 'login'))) return 'Too many tries. Please wait a minute.';
+  const right = !!env.CONSOLE_PASSWORD && (await sha256(String(password ?? ''))) === (await sha256(env.CONSOLE_PASSWORD));
+  return right ? null : 'Wrong password.';
+}
+
+/** The apps that are connected now, newest first. */
+export async function connections(env: Env) {
+  const { items } = await env.OAUTH_PROVIDER.listUserGrants(MERCHANT);
+  return items
+    .map(({ id, metadata, createdAt }) => ({ id, ...(metadata as Connection), at: createdAt * 1000 }))
+    .sort((a, b) => b.at - a.at);
+}
+
+// The page where the merchant approves an app
+
+const page = (content: unknown) => html`<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect an AI app</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #f5f8fc; color: #0f172a; font: 16px/1.5 system-ui, sans-serif; }
+  main { width: min(440px, 100%); display: grid; gap: 16px; padding: 32px; background: #fff; border: 1px solid #e3e9f1; border-radius: 20px; }
+  h1 { font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+  p { color: #5b6b82; overflow-wrap: anywhere; }
+  form, fieldset { display: grid; gap: 14px; }
+  fieldset { border: 0; padding: 0; gap: 10px; }
+  legend { padding: 0; font-weight: 600; margin-bottom: 8px; }
+  .choice { display: flex; gap: 10px; align-items: start; }
+  .choice input { margin-top: 5px; }
+  .choice small { display: block; color: #5b6b82; font-size: 14px; }
+  .password { display: grid; gap: 6px; font-weight: 600; }
+  .password input { font: inherit; min-height: 44px; padding: 0 12px; border: 1px solid #8494a9; border-radius: 10px; }
+  .buttons { display: flex; gap: 10px; }
+  button { flex: 1; min-height: 44px; font: inherit; font-weight: 600; border: 1px solid #cfd9e6; border-radius: 10px; background: #fff; color: inherit; cursor: pointer; }
+  button.main { background: #0a6fd1; border-color: #0a6fd1; color: #fff; }
+  :focus-visible { outline: 3px solid #0a6fd1; outline-offset: 2px; }
+  .problem { color: #b42318; }
+  .warning { padding: 12px; background: #fff6e5; border-radius: 10px; color: #8a5300; }
+</style>
+<main>${content}</main>
+</html>`;
+
+const askMerchant = (app: ConsentDescription, handle: string, problem: string) => page(html`
+  <h1>Connect ${app.clientName} to your shop?</h1>
+  <p>${app.clientDomain ? html`This app is published by <b>${app.clientDomain}</b>.` : 'This app gave its own name, so we could not check it.'} Access goes to <b>${app.redirectHost}</b>.</p>
+  ${app.redirectIsLoopback ? html`<p class="warning">This is an app on your computer. Go on only if you just started connecting it yourself.</p>` : ''}
+  <form method="post">
+    <input type="hidden" name="handle" value="${handle}">
+    <fieldset>
+      <legend>What may it do?</legend>
+      <label class="choice"><input type="radio" name="access" value="view" checked><span>Only look<small>Sales, orders, products and customer chats. Names, phone numbers and addresses stay hidden.</small></span></label>
+      <label class="choice"><input type="radio" name="access" value="change"><span>Look and make changes<small>Also update orders, prices and stock, and message customers.</small></span></label>
+    </fieldset>
+    <label class="password">Dashboard password<input type="password" name="password" autocomplete="current-password" autofocus></label>
+    ${problem ? html`<p class="problem" role="alert">${problem}</p>` : ''}
+    <div class="buttons"><button class="main" name="decision" value="allow">Connect</button><button name="decision" value="deny">Cancel</button></div>
+  </form>
+  <p>You can disconnect it at any time in the dashboard, under Connect AI.</p>`);
+
+export const authorize = new Hono<{ Bindings: Env }>();
+
+authorize.onError((error, c) => {
+  if (error instanceof AuthorizationError || error instanceof CimdFetchError) {
+    return c.html(page(html`<h1>This link does not work any more</h1><p>Please go back to your AI app and connect again.</p>`), 400);
+  }
+  console.error(error.name, 'authorize');
+  return c.html(page(html`<h1>Something went wrong</h1><p>Please go back to your AI app and try again.</p>`), 500);
+});
+
+async function show(env: Env, request: Request, problem = '') {
+  const oauth = env.OAUTH_PROVIDER;
+  const asked = await oauth.parseAuthRequest(request);
+  const app = await oauth.describeConsent(asked);
+  const { handle, headers } = await oauth.beginConsent(asked);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  return new Response(String(await askMerchant(app, handle, problem)), { status: problem ? 401 : 200, headers });
+}
+
+authorize.get('/', (c) => show(c.env, c.req.raw));
+
+authorize.post('/', async (c) => {
+  const oauth = c.env.OAUTH_PROVIDER;
+  const form = await c.req.formData();
+  const handle = String(form.get('handle'));
+  const go = (headers: Headers) => new Response(null, { status: 302, headers });
+  if (form.get('decision') !== 'allow') return go((await oauth.denyConsent(c.req.raw, handle)).headers);
+
+  const problem = await checkPassword(c.env, c.req.raw, form.get('password'));
+  // The address still holds the app's request, so the page can be shown again.
+  if (problem) return show(c.env, new Request(c.req.url, { headers: c.req.raw.headers }), problem);
+
+  const canChange = form.get('access') === 'change';
+  const { request, headers } = await oauth.approveConsent(c.req.raw, handle, { scope: canChange ? [VIEW, CHANGE] : [VIEW] });
+  const app = await oauth.describeConsent(request);
+  const { redirectTo } = await oauth.completeAuthorization({
+    request,
+    userId: MERCHANT,
+    scope: request.scope,
+    metadata: { name: app.clientName, host: app.redirectHost, canChange } satisfies Connection,
+    props: {},
+  });
+  headers.set('Location', redirectTo);
+  return go(headers);
+});
+
+/** Adds `/mcp` and its login to the site. */
+export function withMcp(site: Hono<{ Bindings: Env }>, build: (env: Env, canChange: boolean) => McpServer): ExportedHandler<Env> {
+  const providerFor = (origin: string) => new OAuthProvider<Env>({
+    resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin] },
+    apiRoute: '/mcp',
+    apiHandler: {
+      fetch: (request, env, ctx) => createMcpHandler(() => build(env, (ctx as OAuthResourceContext<unknown>).auth.scope.includes(CHANGE))).fetch(request),
+    },
+    defaultHandler: { fetch: (request, env, ctx) => site.fetch(request, env, ctx) },
+    authorizeEndpoint: '/authorize',
+    tokenEndpoint: '/oauth/token',
+    clientRegistrationEndpoint: '/oauth/register', // Some apps cannot use a client metadata document yet.
+    clientIdMetadataDocumentEnabled: true,
+    scopesSupported: [VIEW, CHANGE],
+    requiredScopes: [VIEW],
+  });
+  return {
+    async fetch(request, env, ctx) {
+      const { origin, pathname } = new URL(request.url);
+      if (pathname === '/oauth/register' && !(await mayTry(env, request, 'register'))) {
+        return Response.json({ error: 'temporarily_unavailable' }, { status: 429 });
+      }
+      return providerFor(origin).fetch(request, env, ctx);
+    },
+  };
+}

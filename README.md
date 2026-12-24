@@ -28,9 +28,20 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 | Products | Change price and stock, or take a product off sale. The shop follows at once |
 | Failed deliveries | The ops console: chats, human takeover, filters and metrics |
 | Agent rules | Tone, languages and allowed actions per brand |
+| Connect AI | Connects ChatGPT, Claude, Gemini and other AI apps through MCP, and disconnects them |
 | Ask AI | Answers questions about the store's own figures. It cannot change anything |
 
 About 1,000 made-up **sample orders** fill the charts. They are marked as samples, and a link on the overview hides them.
+
+## Run the shop from an AI app (MCP)
+
+The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Connect AI** in the dashboard has the steps for each app.
+
+1. The app opens a login page of the shop. Enter the dashboard password.
+2. Choose **Only look** (8 tools) or **Look and make changes** (17 tools).
+3. Ask, for example, "Which orders should I pack today?" or "Set the stock of the White Linen Shirt to 25".
+
+The tools cover sales, orders, products, failed deliveries, customer chats and agent rules. They use the same routes as the dashboard, so the same checks apply. Names, phone numbers and addresses that our code recognises are hidden from the AI app.
 
 ## Feature status
 
@@ -61,7 +72,7 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Unit tests | 51 of 51 |
+| Unit tests | 58 of 58 |
 | 300 sample conversations, rules only, simulated TMS | 300 of 300 |
 | 10 difficult conversations on the live site, with the real LLM and TMS sandbox | 10 of 10, after fixing 2 failures |
 
@@ -99,13 +110,14 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 - The 2,000 seeded deliveries are not contacted automatically. New ones are. Use **Contact the next 20** for the old ones.
 - Unusual address formats may be read wrongly. The customer sees the address and must confirm it before it is saved.
 - The free Cloudflare plan covers roughly 1,200 AI readings a day. After that the agent continues with rules only.
-- The console has one shared password and no separate users.
+- The console has one shared password and no separate users. Everyone who has it can also connect an AI app. Changing it does not disconnect apps: use **Disconnect** for that.
+- MCP was tested with the official MCP client library, not yet inside ChatGPT, Claude or Gemini. Which plans and countries allow custom connectors is up to those companies.
 
 ## AI usage log
 
 | Date | Tool | Used for |
 |---|---|---|
-| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop from my earlier design, then the merchant dashboard |
+| 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop from my earlier design, then the merchant dashboard and its MCP connection |
 | In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates. It also finds products for shoppers when the normal search finds none, and answers the merchant's questions about store figures |
 
 What AI got wrong during the build, and how it was caught:
@@ -113,5 +125,6 @@ What AI got wrong during the build, and how it was caught:
 - "Main ghar pe nahi tha" was read as an address. Caught by the 300 samples.
 - One test customer's STOP silenced others who shared a phone number. Caught by the live tests.
 - "I don't want it, take it back", said at the confirmation step, was read as "no". Caught by the live tests.
+- The first MCP tools showed customer names, although the design says no AI sees them. Caught by checking the discovery note before release.
 - Customers waited behind the import of 2,000 deliveries. Caught by using the live chat by hand.
 - A message full of typos failed once on the live site although the same words worked six times after it, most likely because one LLM call timed out. Caught by the live tests. LLM calls are now tried twice.

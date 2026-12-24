@@ -7,6 +7,8 @@ import { answerMerchant, chooseProducts } from './advice.ts';
 import { productById, type CartLine } from './catalogue.ts';
 import { sha256, type Env } from './desk.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
+import { authorize, checkPassword, connections, MERCHANT, withMcp } from './connect.ts';
+import { mcpServer } from './mcp.ts';
 import type { ProductChange } from './shop.ts';
 
 export { Desk } from './desk.ts';
@@ -143,8 +145,8 @@ app.post('/api/shop/ask', async (c) => {
 
 app.post('/api/login', async (c) => {
   const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: '' }));
-  const right = !!c.env.CONSOLE_PASSWORD && (await sha256(password ?? '')) === (await sha256(c.env.CONSOLE_PASSWORD));
-  if (!right) return c.json({ error: 'Wrong password.' }, 401);
+  const problem = await checkPassword(c.env, c.req.raw, password);
+  if (problem) return c.json({ error: problem }, 401);
   const expires = Date.now() + SESSION_HOURS * 3_600_000;
   await setSignedCookie(c, 'session', String(expires), c.env.SESSION_SECRET, {
     httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Strict', path: '/', maxAge: SESSION_HOURS * 3600,
@@ -152,56 +154,59 @@ app.post('/api/login', async (c) => {
   return c.json({ ok: true });
 });
 
+/** Everything the merchant can do. The dashboard reaches it with the login cookie, an AI app through `/mcp`. */
+const ops = new Hono<App>();
+
 app.use('/api/ops/*', async (c, next) => {
   const expires = await getSignedCookie(c, c.env.SESSION_SECRET, 'session');
   if (!expires || Number(expires) < Date.now()) return c.json({ error: 'Please log in.' }, 401);
   await next();
 });
 
-app.get('/api/ops/metrics', async (c) => c.json(await (await mainDesk(c.env)).metrics()));
+ops.get('/metrics', async (c) => c.json(await (await mainDesk(c.env)).metrics()));
 
-app.get('/api/ops/shipments', async (c) => {
+ops.get('/shipments', async (c) => {
   const { status, reason, brand, language, q, page } = c.req.query();
   return c.json(await (await mainDesk(c.env)).list({ status, reason, brand, language, q, page: Math.max(1, Number(page) || 1) }));
 });
 
-app.get('/api/ops/shipments/:awb', async (c) => {
+ops.get('/shipments/:awb', async (c) => {
   const detail = await (await mainDesk(c.env)).detail(c.req.param('awb'));
   return detail ? c.json(detail) : c.json({ error: 'No such shipment.' }, 404);
 });
 
-app.post('/api/ops/shipments/:awb/contact', async (c) => {
+ops.post('/shipments/:awb/contact', async (c) => {
   const started = await (await mainDesk(c.env)).start(c.req.param('awb'));
   return started ? c.json(started) : c.json({ error: 'No such shipment.' }, 404);
 });
 
-app.post('/api/ops/contact-next', async (c) => c.json({ contacted: await (await mainDesk(c.env)).contactNext(20) }));
+ops.post('/contact-next', async (c) => c.json({ contacted: await (await mainDesk(c.env)).contactNext(20) }));
 
-app.post('/api/ops/conversations/:id/takeover', async (c) => {
+ops.post('/conversations/:id/takeover', async (c) => {
   await (await mainDesk(c.env)).control(c.req.param('id'), 'human');
   return c.json({ ok: true });
 });
 
-app.post('/api/ops/conversations/:id/release', async (c) => {
+ops.post('/conversations/:id/release', async (c) => {
   await (await mainDesk(c.env)).control(c.req.param('id'), 'agent');
   return c.json({ ok: true });
 });
 
-app.post('/api/ops/conversations/:id/remind', async (c) => {
-  await (await mainDesk(c.env)).remindNow(c.req.param('id'));
-  return c.json({ ok: true });
+ops.post('/conversations/:id/remind', async (c) => {
+  const sent = await (await mainDesk(c.env)).remindNow(c.req.param('id'));
+  return c.json({ ok: true, sent });
 });
 
-app.post('/api/ops/conversations/:id/messages', async (c) => {
+ops.post('/conversations/:id/messages', async (c) => {
   const text = await readText(c);
   if (!text) return c.json({ error: 'Please type a message.' }, 400);
   const sent = await (await mainDesk(c.env)).sendAsOps(c.req.param('id'), text);
   return sent ? c.json({ ok: true }) : c.json({ error: 'Take over the chat first. Customers who opted out cannot be messaged.' }, 409);
 });
 
-app.get('/api/ops/brands', async (c) => c.json(await (await mainDesk(c.env)).brands()));
+ops.get('/brands', async (c) => c.json(await (await mainDesk(c.env)).brands()));
 
-app.put('/api/ops/brands/:brand', async (c) => {
+ops.put('/brands/:brand', async (c) => {
   const body = await c.req.json<Partial<Policy>>();
   const languages = (['en', 'hinglish', 'hi', 'ta'] as const).filter((language) => body.languages?.includes(language));
   if (!languages.length) return c.json({ error: 'Choose at least one language.' }, 400);
@@ -225,18 +230,18 @@ async function withRescue(env: Env, orders: ShopOrder[]) {
 
 const daysIn = (c: Context<App>) => ([7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30);
 
-app.get('/api/ops/overview', async (c) => {
+ops.get('/overview', async (c) => {
   const [report, rescue] = await Promise.all([shop(c.env).overview(daysIn(c)), mainDesk(c.env).then((desk) => desk.metrics())]);
   return c.json({ ...report, needsOps: rescue.needsOps });
 });
 
-app.get('/api/ops/orders', async (c) => {
+ops.get('/orders', async (c) => {
   const { status, q, page } = c.req.query();
   const list = await shop(c.env).orders({ status, q, page: Math.max(1, Number(page) || 1) });
   return c.json({ ...list, rows: await withRescue(c.env, list.rows) });
 });
 
-app.get('/api/ops/orders.csv', async (c) => {
+ops.get('/orders.csv', async (c) => {
   const { status, q } = c.req.query();
   const { rows } = await shop(c.env).orders({ status, q, all: true });
   const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
@@ -246,25 +251,25 @@ app.get('/api/ops/orders.csv', async (c) => {
   return c.body(`\uFEFF${text}`, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="orders.csv"' });
 });
 
-app.get('/api/ops/orders/:id', async (c) => {
+ops.get('/orders/:id', async (c) => {
   const order = await shop(c.env).order(c.req.param('id'));
   return order ? c.json((await withRescue(c.env, [order]))[0]) : c.json({ error: 'No such order.' }, 404);
 });
 
-app.post('/api/ops/orders/:id/status', async (c) => {
+ops.post('/orders/:id/status', async (c) => {
   const { status } = await c.req.json<{ status?: OrderStatus }>().catch(() => ({ status: undefined }));
   const order = status && (await shop(c.env).move(c.req.param('id'), status));
   return order ? c.json((await withRescue(c.env, [order]))[0]) : c.json({ error: 'The order has moved on. Please check it again.' }, 409);
 });
 
-app.post('/api/ops/orders/:id/fail', failDelivery);
+ops.post('/orders/:id/fail', failDelivery);
 
-app.get('/api/ops/products', async (c) => {
+ops.get('/products', async (c) => {
   const [products, sold] = await Promise.all([shop(c.env).products(), shop(c.env).sold()]);
   return c.json(products.map((product) => ({ ...product, sold: sold[product.id] ?? 0 })));
 });
 
-app.put('/api/ops/products/:id', async (c) => {
+ops.put('/products/:id', async (c) => {
   const { price, stock, hidden } = await c.req.json<ProductChange>().catch(() => ({}) as ProductChange);
   const whole = (value: number | undefined, from: number, to: number) => value === undefined || (Number.isInteger(value) && value >= from && value <= to);
   if (!whole(price, 1, 100_000)) return c.json({ error: 'The price must be a whole number from 1 to 1,00,000.' }, 400);
@@ -273,13 +278,13 @@ app.put('/api/ops/products/:id', async (c) => {
   return saved ? c.json({ ok: true }) : c.json({ error: 'No such product.' }, 404);
 });
 
-app.put('/api/ops/samples', async (c) => {
+ops.put('/samples', async (c) => {
   const { on } = await c.req.json<{ on?: boolean }>().catch(() => ({ on: true }));
   await shop(c.env).showSamples(on !== false);
   return c.json({ ok: true });
 });
 
-app.post('/api/ops/ask', async (c) => {
+ops.post('/ask', async (c) => {
   const question = await readText(c);
   if (!question) return c.json({ error: 'Please type a question.' }, 400);
   if (!(await shop(c.env).allow('advice'))) return c.json({ error: 'Too many questions this hour. Please try later.' }, 429);
@@ -293,6 +298,18 @@ app.post('/api/ops/ask', async (c) => {
   }
 });
 
+// AI apps that are connected through MCP
+
+ops.get('/connections', async (c) => c.json(await connections(c.env)));
+
+ops.delete('/connections/:id', async (c) => {
+  await c.env.OAUTH_PROVIDER.revokeGrant(c.req.param('id'), MERCHANT);
+  return c.json({ ok: true });
+});
+
+app.route('/api/ops', ops);
+app.route('/authorize', authorize);
+
 // The TMS calls this for ndr.created. The content is not trusted: it only makes us check the feed now.
 
 app.post('/api/webhooks/tms', async (c) => {
@@ -300,4 +317,4 @@ app.post('/api/webhooks/tms', async (c) => {
   return c.json({ ok: true });
 });
 
-export default app;
+export default withMcp(app, (env, canChange) => mcpServer((path, init) => ops.request(path, init, env), canChange));

@@ -2,9 +2,12 @@
   "name": "dellivery-ndr-rescue",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "assets": { "directory": "./dist" },
   "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "DESK", "class_name": "Desk" }, { "name": "SHOP", "class_name": "Shop" }] },
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }, { "tag": "v2", "new_sqlite_classes": ["Shop"] }],
   "vars": {
     "TMS_BASE_URL": "https://d2fx6o52qv8n2b.cloudfront.net",
