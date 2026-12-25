@@ -1,0 +1,56 @@
+.columns { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 36px; align-items: start; }
+.list-title { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+.list-title h1 { margin-right: 2px; }
+.list-title > span { margin-right: auto; color: var(--soft); }
+.list-title select { min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.filter-open { display: none; }
+
+.chosen { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 18px; }
+.chosen button:not(.plain) { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 4px 9px 4px 14px; border: 1px solid #b9d6f2; border-radius: 18px; background: var(--tint); font-size: 14px; }
+.chosen button:not(.plain):hover { border-color: var(--blue-text); }
+.chosen li .icon { width: 16px; height: 16px; }
+.chosen .plain { margin-left: 4px; font-size: 14px; }
+
+.filters details { border-bottom: 1px solid var(--edge); }
+.filters summary { display: flex; align-items: center; justify-content: space-between; padding: 13px 0; font-weight: 600; cursor: pointer; }
+.filters summary::after { content: ''; width: 8px; height: 8px; margin-right: 5px; border: solid #64748b; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
+.filters details[open] summary::after { rotate: 225deg; translate: 0 2px; }
+.filters details > div { padding: 0 0 14px; }
+.choice { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 5px 0; border: 0; background: none; text-align: left; }
+.choice span { flex: 1; }
+.choice small { color: var(--soft); }
+.choice .icon { width: 20px; height: 20px; padding: 2px; border: 1.5px solid #94a3b8; border-radius: 6px; stroke-width: 3.4; color: transparent; }
+.choice:hover:not(:disabled) .icon { border-color: var(--blue-text); }
+.choice[aria-pressed='true'] { font-weight: 600; }
+.choice[aria-pressed='true'] .icon { background: var(--blue-text); border-color: var(--blue-text); color: #fff; }
+.choice .gold { color: #c27803; letter-spacing: 1px; }
+.price-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.price-boxes label { font-size: 13px; color: var(--soft); }
+.price-boxes input { width: 100%; min-height: 42px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 15px; }
+.squares { display: flex; flex-wrap: wrap; gap: 8px; }
+.squares button { min-width: 44px; height: 40px; padding: 0 9px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 14px; }
+.squares button:hover { border-color: var(--blue-text); }
+.squares button[aria-pressed='true'] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.colours { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.colours button { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 4px 6px; border: 0; border-radius: 9px; background: none; font-size: 14px; text-align: left; }
+.colours button:hover:not(:disabled) { background: var(--wash); }
+.colours i { flex: none; width: 21px; height: 21px; border: 1px solid rgb(15 23 42 / 0.22); border-radius: 50%; }
+.colours button[aria-pressed='true'] { font-weight: 600; background: var(--tint); }
+.colours button[aria-pressed='true'] i { outline: 2px solid var(--blue-text); outline-offset: 2px; }
+.colours button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+.sheet footer { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin: 0 -24px -24px; padding: 14px 24px; border-top: 1px solid var(--edge); background: #fff; }
+
+@media (max-width: 960px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns > aside { display: none; }
+  .filter-open { display: inline-flex; }
+}
+@media (max-width: 640px) {
+  .list-title h1 { flex-basis: 100%; }
+  .list-title { gap: 8px; }
+  .list-title > span { flex-basis: 100%; margin-top: -6px; }
+  .list-title > :is(button, select) { flex: 1; min-width: 0; }
+  .choice { min-height: 44px; }
+  .sheet footer { margin: 0 -16px -20px; padding: 12px 16px; }
+}

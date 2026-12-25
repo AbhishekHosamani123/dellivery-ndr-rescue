@@ -104,6 +104,11 @@ function ShoppingChat({ onOpen }: { onOpen: (id: string) => void }) {
     setMessages((old) => [...old, reply]);
     setBusy(false);
   }
+  useEffect(() => { // Other pages of the shop send a question with `dispatchEvent(new CustomEvent('ask-shopi', { detail: question }))`.
+    const asked = (event: Event) => { ask((event as CustomEvent<string>).detail); };
+    addEventListener('ask-shopi', asked);
+    return () => removeEventListener('ask-shopi', asked);
+  });
   return (
     <>
       <div className="talk" ref={box} aria-live="polite">
