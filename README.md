@@ -18,14 +18,20 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 4. Log in to the dashboard. **Orders** shows your order, and **Failed deliveries** shows its chat, timeline and TMS update.
 5. Press **Take over the chat**, reply as the team, then hand the chat back.
 6. Back in **Orders**, send the order out again. The shopper's order page follows along.
+7. For a campaign, open the same product twice in the shop. Then open **Campaigns**, choose **Interested** and press **Approve and start**. The offer appears in your shop within 20 seconds.
 
 ## The merchant dashboard
 
 | Page | What it does |
 |---|---|
-| Overview | Jobs waiting now, sales against the period before, sales by category, best sellers and low stock |
+| Overview | Jobs waiting now, sales against the period before, a health score, sales by category, best sellers and low stock |
 | Orders | Pack, hand to the courier, mark delivered or failed, cancel, take back, search, download as CSV |
-| Products | Change price and stock, or take a product off sale. The shop follows at once |
+| Products | Change price, cost and stock, take a product off sale, or hide a review. The shop follows at once |
+| Customers | Seven groups, such as left a cart, best customers and gone quiet, with each customer's orders and offers |
+| Campaigns | An offer for each group with a coupon code. The discount is limited so that every sale still earns money. You read, change and approve it, start it now or later, and see what it sold |
+| Profit and returns | What is left after product costs, discounts and returned parcels, by product and city |
+| Ideas | What to restock or make cheaper, with one click to do it and one to undo it |
+| WhatsApp | Links your number with a QR code, and shows what was sent and read |
 | Failed deliveries | The ops console: chats, human takeover, filters and metrics |
 | Agent rules | Tone, languages and allowed actions per brand |
 | Connect AI | Connects ChatGPT, Claude, Gemini and other AI apps through MCP, and disconnects them |
@@ -33,15 +39,26 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 
 About 1,000 made-up **sample orders** fill the charts. They are marked as samples, and a link on the overview hides them.
 
+## WhatsApp
+
+After a gateway is connected ([steps](whatsapp/README.md)), a shopper can press **Get news on WhatsApp** on the order page. From then on WhatsApp carries:
+
+- news when the order is packed, sent or delivered
+- **the rescue chat itself**: when a delivery fails, the agent writes there, and the answer changes the delivery in the TMS
+- a shopping helper that finds products and tells where an order is
+- campaign offers, one every 8 seconds and 100 a day at most
+
+People who did not write to the shop first never get a message. STOP ends everything. Without a gateway the site works as before, and campaigns appear in the shop only.
+
 ## Run the shop from an AI app (MCP)
 
 The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Connect AI** in the dashboard has the steps for each app.
 
 1. The app opens a login page of the shop. Enter the dashboard password.
-2. Choose **Only look** (8 tools) or **Look and make changes** (17 tools).
+2. Choose **Only look** (12 tools) or **Look and make changes** (25 tools).
 3. Ask, for example, "Which orders should I pack today?" or "Set the stock of the White Linen Shirt to 25".
 
-The tools cover sales, orders, products, failed deliveries, customer chats and agent rules. They use the same routes as the dashboard, so the same checks apply. Names, phone numbers and addresses that our code recognises are hidden from the AI app.
+The tools cover sales, profit, orders, products, customer groups, campaigns, ideas, failed deliveries, customer chats and agent rules. They use the same routes as the dashboard, so the same checks apply. Names, phone numbers and addresses that our code recognises are hidden from the AI app.
 
 ## Feature status
 
@@ -58,6 +75,8 @@ The tools cover sales, orders, products, failed deliveries, customer chats and a
 | Bonus: pincode serviceability check | Done |
 | Bonus: replies in Tamil and Hindi script | Done, not yet reviewed by native speakers |
 | Bonus: outbound voice call | Not built |
+| Extra: shop, dashboard, campaigns, MCP | Done |
+| Extra: WhatsApp | Built and tested against a stand-in for the gateway. Not yet tested with a real phone |
 
 ## Test hooks
 
@@ -72,7 +91,8 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Unit tests | 58 of 58 |
+| Unit tests | 92 of 92 |
+| A full journey on a local copy with a stand-in WhatsApp gateway and the real TMS sandbox: join, campaign, coupon, order, failed delivery, rescue, STOP | All checks passed |
 | 300 sample conversations, rules only, simulated TMS | 300 of 300 |
 | 10 difficult conversations on the live site, with the real LLM and TMS sandbox | 10 of 10, after fixing 2 failures |
 
@@ -102,7 +122,10 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 
 ## Known limits
 
-- The chat is a web page, not real WhatsApp.
+- The chat is a web page unless a WhatsApp gateway is connected. The gateway uses an unofficial way to link a phone, so a real launch should use the WhatsApp Business Platform.
+- Sample customers cannot see an offer, so a campaign's results count only real shoppers.
+- Product costs start as an estimate of 55% of the price, until the merchant types the real ones.
+- Compared with my earlier project, these are not built: online payment, customer accounts, email, supplier orders, and links to Shopify or WooCommerce.
 - The shop is a front door for the demo. No payment is taken, and every order goes to the same made-up customer and address.
 - The dashboard edits the 34 products of the catalogue. It cannot add new ones.
 - Dashboard answers come from an LLM and can be wrong. Its figures are worked out by code first.
@@ -118,6 +141,7 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 | Date | Tool | Used for |
 |---|---|---|
 | 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop from my earlier design, then the merchant dashboard and its MCP connection |
+| 25 Dec 2026 | Claude Code | Listed the features of my two earlier projects and wrote them new here: customer groups, campaigns, coupons, profit, ideas, reviews and WhatsApp |
 | In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates. It also finds products for shoppers when the normal search finds none, and answers the merchant's questions about store figures |
 
 What AI got wrong during the build, and how it was caught:

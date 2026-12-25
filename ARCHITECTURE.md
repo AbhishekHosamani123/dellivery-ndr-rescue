@@ -16,6 +16,8 @@ flowchart LR
     O[Merchant dashboard] --> W
     X[ChatGPT, Claude, Gemini] -->|MCP with OAuth| W
     D -->|saved decisions| TMS
+    P <-->|queue and webhook| E[WhatsApp gateway: Evolution API]
+    D -->|rescue chat| P
 ```
 
 ## Files
@@ -32,6 +34,9 @@ flowchart LR
 | `src/dates.ts` | Which dates and slots can be booked |
 | `src/catalogue.ts` | The demo shop's products and search, shared by the server and the shop |
 | `src/shop.ts` | Orders, prices, stock and sales reports |
+| `src/marketing.ts` | The rest of the shop's Durable Object: customers, campaigns, coupons, reviews and the WhatsApp queue |
+| `src/growth.ts` | The rules for customer groups, safe discounts, ideas and profit. No storage, so all of it is tested |
+| `src/whatsapp.ts` | The client for the WhatsApp gateway, and reading what it sends us |
 | `src/orders.ts` | The steps an order can take |
 | `src/samples.ts` | Made-up orders for the charts |
 | `src/llm.ts` | The one place that calls the LLM |
@@ -49,6 +54,15 @@ flowchart LR
 3. When a delivery fails, the order is marked first and then the TMS delivery is made, so two clicks cannot start two chats. If the TMS does not answer, the order goes back to its earlier step.
 4. The agent chats with the customer. The order shows how the chat is going.
 5. Once it is fixed, the merchant sends the order out again or takes it back into stock.
+
+## From a left cart to a sale
+
+1. The shop tells the server what is in a cart, under a random number that the browser made. No name or contact is sent.
+2. `growth.ts` puts each person in one group at most. A cart counts as left after 10 minutes.
+3. The merchant opens a group, changes the offer and approves it. The server checks the discount again: at least 15% of each price must be left after the product's cost.
+4. Each person gets their own text about the product they left. They see it in the shop. Those who joined on WhatsApp get it there too.
+5. Just before each WhatsApp message, the server checks again that the campaign runs, and that the person has not said STOP or bought.
+6. An order with the code counts as a result. Nobody gets a second offer within a week.
 
 ## What happens when a customer writes
 
@@ -71,7 +85,7 @@ flowchart LR
 | `opted_out` | A hash of the phone number and name of customers who said STOP |
 | `settings` | Brand rules and the feed position |
 
-The shop has its own database with `products` (price, stock, on sale), `orders` and `settings`.
+The shop has its own database with `products` (price, cost, stock, on sale), `orders`, `carts`, `views`, `campaigns`, `offers`, `coupons`, `reviews`, `changes` (for undo), `subscribers` and `outbox` (WhatsApp) and `settings`.
 
 ## Never booking twice
 
@@ -91,6 +105,8 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 | One Durable Object per TMS key | One place counts the 30-a-minute limit and holds the timers | One desk handles its chats on a single thread |
 | Customers go before feed polling in the rate limit | A chat should not wait for a bulk import | The first import of 2,000 events takes about 5 minutes |
 | MCP tools call the dashboard's own routes | One set of checks for people and AI apps | A tool can only do what the dashboard can |
+| A shopper joins WhatsApp by writing first | It proves the number is theirs and that they agreed. Nobody can sign up a stranger | One more step for the shopper |
+| A WhatsApp message with an unclear result is not sent again | Better one missed message than two | A timeout can lose a message |
 | OAuth for AI apps, not a copied key | The AI app never sees the password, and each app can be disconnected | Needs a KV store for the connections |
 | The webhook only triggers a check of the feed | It can drop events, and anyone could call it | A few extra TMS calls |
 | Limit of 28 calls a minute, not 30 | Leaves room for clock differences | Slightly slower |
@@ -100,6 +116,8 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 - Names, phones, emails, long numbers and the addresses our parser finds are masked before the LLM. `tests/address.test.ts` and `tests/agent.test.ts` check this.
 - Shop and dashboard questions go to the LLM with emails and phone numbers masked. The merchant's answers are built from totals, never from customer details.
 - AI apps connected through MCP get no customer names, phones or addresses. They look only, unless the merchant allows changes at login. Tools that cannot be undone are marked, so an AI app can ask first. The shop itself cannot force the app to ask.
+- WhatsApp numbers are stored only for shoppers who joined. Messages from anyone else, and from groups, are dropped without being saved. The gateway must send a secret key with each message.
+- A WhatsApp test goes only to the merchant's own number, so the dashboard cannot be used to write to strangers.
 - Password tries and app registrations are limited per visitor address.
 - Logs contain error types only, never message text.
 - STOP works even while a person has taken over, and the console then refuses to send messages.

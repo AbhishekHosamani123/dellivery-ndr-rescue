@@ -57,7 +57,7 @@ Chat in English, Hinglish, Hindi and Tamil. New slots, corrected addresses, swit
 
 ## Out of scope
 
-- **Real WhatsApp messages.** This needs an approved business account and approved templates. The pilot uses a web chat with the same flow.
+- **Real WhatsApp messages.** This needs an approved business account and approved templates. The pilot uses a web chat with the same flow. The demo can also link a normal number through a gateway, which is fine for a test but not for a launch.
 - **Discounts, refunds and complaints.** The agent never offers them.
 - **Voice calls.** Only useful once we know how many customers ignore chat.
 - **Courier route planning.** This stays in the TMS.
