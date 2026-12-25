@@ -24,7 +24,7 @@ export function may(role: Role, method: string, path: string): boolean {
   const looks = method === 'GET';
   if (role === 'owner') return true;
   if (area === 'team') return looks && role === 'manager';
-  if (area === 'contacts') return role === 'manager'; // Phone numbers, email and home addresses.
+  if (area === 'contacts' || area === 'contacts.csv') return role === 'manager'; // Phone numbers, email and home addresses.
   if (role === 'manager') return looks || !OWNER_ONLY.includes(area);
   if (role === 'orders') return (looks ? ORDER_TEAM : ORDER_TEAM_CHANGES).includes(area);
   return looks || area === 'connections';

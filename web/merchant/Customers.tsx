@@ -11,7 +11,7 @@ import { Avatar, Badge, Drawer, go, Icon, Loading, PageTitle, rupees, STATUS, Vi
 
 type One = Omit<Person, 'bought'> & { whatsapp: boolean };
 interface List { rows: One[]; total: number; pageSize: number; everyone: number; groups: Record<Group, number> }
-type Detail = Person & { whatsapp: boolean; offers: { at: number; text: string; seen_at: number | null; status: string }[]; list: { id: string; at: number; total: number; status: OrderStatus }[] };
+type Detail = Omit<Person, 'bought' | 'cart' | 'looked'> & { list: { id: string; at: number; total: number; status: OrderStatus }[] };
 
 function Profile({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, error } = useLive<Detail>(`ops/customers/${encodeURIComponent(id)}`);
@@ -19,13 +19,10 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
     <Drawer title={data?.name ?? 'Customer'} onClose={onClose}>
       {!data ? <Loading error={error} /> : (
         <div className="order">
-          <p className="muted">{data.city}{data.group && ` · ${GROUPS[data.group].name}`}{data.sample && ' · Sample customer'} · {data.whatsapp ? 'Gets WhatsApp messages' : 'No WhatsApp'}</p>
+          <p className="muted">{data.city}{data.group && ` · ${GROUPS[data.group].name}`}{data.sample && ' · Sample customer'}</p>
           <section><h3>{data.orders} {data.orders === 1 ? 'order' : 'orders'}, {rupees(data.spent)} in total</h3>
             <ul className="rows">{data.list.map((order) => <li key={order.id}><span><a href={`#/orders/${order.id}`}>{order.id}</a><small>{when(order.at)}</small></span><Badge kind={order.status}>{STATUS[order.status]}</Badge><b>{rupees(order.total)}</b></li>)}</ul>
           </section>
-          {data.cart && <section><h3>Left in the cart</h3><p>{data.cart.lines.map(({ id: product, qty }) => `${productById(product)?.name} × ${qty}`).join(', ')}</p><p className="muted">{when(data.cart.at)}</p></section>}
-          {data.looked && <section><h3>Looked at more than once</h3><p>{productById(data.looked)?.name}</p></section>}
-          <section><h3>Offers</h3>{!data.offers.length ? <p className="muted">None yet.</p> : <ul className="rows">{data.offers.map((offer) => <li key={offer.at}><span>{offer.text}<small>{when(offer.at)}{offer.seen_at && ' · Seen in the shop'}</small></span></li>)}</ul>}</section>
         </div>
       )}
     </Drawer>

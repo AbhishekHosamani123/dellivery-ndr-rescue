@@ -16,7 +16,7 @@ import { automation, automationWords } from './routes/automation.ts';
 import { email, emailPublic, emailWords } from './routes/email.ts';
 import { inbox, inboxWords } from './routes/inbox.ts';
 import { insights, insightsWords } from './routes/insights.ts';
-import { marketing, marketingWords } from './routes/marketing.ts';
+import { marketing, marketingPublic, marketingWords } from './routes/marketing.ts';
 import { owner, ownerWords } from './routes/owner.ts';
 import { products, productsPublic, productsWords } from './routes/products.ts';
 import { failDelivery, shopper } from './routes/shopper.ts';
@@ -330,7 +330,7 @@ ops.delete('/connections/:id', async (c) => {
 for (const part of [automation, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
-for (const part of [emailPublic, productsPublic, whatsappPublic]) app.route('/', part);
+for (const part of [emailPublic, marketingPublic, productsPublic, whatsappPublic]) app.route('/', part);
 app.route('/authorize', authorize);
 
 // The TMS calls this for ndr.created. The content is not trusted: it only makes us check the feed now.
