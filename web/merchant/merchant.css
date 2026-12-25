@@ -309,6 +309,8 @@ button.kpi[aria-pressed='true'] > span:first-child { color: var(--accent); }
 .table th button:hover, .table th[aria-sort] button { color: var(--accent); }
 .table th button .icon { width: 14px; height: 14px; margin-right: -4px; opacity: 0; transition: opacity var(--quick), transform var(--slow) var(--smooth); }
 .table th button:hover .icon { opacity: 0.45; }
+.table th.right button { flex-direction: row-reverse; }
+.table th.right button .icon { margin: 0; }
 .table th[aria-sort] button .icon { opacity: 1; }
 .table th[aria-sort='ascending'] button .icon { transform: rotate(180deg); }
 .table td { padding: 9px 14px; border-bottom: 1px solid var(--edge); transition: background-color var(--quick); }

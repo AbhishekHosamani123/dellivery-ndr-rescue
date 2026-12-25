@@ -1,6 +1,6 @@
 /** Bigger building blocks that many pages share, so that every page looks like one dashboard. */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { quietly } from './api';
 import { calm } from './motion';
@@ -38,7 +38,8 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
  */
 export function SendButton({ action, label, done, onDone, className = 'main', disabled }: { action: () => Promise<unknown>; label: string; done: string; onDone?: () => unknown; className?: string; disabled?: boolean }) {
   const [step, setStep] = useState<'ready' | 'fold' | 'fly' | 'done' | 'failed'>('ready');
-  async function send() {
+  async function send(event: MouseEvent) {
+    event.stopPropagation(); // The button may stand in a row that opens something.
     if (step !== 'ready' && step !== 'failed') return;
     setStep('fold');
     try {

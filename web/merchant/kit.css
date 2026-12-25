@@ -41,6 +41,7 @@
 .timeline li::before { position: absolute; left: 12.5px; top: 26px; bottom: 0; width: 1px; background: var(--edge); content: ''; }
 .timeline li:last-child::before { display: none; }
 .timeline li > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); }
+.timeline li > div { display: grid; }
 .timeline li > i .icon { width: 14px; height: 14px; }
 .timeline .good > i { background: var(--green-wash); color: var(--green); }
 .timeline .warn > i { background: var(--amber-wash); color: var(--amber); }
