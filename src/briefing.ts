@@ -141,8 +141,8 @@ export function noteProblem(text: string, facts: string, language: Language): st
 }
 
 /** Fails when the model writes something that the facts do not say. The page then shows the facts themselves. */
-export async function writeNote(ai: Ai, facts: string, language: Language): Promise<string> {
-  const { text } = await askModel(ai, WRITE(language), `Facts:\n${facts}`, 400);
+export async function writeNote(env: Parameters<typeof askModel>[0], facts: string, language: Language): Promise<string> {
+  const { text } = await askModel(env, WRITE(language), `Facts:\n${facts}`);
   const note = text.trim().replace(/^["“]|["”]$/g, '').replace(/\s*\n+\s*/g, ' ').replace(/!/g, '.');
   const problem = noteProblem(note, facts, language);
   if (problem) throw new Error(problem);

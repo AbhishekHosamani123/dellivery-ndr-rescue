@@ -225,7 +225,7 @@ export class Shop extends Automations {
     if (saved.facts === facts && (saved.text || now - saved.at! < TRY_NOTE_AGAIN)) return { text: saved.text ?? null, writing: false };
     if (!this.writing.has(key)) {
       this.writing.add(key);
-      this.ctx.waitUntil(writeNote(this.env.AI, facts, language).catch((error: Error) => { console.error('No morning note:', error.message); return null; })
+      this.ctx.waitUntil(writeNote(this.env, facts, language).catch((error: Error) => { console.error('No morning note:', error.message); return null; })
         .then((text) => { this.set(key, JSON.stringify({ facts, text, at: Date.now() })); this.writing.delete(key); }));
     }
     return { text: null, writing: true };

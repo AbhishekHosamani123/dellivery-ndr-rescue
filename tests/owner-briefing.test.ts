@@ -92,7 +92,7 @@ describe('the text of the model', () => {
     expect(noteProblem('word '.repeat(200), facts, 'en')).toContain('too long');
   });
   it('is thrown away when it is wrong, and tidied when it is right', async () => {
-    const ai = (text: string) => ({ run: vi.fn(async () => ({ response: text })) }) as unknown as Ai;
+    const ai = (text: string) => ({ AI: { run: vi.fn(async () => ({ response: text })) } }) as unknown as Parameters<typeof writeNote>[0];
     expect(await writeNote(ai('"You sold ₹12,400 yesterday!\n\nThat is 18% more than usual."'), facts, 'en')).toBe('You sold ₹12,400 yesterday. That is 18% more than usual.');
     await expect(writeNote(ai('You sold ₹99,999 yesterday.'), facts, 'en')).rejects.toThrow('99999');
   });

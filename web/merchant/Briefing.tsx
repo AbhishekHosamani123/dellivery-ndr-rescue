@@ -5,6 +5,7 @@ import { dayWord } from '../../src/figures';
 import { show, type Figure } from '../../src/insight-report';
 import type { Task } from '../../src/tasks';
 import type { Language } from '../../src/understand';
+import { hush, speak } from '../speech';
 import { api, useLive } from './api';
 import { Empty, Timeline } from './kit';
 import { useMe } from './me';
@@ -21,33 +22,20 @@ interface Report {
 }
 
 const LANGUAGES: [Language, string][] = [['en', 'English'], ['hinglish', 'Hinglish'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்']];
-/** Hinglish is written in Latin letters, so an Indian English voice reads it best. */
-const VOICES: Record<Language, { code: string; name: string; rupees: string }> = {
-  en: { code: 'en-IN', name: 'English', rupees: 'rupees' }, hinglish: { code: 'en-IN', name: 'English', rupees: 'rupaye' }, hi: { code: 'hi-IN', name: 'Hindi', rupees: 'रुपये' }, ta: { code: 'ta-IN', name: 'Tamil', rupees: 'ரூபாய்' },
-};
+/** What a voice says for the sign ₹. */
+const RUPEES: Record<Language, string> = { en: 'rupees', hinglish: 'rupaye', hi: 'रुपये', ta: 'ரூபாய்' };
 const savedLanguage = () => LANGUAGES.find(([one]) => one === localStorage.getItem('briefing-language'))?.[0] ?? 'en';
 
 /** Reads the text with a voice of this device. Nothing is sent anywhere. */
 function ReadAloud({ text, language }: { text: string; language: Language }) {
   const [reading, setReading] = useState(false);
-  useEffect(() => {
-    speechSynthesis.getVoices(); // The first call makes the browser load its voices.
-    return () => speechSynthesis.cancel();
-  }, []);
-  useEffect(() => { speechSynthesis.cancel(); setReading(false); }, [language]);
-  function press() {
-    speechSynthesis.cancel();
-    if (reading) return setReading(false);
-    const { code, name, rupees: word } = VOICES[language];
-    const voices = speechSynthesis.getVoices().filter(({ lang }) => lang.startsWith(code.slice(0, 2)));
-    if (!voices.length) return toast(`This device has no ${name} voice. Add one in its settings, or choose another language.`, true);
-    const speech = new SpeechSynthesisUtterance(text.replace(/₹([\d,]+)/g, `$1 ${word}`));
-    speech.voice = voices.find(({ lang }) => lang.replace('_', '-') === code) ?? voices[0];
-    speech.lang = speech.voice.lang;
-    speech.rate = 0.95;
-    speech.onend = speech.onerror = () => setReading(false);
-    speechSynthesis.speak(speech);
-    setReading(true);
+  useEffect(() => { setReading(false); return hush; }, [language]);
+  async function press() {
+    hush();
+    setReading(!reading);
+    if (reading) return;
+    if (!(await speak(text.replace(/₹([\d,]+)/g, `$1 ${RUPEES[language]}`), language))) toast('This device has no voice for this language. Add one in its settings, or choose another language.', true);
+    setReading(false);
   }
   return <button className="plain" aria-pressed={reading} onClick={press}><Icon name={reading ? 'close' : 'megaphone'} />{reading ? 'Stop' : 'Read it to me'}</button>;
 }
