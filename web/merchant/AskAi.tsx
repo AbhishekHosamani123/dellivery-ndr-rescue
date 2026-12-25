@@ -6,7 +6,7 @@ import { api, useLive } from './api';
 import { useMe } from './me';
 import { Badge, Copy, Do, Drawer, go, Icon, Loading, PageTitle, Tabs, toast, when } from './ui';
 
-interface Connection { id: string; name: string; host: string; canChange: boolean; at: number; person?: string }
+interface Connection { id: string; name: string; host: string; canChange: boolean; contacts?: boolean; at: number; person?: string }
 interface App { name: string; by: string; finds: RegExp; site: string; asks?: (text: string) => string; steps: string[]; note: string; command?: string }
 
 const ADDRESS = `${location.origin}/mcp`;
@@ -124,7 +124,7 @@ export function AskAi({ argument }: { argument: string }) {
           <header><h2>Connected apps</h2></header>
           {!data.length ? <div className="nothing"><Icon name="plug" /><b>No app yet</b><p>Follow the steps above.</p></div> : (
             <ul className="rows">{data.map((one) => (
-              <li key={one.id}><Icon name="spark" /><span>{one.name}<small>{one.person ?? 'Owner'} · {one.host} · {when(one.at)}</small></span><Badge kind={one.canChange ? 'packed' : 'none'}>{one.canChange ? 'Can make changes' : 'Only looks'}</Badge>
+              <li key={one.id}><Icon name="spark" /><span>{one.name}<small>{one.person ?? 'Owner'} · {one.host} · {when(one.at)}</small></span>{one.contacts && <Badge kind="needs_ops">Reads contacts</Badge>}<Badge kind={one.canChange ? 'packed' : 'none'}>{one.canChange ? 'Can make changes' : 'Only looks'}</Badge>
                 <Do className="small" action={async () => { await api(`ops/connections/${encodeURIComponent(one.id)}`, 'DELETE'); await reload(); }} done="Disconnected.">Disconnect</Do></li>
             ))}</ul>
           )}
@@ -132,7 +132,7 @@ export function AskAi({ argument }: { argument: string }) {
         <section className="panel can">
           <header><h2>What it may do</h2></header>
           <ul className="yes"><li>Read everything your role shows you: orders, stock{actor.role !== 'orders' && ', sales, profit, campaigns'} and tasks.</li><li>With your yes: {actor.role === 'orders' ? 'pack orders, write notes and answer customers.' : 'create and approve campaigns, change prices and stock, pack and assign orders, answer customers.'}</li></ul>
-          <ul className="no"><li>It never gets customer names, phone numbers or addresses that we recognise, because the company behind the app receives what it reads.</li><li>It cannot add people to the team, link WhatsApp or see a password.</li></ul>
+          <ul className="no"><li>It gets no customer names, phone numbers or addresses that we recognise, because the company behind the app receives what it reads. Only an app marked “Reads contacts” does.</li><li>It cannot add people to the team, link WhatsApp or see a password.</li></ul>
         </section>
       </div>
       {job && <Job skill={job} app={app} onClose={close} />}
