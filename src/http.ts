@@ -28,6 +28,9 @@ export async function deskForKey(env: Env, tmsKey: string) {
 }
 export const mainDesk = (env: Env) => deskForKey(env, env.TMS_API_KEY);
 
+/** The visitor's internet address. It is only used to share the hourly limits fairly, and is never stored. */
+export const visitor = (c: Context) => c.req.header('CF-Connecting-IP') ?? '';
+
 /** The `text` of a request, or null when it is empty or too long. */
 export async function readText(c: Context): Promise<string | null> {
   const body = await c.req.json<{ text?: unknown }>().catch(() => null);
