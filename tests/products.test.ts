@@ -196,12 +196,13 @@ describe('the AI writer', () => {
   it('tells the model why a text was refused, and gives up after the second one', async () => {
     const asked: string[] = [];
     const ai = (...answers: object[]) => ({ run: async (_: string, { messages }: { messages: { content: string }[] }) => { asked.push(messages[1].content); return { response: JSON.stringify(answers.shift()) }; } }) as unknown as Ai;
+    const write = (AI: Ai, reviews: { stars: number; text: string }[] = []) => writeCopy({ AI }, product, reviews, { tone: 'simple', language: 'en' });
     const bad = { name: 'White Silk Shirt', about };
     const reviews = [{ stars: 2, text: 'Too small. Call me on 98765 43210' }];
-    expect(await writeCopy(ai(bad, { name: 'Cool White Shirt', about }), product, reviews, { tone: 'simple', language: 'en' })).toEqual({ name: 'Cool White Shirt', about });
+    expect(await write(ai(bad, { name: 'Cool White Shirt', about }), reviews)).toEqual({ name: 'Cool White Shirt', about });
     expect(asked[1]).toContain('“Silk” is not in the facts');
     expect(asked[0]).not.toContain('43210');
-    expect(await writeCopy(ai(bad, bad), product, [], { tone: 'simple', language: 'en' })).toContain('Silk');
+    expect(await write(ai(bad, bad))).toContain('Silk');
   });
   it('marks the words that are new', () => {
     expect(changedWords('A white shirt for warm days.', 'A soft, cool white shirt for days at home.')).toEqual([

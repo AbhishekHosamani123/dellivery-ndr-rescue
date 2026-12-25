@@ -55,20 +55,21 @@ export function copyProblem({ name, about }: Copy, product: Product): string | n
   return claim ? `“${said.match(claim)![0]}” is not in the facts.` : null;
 }
 
+type Models = Parameters<typeof askModel>[0];
 export interface Wish { tone: Tone; language: WriterLanguage; /** The last suggestion, when the merchant wants another one. */ not?: Copy | null }
 
 /** Writes a new name and text. A refused text is tried once more. Returns the reason as text when the second one is refused too. */
-export async function writeCopy(ai: Ai, product: Product, reviews: { stars: number; text: string }[], { tone, language, not }: Wish): Promise<Copy | string> {
+export async function writeCopy(env: Models, product: Product, reviews: { stars: number; text: string }[], { tone, language, not }: Wish): Promise<Copy | string> {
   const { name, about, kind, gender, colour, material, occasions = [] } = product;
   const facts = [`Name now: ${name}`, `Text now: ${about}`, `Kind: ${kind}`, `For: ${gender === 'all' ? 'everyone' : gender}`, colour && `Colour: ${colour}`, material && `Material: ${material}`, occasions.length && `Good for: ${occasions.join(', ')}`].filter(Boolean).join('\n');
   const said = reviews.slice(0, 8).map(({ stars, text }) => `- ${stars} of 5 stars: ${maskContacts(text)}`).join('\n') || 'Nothing yet.';
   const ask = `Facts:\n${facts}\n\nCustomers wrote:\n"""\n${said}\n"""\n\nTone: ${TONE_RULES[tone]}\n${LANGUAGE_RULES[language]}${not ? `\nWrite it clearly different from this one: ${not.name}. ${not.about}` : ''}`;
-  const first = await tryOnce(ai, ask, product);
-  return typeof first === 'string' ? tryOnce(ai, `${ask}\n\nYour last text was refused: ${first} Write a new one without that.`, product) : first;
+  const first = await tryOnce(env, ask, product);
+  return typeof first === 'string' ? tryOnce(env, `${ask}\n\nYour last text was refused: ${first} Write a new one without that.`, product) : first;
 }
 
-async function tryOnce(ai: Ai, ask: string, product: Product): Promise<Copy | string> {
-  const { text } = await askModel(ai, SYSTEM, ask);
+async function tryOnce(env: Models, ask: string, product: Product): Promise<Copy | string> {
+  const { text } = await askModel(env, SYSTEM, ask);
   try {
     const answer = JSON.parse(text.match(/\{[\s\S]*\}/)![0]) as Record<keyof Copy, unknown>;
     const clean = (value: unknown) => String(value).replaceAll('!', '.').replace(/\s+/g, ' ').trim();

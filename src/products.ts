@@ -3,7 +3,6 @@
 import { PRODUCTS, productById, type Product } from './catalogue.ts';
 import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
-import type { ShopOrder } from './orders.ts';
 import { groupOf, MOST, PHOTO_SIZES, readFile, type ProductInput } from './product-input.ts';
 import { afterChange, complaintIn, healthOf, ideaFor, isSame, isStrong, outcomeOf, pageOf, pairsIn, partnersOf, usualOf, worthOf, type Choice, type Copy, type Facts, type ManyChange, type Pair, type Tone, type WriterLanguage } from './product-rules.ts';
 import { sampleReviews } from './sample-reviews.ts';
@@ -91,7 +90,7 @@ export class Products extends Stock {
   }
 
   /** Orders and offers need their product, so it can only be deleted before the first one. */
-  private mayDelete = (id: string) => id.startsWith('own-') && !this.rows('SELECT 1 FROM orders WHERE instr(data, ?) LIMIT 1', `"id":"${id}"`).length && !this.rows('SELECT 1 FROM offers WHERE product = ? LIMIT 1', id).length;
+  private mayDelete = (id: string) => id.startsWith('own-') && !this.ordersSince(0).some(({ lines }) => lines.some((line) => line.id === id)) && !this.rows('SELECT 1 FROM offers WHERE product = ? LIMIT 1', id).length;
 
   deleteProduct(id: string): boolean {
     if (!this.mayDelete(id)) return false;
@@ -151,13 +150,14 @@ export class Products extends Stock {
   review(who: string, product: string, stars: number, text: string): string | null {
     if (!this.mayReview(who, product)) return 'You can review a product after it was delivered to you.';
     if (!this.allow('visit')) return 'Too many visitors right now. Please try later.';
+    const isNew = !this.rows('SELECT 1 FROM reviews WHERE product = ? AND who = ?', product, who).length;
     if (!stars) this.sql.exec('DELETE FROM reviews WHERE product = ? AND who = ?', product, who);
     else this.sql.exec('INSERT INTO reviews (product, who, stars, text, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (product, who) DO UPDATE SET stars = excluded.stars, text = excluded.text, at = excluded.at', product, who, stars, text, Date.now());
+    if (isNew && stars) this.tell({ title: `New review: ${stars} ${stars === 1 ? 'star' : 'stars'}`, detail: productById(product)!.name, link: 'reviews', tone: stars <= 3 ? 'warn' : 'good' });
     return null;
   }
 
-  private mayReview = (who: string, product: string) => this.rows(`SELECT data FROM orders WHERE sample = 0 AND status = 'delivered'`)
-    .map((row) => JSON.parse(row.data as string) as ShopOrder).some((order) => order.customer === who && order.lines.some(({ id }) => id === product));
+  private mayReview = (who: string, product: string) => this.ordersSince(0).some(({ sample, status, customer, lines }) => !sample && status === 'delivered' && customer === who && lines.some(({ id }) => id === product));
 
   /** Every review, newest first. The first call writes the sample reviews. */
   allReviews() {

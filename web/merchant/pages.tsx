@@ -1,6 +1,6 @@
 /** Which component shows which page. New pages load when they are opened, so the first page is quick. */
 
-import { lazy, type ComponentType, type ReactNode } from 'react';
+import { lazy, useState, type ComponentType, type ReactNode } from 'react';
 import { Activity } from './Activity';
 import { AskAi } from './AskAi';
 import { Board } from './Board';
@@ -18,11 +18,25 @@ import { Team } from './Team';
 import { WhatsApp } from './WhatsApp';
 
 type View = ComponentType<{ argument: string }>;
-const load = <Name extends string>(file: () => Promise<Record<Name, View>>, name: Name) => lazy(async () => ({ default: (await file())[name] }));
+const later: (() => Promise<unknown>)[] = [];
+/** Fetches the pages that have not been opened yet, so that each one opens at once. */
+export const loadAll = () => later.forEach((fetchPage) => fetchPage());
+
+function load<Name extends string>(file: () => Promise<Record<Name, View>>, name: Name): View {
+  let ready: View | undefined;
+  const fetchPage = async () => ({ default: (ready = (await file())[name]) });
+  const Waits = lazy(fetchPage);
+  later.push(fetchPage);
+  return function Page(props) {
+    const [Shown] = useState<View>(() => ready ?? Waits);
+    return <Shown {...props} />;
+  };
+}
 
 const Briefing = load(() => import('./Briefing'), 'Briefing');
 const Watchlist = load(() => import('./Watchlist'), 'Watchlist');
 const Alerts = load(() => import('./Alerts'), 'Alerts');
+const Cash = load(() => import('./Cash'), 'Cash');
 const Cities = load(() => import('./Cities'), 'Cities');
 const Stock = load(() => import('./Stock'), 'Stock');
 const Returns = load(() => import('./Returns'), 'Returns');
@@ -60,6 +74,7 @@ export const VIEWS: Record<string, (argument: string) => ReactNode> = {
   'stock/plan': () => <Stock argument="plan" />,
   'stock/history': () => <Stock argument="history" />,
   money: () => <Money />,
+  cash: () => <Cash argument="" />,
   returns: (argument) => <Returns argument={argument} />,
   campaigns: (argument) => <Campaigns tab="" argument={argument} />,
   'campaigns/approve': () => <Campaigns tab="approve" argument="" />,

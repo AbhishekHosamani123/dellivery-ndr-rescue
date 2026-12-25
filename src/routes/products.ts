@@ -149,7 +149,7 @@ products.post('/product-texts/:id', async (c) => {
   if (!tone || !(tone in TONES) || !language || !(language in LANGUAGES)) return c.json({ error: 'Choose a tone and a language.' }, 400);
   const facts = await shop(c.env).writerFacts(idOf(c));
   if (!facts) return c.json({ error: 'No such product.' }, 404);
-  const copy = await writeCopy(c.env.AI, facts.product, facts.reviews, { tone, language, not: facts.not }).catch(() => null);
+  const copy = await writeCopy(c.env, facts.product, facts.reviews, { tone, language, not: facts.not }).catch(() => null);
   if (!copy) return c.json({ error: 'The AI is busy. Please try again in a minute.' }, 502);
   if (typeof copy === 'string') return c.json({ error: `We did not keep this text. ${copy} Please try again.` }, 502);
   await shop(c.env).suggestText(idOf(c), copy, tone, language);
