@@ -1,11 +1,13 @@
 /** Who buys, who left something behind, and each customer's orders and offers. */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { GROUPS, type Group, type Person } from '../../src/growth';
 import type { OrderStatus } from '../../src/orders';
 import { productById } from '../../src/catalogue';
 import { useLive } from './api';
-import { Badge, Drawer, go, Icon, Loading, rupees, STATUS, Tabs, when } from './ui';
+import { DataTable, Pages } from './DataTable';
+import { useMe } from './me';
+import { Avatar, Badge, Drawer, go, Icon, Loading, PageTitle, rupees, STATUS, Views, when } from './ui';
 
 type One = Omit<Person, 'bought'> & { whatsapp: boolean };
 interface List { rows: One[]; total: number; pageSize: number; everyone: number; groups: Record<Group, number> }
@@ -30,39 +32,39 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-export function Customers({ group }: { group: string }) {
+/** `argument` is a group, or person/ and a customer. */
+export function Customers({ argument }: { argument: string }) {
+  const open = argument.startsWith('person/') ? argument.slice(7) : '';
+  const [group, setGroup] = useState<Group | ''>(argument in GROUPS ? (argument as Group) : '');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const [open, setOpen] = useState('');
-  const close = useCallback(() => setOpen(''), []);
+  useEffect(() => { if (!open) { setGroup(argument in GROUPS ? (argument as Group) : ''); setPage(1); } }, [argument, open]);
+  const close = useCallback(() => go(`customers/${group}`.replace(/\/$/, '')), [group]);
+  const mayOffer = useMe().can('POST', '/campaigns');
   const { data, error } = useLive<List>(`ops/customers?${new URLSearchParams({ group, q, page: String(page) })}`);
   if (!data) return <Loading error={error} />;
-  const options = Object.entries(GROUPS) as [Group, (typeof GROUPS)[Group]][];
   return (
     <>
-      <div className="page-title"><div><h1>Customers</h1><p>{group in GROUPS ? GROUPS[group as Group].about : 'Everyone who ordered, or left something in the shop.'}</p></div>
-        {group in GROUPS && <a className="main button" href={`#/campaigns/${group}`}>Make an offer</a>}</div>
-      <Tabs label="Customers to show" options={[['', 'Everyone', data.everyone], ...options.map(([id, { name }]): [string, string, number] => [id, name, data.groups[id]])]} chosen={group} onChoose={(value) => { setPage(1); go(`customers/${value}`.replace(/\/$/, '')); }} />
-      <section className="panel table-panel">
-        <label className="search"><Icon name="search" /><input value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Search a name or city" aria-label="Search customers" /></label>
-        <table className="table orders-table customers-table">
-          <thead><tr><th>Customer</th><th>Group</th><th>Orders</th><th>Spent</th><th>Last order</th></tr></thead>
-          <tbody>
-            {data.rows.map((person) => (
-              <tr key={person.id} onClick={() => setOpen(person.id)}>
-                <td><button className="link" onClick={() => setOpen(person.id)}>{person.name}</button><small>{person.city}{person.sample && ' · Sample'}{person.whatsapp && ' · WhatsApp'}</small></td>
-                <td>{person.group ? <Badge kind="none">{GROUPS[person.group].name}</Badge> : <small>In the shop now</small>}</td>
-                <td>{person.orders}</td><td><b>{rupees(person.spent)}</b></td><td>{person.last ? when(person.last) : 'Never'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!data.rows.length && <p className="empty">Nobody here.</p>}
-        <footer><span>{data.total} {data.total === 1 ? 'customer' : 'customers'}</span>
-          <button className="small" disabled={page === 1} onClick={() => setPage(page - 1)}>Back</button>
-          <button className="small" disabled={page * data.pageSize >= data.total} onClick={() => setPage(page + 1)}>Next</button></footer>
-      </section>
-      {open && <Profile id={open} onClose={close} />}
+      <PageTitle title={group ? GROUPS[group].name : 'Customers'} about={group ? GROUPS[group].about : 'Everyone who ordered, or left something in the shop.'}>
+        {group && mayOffer && <a className="main" href={`#/campaigns/${group}`}><Icon name="megaphone" />Make an offer</a>}</PageTitle>
+      <div className="workstation">
+        <Views chosen={group} onChoose={(id) => go(`customers/${id}`.replace(/\/$/, ''))} groups={[
+          { title: 'Lists', items: [{ id: '', label: 'Everyone', count: data.everyone }] },
+          { title: 'Groups', items: (Object.keys(GROUPS) as Group[]).map((id) => ({ id, label: GROUPS[id].name, count: data.groups[id], dot: id })) },
+        ]} />
+        <DataTable name="customers" rows={data.rows} id={(one) => one.id} onOpen={(one) => go(`customers/person/${encodeURIComponent(one.id)}`)} empty="Nobody here."
+          tools={<label className="search"><Icon name="search" /><input value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Search a name or city" aria-label="Search customers" /></label>}
+          footer={<Pages page={page} total={data.total} size={data.pageSize} name="customers" onPage={setPage} />}
+          columns={[
+            { key: 'name', label: 'Customer', cell: (one) => <div className="cell"><Avatar name={one.name} /><div><a href={`#/customers/person/${encodeURIComponent(one.id)}`} onClick={(event) => event.stopPropagation()}>{one.name}</a><small>{one.city}{one.sample && ' · Sample'}</small></div></div> },
+            { key: 'group', label: 'Group', cell: (one) => (one.group ? <Badge kind="none">{GROUPS[one.group].name}</Badge> : <small>In the shop now</small>) },
+            { key: 'orders', label: 'Orders', right: true, cell: (one) => one.orders },
+            { key: 'spent', label: 'Spent', right: true, cell: (one) => <b>{rupees(one.spent)}</b> },
+            { key: 'last', label: 'Last order', cell: (one) => (one.last ? when(one.last) : 'Never') },
+            { key: 'whatsapp', label: 'WhatsApp', extra: true, cell: (one) => (one.whatsapp ? 'Yes' : 'No') },
+          ]} />
+      </div>
+      {open && <Profile key={open} id={open} onClose={close} />}
     </>
   );
 }

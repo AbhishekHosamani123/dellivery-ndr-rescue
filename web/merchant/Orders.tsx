@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { productById } from '../../src/catalogue';
 import type { OrderStatus } from '../../src/orders';
 import { api, useLive } from './api';
-import { Badge, Do, Drawer, go, Icon, itemNames, Loading, rescueText, rupees, STATUS, Tabs, Thumb, toast, when, type Order } from './ui';
+import { DataTable, Pages } from './DataTable';
+import { useMe } from './me';
+import { print } from './print';
+import { Avatar, Badge, Do, Drawer, go, Icon, itemNames, Loading, PageTitle, rescueText, rupees, STATUS, Thumb, toast, Views, when, type Order } from './ui';
 
-interface List { rows: Order[]; counts: Partial<Record<OrderStatus, number>>; total: number; pageSize: number }
+interface List { views: Record<string, number>; rows: Order[]; counts: Partial<Record<OrderStatus, number>>; total: number; pageSize: number }
 
 /** The words on the button for each step, and what is said afterwards. */
 const STEPS: Record<string, [string, string]> = {
@@ -19,7 +22,7 @@ const REASONS = [['CUSTOMER_NOT_REACHABLE', 'Customer was not reachable'], ['ADD
 
 const stepName = (order: Order, status: OrderStatus) => (order.status === 'failed' && status === 'shipped' ? AGAIN : STEPS[status][0]);
 
-function StepButton({ order, status, className, onDone }: { order: Order; status: OrderStatus; className: string; onDone: () => unknown }) {
+export function StepButton({ order, status, className, onDone }: { order: Order; status: OrderStatus; className: string; onDone: () => unknown }) {
   return <Do className={className} done={STEPS[status][1]} action={async () => { await api(`ops/orders/${order.id}/status`, 'POST', { status }); await onDone(); }}>{stepName(order, status)}</Do>;
 }
 
@@ -39,9 +42,36 @@ function FailForm({ order, onDone }: { order: Order; onDone: () => unknown }) {
   );
 }
 
-function OrderDrawer({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => unknown }) {
+function NoteForm({ id, onDone }: { id: string; onDone: () => unknown }) {
+  const [text, setText] = useState('');
+  return (
+    <form className="reply" onSubmit={async (event) => {
+      event.preventDefault();
+      if (!text.trim()) return;
+      try { await api(`ops/orders/${id}/notes`, 'POST', { text }); setText(''); await onDone(); } catch (problem) { toast((problem as Error).message, true); }
+    }}><input value={text} onChange={(event) => setText(event.target.value)} maxLength={1000} placeholder="Write a note. The customer never sees it." aria-label="Write a note" /><button className="plain">Add</button></form>
+  );
+}
+
+/** The order team takes orders for itself. The owner and managers can choose anyone. */
+function Assign({ ids, chosen, onDone }: { ids: string[]; chosen?: Order['assigned']; onDone: () => unknown }) {
+  const { actor, can } = useMe();
+  const seesTeam = can('GET', '/team');
+  const { data: team } = useLive<{ id: string; name: string }[]>(seesTeam ? 'ops/team' : null);
+  const give = async (member: string) => { await api('ops/orders/bulk', 'POST', { ids, member }); await onDone(); };
+  if (!seesTeam) return <>{chosen && <b>{chosen.name}</b>}<Do className="small" action={() => give(chosen?.id === actor.id ? '' : actor.id)} done="Saved.">{chosen?.id === actor.id ? 'Give it back' : 'I do it'}</Do></>;
+  return (
+    <select aria-label="Assign to" value={chosen?.id ?? ''} onChange={async (event) => { try { await give(event.target.value === '-' ? '' : event.target.value); toast('Saved.'); } catch (problem) { toast((problem as Error).message, true); } }}>
+      <option value="">{chosen === undefined ? 'Assign to…' : 'Nobody yet'}</option>{team?.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}{(chosen || chosen === undefined) && <option value="-">Nobody</option>}
+    </select>
+  );
+}
+
+export function OrderDrawer({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => unknown }) {
   const { data: order, error, reload } = useLive<Order>(`ops/orders/${id}`);
   const done = () => Promise.all([reload(), onChange()]);
+  const { can } = useMe();
+  const mayChange = can('POST', '/orders');
   const rescue = order && rescueText(order);
   return (
     <Drawer title={`Order ${id}`} onClose={onClose}>
@@ -49,7 +79,8 @@ function OrderDrawer({ id, onClose, onChange }: { id: string; onClose: () => voi
         <div className="order">
           <p><Badge kind={order.status}>{STATUS[order.status]}</Badge> {order.sample && <Badge kind="sample">Sample</Badge>}</p>
           {rescue && <div className={`rescue-note ${order.rescue?.status ?? ''}`}><Icon name="truck" /><p><b>{rescue}</b>{order.awb && <>Tracking number {order.awb}</>}</p>{order.awb && <a href={`#/deliveries/${order.awb}`}>Open chat</a>}</div>}
-          {(order.next.length > 0 || order.status === 'shipped') && (
+          <div className="who"><span>Done by</span>{mayChange ? <Assign ids={[id]} chosen={order.assigned} onDone={done} /> : <b>{order.assigned?.name ?? 'Nobody yet'}</b>}<button className="small" onClick={() => print('slips', [order])}><Icon name="print" />Packing slip</button></div>
+          {mayChange && (order.next.length > 0 || order.status === 'shipped') && (
             <section className="next">
               <h3>Next step</h3>
               <div>{order.next.map((status, index) => <StepButton key={status} order={order} status={status} className={index || (order.status === 'failed' && !order.rescue?.rescued) ? 'plain' : 'main'} onDone={done} />)}</div>
@@ -61,6 +92,10 @@ function OrderDrawer({ id, onClose, onChange }: { id: string; onClose: () => voi
             <dl className="sums"><dt>Shipping</dt><dd>{order.shipping ? rupees(order.shipping) : 'Free'}</dd><dt>Cash handling</dt><dd>{rupees(order.codFee)}</dd><dt>To collect in cash</dt><dd><b>{rupees(order.total)}</b></dd></dl>
           </section>
           <section><h3>Customer</h3><p>{order.name}, {order.city}</p></section>
+          <section><h3>Notes for the team</h3>
+            {order.notes.length > 0 && <ul className="notes">{order.notes.map((note) => <li key={note.at}><Avatar name={note.name} /><p><b>{note.name}</b> {note.text}<small>{when(note.at)}</small></p></li>)}</ul>}
+            {mayChange ? <NoteForm id={id} onDone={done} /> : !order.notes.length && <p className="muted">None yet.</p>}
+          </section>
           <section><h3>History</h3>
             <ol className="history">{order.history.map((step, index) => <li key={index} className={step.status}>{step.status === 'new' ? 'Order placed' : step.status === 'packed' ? 'Packed' : STATUS[step.status]}<small>{when(step.at)}</small></li>)}</ol>
           </section>
@@ -71,51 +106,73 @@ function OrderDrawer({ id, onClose, onChange }: { id: string; onClose: () => voi
 }
 
 const FILTERS: OrderStatus[] = ['new', 'packed', 'shipped', 'failed', 'delivered', 'returned', 'cancelled'];
+const LISTS: Record<string, string> = { mine: 'Assigned to me', late: 'Waiting over a day', free: 'Nobody does it yet', big: '₹2,000 or more', real: 'Real orders only' };
+const BULK: OrderStatus[] = ['packed', 'shipped', 'delivered'];
+const SORTS: Record<string, string> = { date: 'at', total: 'total' };
 
-/** `argument` is a status or an order number. */
+/** `argument` is a status, a ready list, or an order number. */
 export function Orders({ argument }: { argument: string }) {
-  const isStatus = (FILTERS as string[]).includes(argument);
-  const [status, setStatus] = useState(isStatus ? argument : '');
+  const { can } = useMe();
+  const mayChange = can('POST', '/orders');
+  const isList = !argument || argument in LISTS || (FILTERS as string[]).includes(argument);
+  const [list, setList] = useState(isList ? argument : '');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState({ key: 'date', up: false });
+  const [chosen, setChosen] = useState(new Set<string>());
   useEffect(() => {
-    if (!isStatus && argument) return; // An order is open on top of the list.
-    setStatus(argument);
+    if (!isList) return; // An order is open on top of the list.
+    setList(argument);
     setPage(1);
-  }, [argument, isStatus]);
-  const query = new URLSearchParams({ ...(status && { status }), ...(q && { q }) });
+    setChosen(new Set());
+  }, [argument, isList]);
+  const query = new URLSearchParams({ ...(list === 'mine' ? { who: 'me' } : list in LISTS ? { view: list } : list && { status: list }), ...(q && { q }), sort: SORTS[sort.key], ...(sort.up && { up: '1' }) });
   const { data, error, reload } = useLive<List>(`ops/orders?${query}&page=${page}`);
-  const close = useCallback(() => go(`orders/${status}`.replace(/\/$/, '')), [status]);
+  const close = useCallback(() => go(`orders/${list}`.replace(/\/$/, '')), [list]);
   if (!data) return <Loading error={error} />;
+  const picked = data.rows.filter(({ id }) => chosen.has(id));
   const all = Object.values(data.counts).reduce((sum, n) => sum + n, 0);
-  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  const finish = async () => { setChosen(new Set()); await reload(); };
+  const move = async (status: OrderStatus) => {
+    const { moved, refused } = await api<{ moved: string[]; refused: string[] }>('ops/orders/bulk', 'POST', { ids: picked.map(({ id }) => id), status });
+    toast(`${moved.length} done.${refused.length ? ` ${refused.length} could not take this step.` : ''}`);
+    await finish();
+  };
   return (
     <>
-      <div className="page-title">
-        <div><h1>Orders</h1><p>Pack, hand over and follow every order.</p></div>
+      <PageTitle title={LISTS[list] ?? STATUS[list as OrderStatus] ?? 'All orders'} about="Pack, hand over and follow every order.">
+        <button className="plain" onClick={() => print('pick', picked.length ? picked : data.rows)}><Icon name="print" />Picking list</button>
         <a className="plain" href={`/api/ops/orders.csv?${query}`} download><Icon name="download" />Download</a>
+      </PageTitle>
+      <div className="workstation">
+        <Views chosen={list} onChoose={(id) => go(`orders/${id}`.replace(/\/$/, ''))} groups={[
+          { title: 'Lists', items: [{ id: '', label: 'All orders', count: all }, ...Object.entries(LISTS).map(([id, label]) => ({ id, label, count: data.views[id], dot: id }))] },
+          { title: 'Status', items: FILTERS.map((id) => ({ id, label: STATUS[id], count: data.counts[id] ?? 0, dot: id })) },
+        ]} />
+        <DataTable name="orders" rows={data.rows} id={(order) => order.id} onOpen={(order) => go(`orders/${order.id}`)} chosen={chosen} onChosen={mayChange ? setChosen : undefined}
+          sort={{ ...sort, keys: Object.keys(SORTS), onSort: (key, up) => { setSort({ key, up }); setPage(1); } }}
+          empty={q ? 'No orders here. Try other words.' : 'No orders here.'}
+          tools={<label className="search"><Icon name="search" /><input value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Search by order, customer, city or product" aria-label="Search orders" /></label>}
+          footer={<Pages page={page} total={data.total} size={data.pageSize} name="orders" onPage={(next) => { setPage(next); setChosen(new Set()); }} />}
+          columns={[
+            { key: 'order', label: 'Order', cell: (order) => <div className="cell"><Thumb id={order.lines[0].id} /><div><a href={`#/orders/${order.id}`} onClick={(event) => event.stopPropagation()}>{itemNames(order)}</a><small>{order.id}{order.notes.length > 0 && ` · ${order.notes.length} ${order.notes.length === 1 ? 'note' : 'notes'}`}</small></div></div> },
+            { key: 'customer', label: 'Customer', cell: (order) => <>{order.name}<small>{order.city}</small></> },
+            { key: 'total', label: 'Total', right: true, cell: (order) => <b>{rupees(order.total)}</b> },
+            { key: 'status', label: 'Status', cell: (order) => <><Badge kind={order.status}>{STATUS[order.status]}</Badge>{rescueText(order) && <small>{rescueText(order)}</small>}</> },
+            { key: 'who', label: 'Done by', cell: (order) => (order.assigned ? <span className="by"><Avatar name={order.assigned.name} />{order.assigned.name}</span> : <small>Nobody yet</small>) },
+            { key: 'date', label: 'Placed', cell: (order) => <small>{when(order.at)}</small> },
+            { key: 'coupon', label: 'Coupon', extra: true, cell: (order) => order.coupon ?? '–' },
+            { key: 'step', label: 'Next step', stick: true, cell: (order) => (mayChange && order.next[0] && (order.status !== 'failed' || order.rescue?.rescued) ? <StepButton order={order} status={order.next[0]} className="small" onDone={reload} /> : order.status === 'failed' && <small>Open to decide</small>) },
+          ]} />
       </div>
-      <Tabs label="Order status" options={[['', 'All', all], ...FILTERS.map((one): [string, string, number] => [one, STATUS[one], data.counts[one] ?? 0])]} chosen={status} onChoose={(value) => go(`orders/${value}`.replace(/\/$/, ''))} />
-      <section className="panel table-panel">
-        <label className="search"><Icon name="search" /><input value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Search by order, customer, city or product" aria-label="Search orders" /></label>
-        <table className="table orders-table">
-          <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th><th>Next step</th></tr></thead>
-          <tbody key={`${status}${page}`}>
-            {data.rows.map((order) => (
-              <tr key={order.id} onClick={() => go(`orders/${order.id}`)}>
-                <td><div className="cell"><Thumb id={order.lines[0].id} /><div><a href={`#/orders/${order.id}`} onClick={(event) => event.stopPropagation()}>{itemNames(order)}</a><small>{order.id} · {when(order.at)}</small></div></div></td>
-                <td>{order.name}<small>{order.city}</small></td>
-                <td><b>{rupees(order.total)}</b></td>
-                <td><Badge kind={order.status}>{STATUS[order.status]}</Badge>{rescueText(order) && <small>{rescueText(order)}</small>}</td>
-                <td>{order.next[0] && (order.status !== 'failed' || order.rescue?.rescued) ? <StepButton order={order} status={order.next[0]} className="small" onDone={reload} /> : order.status === 'failed' && <span className="muted">Open to decide</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!data.rows.length && <p className="empty">No orders here. {q && 'Try other words.'}</p>}
-        <footer><span>Page {page} of {pages} · {data.total} orders</span><button className="small" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><button className="small" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></footer>
-      </section>
-      {argument && !isStatus && <OrderDrawer key={argument} id={argument} onClose={close} onChange={reload} />}
+      <div className={`bulk ${picked.length ? 'is-open' : ''}`} inert={!picked.length} role="region" aria-label="Chosen orders">
+        <b>{picked.length} chosen</b>
+        {BULK.filter((status) => picked.some(({ next }) => next.includes(status))).map((status) => <Do key={status} className="small" action={() => move(status)}>{STEPS[status][0]}</Do>)}
+        {picked.length > 0 && <Assign ids={picked.map(({ id }) => id)} onDone={finish} />}
+        <button className="small" onClick={() => print('slips', picked)}><Icon name="print" />Packing slips</button>
+        <button className="round" onClick={() => setChosen(new Set())} aria-label="Clear the choice"><Icon name="close" /></button>
+      </div>
+      {!isList && <OrderDrawer key={argument} id={argument} onClose={close} onChange={reload} />}
     </>
   );
 }

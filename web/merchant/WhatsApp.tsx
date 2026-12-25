@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { Link, LinkState } from '../../src/link';
 import { api, useLive } from './api';
-import { Badge, Do, Icon, Loading, when } from './ui';
+import { useMe } from './me';
+import { Badge, Do, Icon, Loading, PageTitle, when } from './ui';
 
 type Data = Link & { subscribers: number; out: number; messages: { id: number; offer: boolean; text: string; status: string; seen: string | null; at: number }[] };
 
@@ -17,6 +18,7 @@ const NEW_CODE_MS = 20_000;
 export function WhatsApp() {
   const { data, error, reload } = useLive<Data>('ops/whatsapp');
   const [code, setCode] = useState<Link>();
+  const isOwner = useMe().can('POST', '/whatsapp/connect');
   const link = async () => { setCode(await api<Link>('ops/whatsapp/connect', 'POST')); await reload(); };
   const waiting = !!code && data?.state !== 'connected';
   useEffect(() => { // A QR code works for a short time only.
@@ -28,17 +30,17 @@ export function WhatsApp() {
   const [name, kind] = STATE[data.state];
   return (
     <>
-      <div className="page-title"><div><h1>WhatsApp</h1><p>Order news, offers, a shopping helper and the rescue chat, from your own number.</p></div></div>
+      <PageTitle title="WhatsApp" about="Order news, offers, a shopping helper and the rescue chat, from your own number." />
       <div className="connect">
         <section className="panel">
           <header><h2>Your number</h2><Badge kind={kind}>{name}</Badge></header>
           {data.state === 'connected' ? (
             <>
               <p><b>+{data.phone}</b> is linked. Shoppers see this number on their order page.</p>
-              <div className="buttons">
+              {isOwner && <div className="buttons">
                 <Do className="main" action={() => api('ops/whatsapp/test', 'POST')} done="Sent. Look at the chat with yourself in WhatsApp.">Send me a test</Do>
                 <Do className="small" action={async () => { await api('ops/whatsapp/disconnect', 'POST'); setCode(undefined); await reload(); }} done="Disconnected.">Disconnect</Do>
-              </div>
+              </div>}
             </>
           ) : data.state === 'off' ? (
             <><p>The shop needs a WhatsApp gateway (Evolution API). It keeps your WhatsApp linked, like WhatsApp Web does.</p><p>Start it with the steps in <a href="https://github.com/AbhishekHosamani123/dellivery-ndr-rescue/tree/main/whatsapp" target="_blank" rel="noopener">the WhatsApp guide</a>, then come back here to scan the code.</p></>
@@ -47,7 +49,7 @@ export function WhatsApp() {
           ) : (
             <>
               <ol><li>Open WhatsApp on your phone.</li><li>Go to Linked devices, then Link a device.</li><li>Scan the code.</li></ol>
-              {code?.qr ? <img className="qr" src={code.qr} alt="QR code to link WhatsApp" width="260" height="260" /> : <Do className="main" action={link}>Show the QR code</Do>}
+              {code?.qr ? <img className="qr" src={code.qr} alt="QR code to link WhatsApp" width="260" height="260" /> : isOwner ? <Do className="main" action={link}>Show the QR code</Do> : <p>Only the owner can link the number.</p>}
               {code && !code.qr && <p className="muted">The code is on its way. Please try again in a few seconds.</p>}
               {code?.pairingCode && <p>Or type this code: <b>{code.pairingCode}</b></p>}
             </>

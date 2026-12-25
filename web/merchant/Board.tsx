@@ -1,0 +1,69 @@
+/** Open orders as cards. A card moves by dragging, or with its button. */
+
+import { useCallback, useState } from 'react';
+import type { OrderStatus } from '../../src/orders';
+import { api, useLive } from './api';
+import { useMe } from './me';
+import { OrderDrawer, StepButton } from './Orders';
+import { Avatar, Icon, itemNames, Loading, PageTitle, rescueText, rupees, STATUS, Tabs, Thumb, toast, when, type Order } from './ui';
+
+const COLUMNS: OrderStatus[] = ['new', 'packed', 'shipped', 'failed', 'delivered'];
+interface List { rows: Order[]; counts: Partial<Record<OrderStatus, number>>; total: number }
+
+export function Board() {
+  const { can } = useMe();
+  const mayChange = can('POST', '/orders');
+  const [who, setWho] = useState('');
+  const [held, setHeld] = useState<Order | null>(null);
+  const [over, setOver] = useState('');
+  const [open, setOpen] = useState('');
+  const close = useCallback(() => setOpen(''), []);
+  const path = (status: OrderStatus) => `ops/orders?status=${status}${who && `&who=${who}`}`;
+  // The number of columns never changes, so the hooks run in the same order each time.
+  const lists = COLUMNS.map((status) => useLive<List>(path(status)));
+  if (lists.some(({ data }) => !data)) return <Loading error={lists.find(({ error }) => error)?.error} />;
+  const reload = () => Promise.all(lists.map((list) => list.reload()));
+  const takes = (status: OrderStatus) => !!held && (held.next.includes(status) || (held.status === 'shipped' && status === 'failed'));
+  async function drop(status: OrderStatus) {
+    const order = held;
+    setOver('');
+    setHeld(null);
+    if (!order || order.status === status) return;
+    if (status === 'failed' && order.status === 'shipped') return setOpen(order.id); // It needs a reason first.
+    if (!order.next.includes(status)) return toast(`An order cannot go from “${STATUS[order.status]}” to “${STATUS[status]}”.`, true);
+    try {
+      await api(`ops/orders/${order.id}/status`, 'POST', { status });
+      toast(`${STATUS[status]}: ${order.id}`);
+      await reload();
+    } catch (problem) { toast((problem as Error).message, true); }
+  }
+  return (
+    <>
+      <PageTitle title="Order board" about="Drag a card to its next step, or press its button."><Tabs label="Orders of" options={[['', 'Everyone'], ['me', 'Me']]} chosen={who} onChoose={setWho} /></PageTitle>
+      <div className={`board ${held ? 'is-held' : ''}`}>
+        {COLUMNS.map((status, index) => {
+          const { rows, total } = lists[index].data!;
+          return (
+            <section key={status} className={`column ${status} ${takes(status) ? 'takes' : ''} ${over === status && takes(status) ? 'over' : ''}`} aria-label={STATUS[status]}
+              onDragOver={(event) => { event.preventDefault(); setOver(status); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(''); }} onDrop={(event) => { event.preventDefault(); drop(status); }}>
+              <h2><i className={`dot ${status}`} />{STATUS[status]}<small>{total.toLocaleString('en-IN')}</small></h2>
+              <ul>
+                {rows.slice(0, 15).map((order) => (
+                  <li key={order.id} draggable={mayChange} className={held?.id === order.id ? 'held' : ''} onDragStart={(event) => { event.dataTransfer.setData('text/plain', order.id); event.dataTransfer.effectAllowed = 'move'; setHeld(order); }} onDragEnd={() => { setHeld(null); setOver(''); }}>
+                    <button className="card-open" onClick={() => setOpen(order.id)}><Thumb id={order.lines[0].id} /><span><b>{itemNames(order)}</b><small>{order.city}</small><small>{order.id}</small></span></button>
+                    {rescueText(order) && <small className="rescue">{rescueText(order)}</small>}
+                    <div><b>{rupees(order.total)}</b><small>{when(order.at)}</small>{order.assigned && <span title={order.assigned.name}><Avatar name={order.assigned.name} /></span>}</div>
+                    {mayChange && order.next[0] && (status !== 'failed' || order.rescue?.rescued) && <StepButton order={order} status={order.next[0]} className="small" onDone={reload} />}
+                  </li>
+                ))}
+                {!rows.length && <li className="none"><Icon name="check" />Nothing here</li>}
+              </ul>
+              {total > 15 && <a href={`#/orders/${status}`}>See all {total.toLocaleString('en-IN')}</a>}
+            </section>
+          );
+        })}
+      </div>
+      {open && <OrderDrawer key={open} id={open} onClose={close} onChange={reload} />}
+    </>
+  );
+}

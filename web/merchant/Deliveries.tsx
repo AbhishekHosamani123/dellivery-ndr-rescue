@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { api, useLive } from './api';
-import { Badge, Do, go, Icon, Loading, rupees, Tabs, toast, when } from './ui';
+import { useMe } from './me';
+import { Badge, Do, go, Icon, Loading, PageTitle, rupees, Tabs, toast, when } from './ui';
 
 interface Metrics {
   shipments: number; contacted: number; resolved: number; needsOps: number; rescued: number; medianMs: number | null;
@@ -26,13 +27,14 @@ const words = (code: string) => code.toLowerCase().replaceAll('_', ' ').replace(
 function Chat({ awb, onChange }: { awb: string; onChange: () => unknown }) {
   const { data, error, reload } = useLive<Detail>(`ops/shipments/${encodeURIComponent(awb)}`);
   const [reply, setReply] = useState('');
+  const mayChange = useMe().can('POST', '/conversations');
   const thread = useRef<HTMLDivElement>(null);
   const count = data?.messages.length;
   useEffect(() => { if (thread.current) thread.current.scrollTop = thread.current.scrollHeight; }, [count]);
   if (!data || data.event.awb !== awb) return <Loading error={error} />;
   const { event, conversation: chat } = data;
   const act = (path: string, body?: unknown) => async () => { await api(`ops/${path}`, 'POST', body); await Promise.all([reload(), onChange()]); };
-  const person = chat?.controller === 'human' && chat.status !== 'opted_out';
+  const person = mayChange && chat?.controller === 'human' && chat.status !== 'opted_out';
   return (
     <div className="chat-detail">
       <button className="link back" onClick={() => go('deliveries')}>← Back to the list</button>
@@ -42,10 +44,10 @@ function Chat({ awb, onChange }: { awb: string; onChange: () => unknown }) {
       </header>
       <p className="why"><Icon name="alert" /><span><b>{words(event.reason_code)}.</b> {event.courier_remark}</span></p>
       <div className="chat-actions">
-        {!chat && <Do className="main" done="The agent has messaged the customer." action={act(`shipments/${awb}/contact`)}>Start the chat</Do>}
-        {chat && !person && chat.status !== 'opted_out' && <Do className="main" done="You have the chat now." action={act(`conversations/${chat.id}/takeover`)}>Take over the chat</Do>}
+        {mayChange && !chat && <Do className="main" done="The agent has messaged the customer." action={act(`shipments/${awb}/contact`)}>Start the chat</Do>}
+        {mayChange && chat && !person && chat.status !== 'opted_out' && <Do className="main" done="You have the chat now." action={act(`conversations/${chat.id}/takeover`)}>Take over the chat</Do>}
         {person && <Do className="plain" done="The agent has the chat again." action={act(`conversations/${chat.id}/release`)}>Hand back to the agent</Do>}
-        {chat?.status === 'open' && !person && <Do className="plain" done="Reminder sent." action={act(`conversations/${chat.id}/remind`)}>Send a reminder</Do>}
+        {mayChange && chat?.status === 'open' && !person && <Do className="plain" done="Reminder sent." action={act(`conversations/${chat.id}/remind`)}>Send a reminder</Do>}
         {chat && <a className="plain" href={`/chat#${chat.id}`} target="_blank" rel="noopener">See it as the customer</a>}
       </div>
       {data.messages.length > 0 && (
@@ -74,6 +76,7 @@ function Chat({ awb, onChange }: { awb: string; onChange: () => unknown }) {
 }
 
 export function Deliveries({ awb }: { awb: string }) {
+  const mayChange = useMe().can('POST', '/contact-next');
   const [view, setView] = useState('');
   const [q, setQ] = useState('');
   const [reason, setReason] = useState('');
@@ -92,10 +95,9 @@ export function Deliveries({ awb }: { awb: string }) {
   );
   return (
     <>
-      <div className="page-title">
-        <div><h1>Failed deliveries</h1><p>The AI agent messages these customers and agrees a fix. You step in when it asks.</p></div>
-        <Do className="plain" action={async () => { const { contacted } = await api<{ contacted: number }>('ops/contact-next', 'POST'); toast(`Started ${contacted} chats.`); await Promise.all([reload(), metrics.reload()]); }}>Contact the next 20</Do>
-      </div>
+      <PageTitle title="Failed deliveries" about="The AI agent messages these customers and agrees a fix. You step in when it asks.">
+        {mayChange && <Do className="plain" action={async () => { const { contacted } = await api<{ contacted: number }>('ops/contact-next', 'POST'); toast(`Started ${contacted} chats.`); await Promise.all([reload(), metrics.reload()]); }}>Contact the next 20</Do>}
+      </PageTitle>
       <section className="figures small-figures" aria-label="Figures">
         <div><span>{m.importing ? 'Failed deliveries, loading' : 'Failed deliveries'}</span><b>{m.shipments.toLocaleString('en-IN')}</b></div>
         <div><span>Contacted</span><b>{m.contacted}</b></div>
@@ -130,6 +132,7 @@ interface Policy { tone: string; languages: string[]; allowPrepaid: boolean; all
 const USUAL: Policy = { tone: 'formal', languages: Object.keys(LANGUAGE), allowPrepaid: true, allowCancel: true };
 
 export function Rules() {
+  const mayChange = useMe().can('PUT', '/brands');
   const metrics = useLive<Metrics>('ops/metrics');
   const saved = useLive<Record<string, Policy>>('ops/brands');
   const [brand, setBrand] = useState('');
@@ -142,7 +145,7 @@ export function Rules() {
   const change = (part: Partial<Policy>) => setChanged({ ...policy, ...part });
   return (
     <>
-      <div className="page-title"><div><h1>Agent rules</h1><p>Decide how the AI agent talks for each brand, and what it may offer.</p></div></div>
+      <PageTitle title="Agent rules" about="Decide how the AI agent talks for each brand, and what it may offer." />
       <section className="panel rules">
         <label>Brand<select value={chosen} onChange={(event) => { setBrand(event.target.value); setChanged(null); }}>{brands.map((one) => <option key={one}>{one}</option>)}</select></label>
         <fieldset><legend>Tone</legend>{['formal', 'friendly'].map((tone) => <label key={tone}><input type="radio" name="tone" checked={policy.tone === tone} onChange={() => change({ tone })} />{words(tone)}</label>)}</fieldset>
@@ -153,7 +156,7 @@ export function Rules() {
           <label><input type="checkbox" checked={policy.allowPrepaid} onChange={(event) => change({ allowPrepaid: event.target.checked })} />Send a link to pay online</label>
           <label><input type="checkbox" checked={policy.allowCancel} onChange={(event) => change({ allowCancel: event.target.checked })} />Accept a cancellation</label>
         </fieldset>
-        <Do className="main" done={`Saved the rules for ${chosen}. New chats use them.`} action={async () => { await api(`ops/brands/${encodeURIComponent(chosen)}`, 'PUT', policy); await saved.reload(); setChanged(null); }}>Save rules</Do>
+        {mayChange && <Do className="main" done={`Saved the rules for ${chosen}. New chats use them.`} action={async () => { await api(`ops/brands/${encodeURIComponent(chosen)}`, 'PUT', policy); await saved.reload(); setChanged(null); }}>Save rules</Do>}
       </section>
     </>
   );

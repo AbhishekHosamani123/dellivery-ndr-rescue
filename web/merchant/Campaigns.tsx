@@ -4,16 +4,19 @@ import { useCallback, useState } from 'react';
 import { productById } from '../../src/catalogue';
 import { fill, GROUPS, type Group } from '../../src/growth';
 import { api, useLive } from './api';
-import { Badge, Do, Drawer, go, Loading, rupees, Tabs, Thumb, toast, when } from './ui';
+import { DataTable } from './DataTable';
+import { useMe } from './me';
+import { Badge, Do, Drawer, go, Icon, Loading, PageTitle, rupees, Thumb, toast, when } from './ui';
 
 interface Suggestion { group: Group; name: string; about: string; message: string; people: number; ready: number; real: number; whatsapp: number; waiting: number; percent: number; most: number; example: { name: string; product: string } | null }
 interface Campaign { id: number; group: Group; status: string; percent: number; code: string; message: string; whatsapp: boolean; starts: number; ends: number; people: number; samples: number; seen: number; messages: Record<string, number>; read: number; orders: number; sales: number; discounts: number }
-interface Data { suggestions: Suggestion[]; campaigns: Campaign[]; whatsapp: boolean }
+interface Proposal { id: number; group: Group; percent: number; message: string; whatsapp: boolean; days: number; starts?: number; by: string; app: string | null; at: number; state: string; decidedBy: string | null }
+interface Data { suggestions: Suggestion[]; campaigns: Campaign[]; proposals: Proposal[]; whatsapp: boolean }
 interface Coupon { code: string; percent: number; ends: number; active: boolean; campaign: number | null; uses: number }
 
 const STATE: Record<string, [string, string]> = { planned: ['Planned', 'needs_ops'], running: ['Running', 'delivered'], ended: ['Ended', 'none'], stopped: ['Stopped', 'none'] };
 
-function Editor({ offer, whatsapp, onClose, onDone }: { offer: Suggestion; whatsapp: boolean; onClose: () => void; onDone: () => Promise<unknown> }) {
+function Editor({ offer, whatsapp, onClose, onDone }: { offer: Suggestion; whatsapp: boolean; onClose: () => void; onDone: (page: string) => Promise<unknown> }) {
   const [percent, setPercent] = useState(offer.percent);
   const [message, setMessage] = useState(offer.message);
   const [days, setDays] = useState(3);
@@ -21,6 +24,10 @@ function Editor({ offer, whatsapp, onClose, onDone }: { offer: Suggestion; whats
   const [later, setLater] = useState('');
   const product = productById(offer.example?.product ?? '');
   const until = new Date((later ? +new Date(later) : Date.now()) + days * 86_400_000).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' });
+  const save = async (propose: boolean) => {
+    await api('ops/campaigns', 'POST', { group: offer.group, percent, message, days, whatsapp: send, starts: later ? +new Date(later) : undefined, propose });
+    await onDone(propose ? 'approve' : 'results');
+  };
   return (
     <Drawer title={`Offer for “${offer.name}”`} onClose={onClose}>
       <div className="order editor">
@@ -36,17 +43,15 @@ function Editor({ offer, whatsapp, onClose, onDone }: { offer: Suggestion; whats
           <label><input type="checkbox" checked={send} disabled={!whatsapp} onChange={(event) => setSend(event.target.checked)} />WhatsApp ({offer.whatsapp} {offer.whatsapp === 1 ? 'person' : 'people'} asked for messages)</label>
         </fieldset>
         {!whatsapp && <p className="muted"><a href="#/whatsapp">Connect WhatsApp</a> to send messages too.</p>}
-        <Do className="main" action={async () => {
-          await api('ops/campaigns', 'POST', { group: offer.group, percent, message, days, whatsapp: send, starts: later ? +new Date(later) : undefined });
-          await onDone();
-          toast(later ? 'The campaign is planned.' : 'The campaign is running.');
-        }}>{later ? 'Approve and plan it' : 'Approve and start'}</Do>
+        <Do className="main" action={async () => { await save(false); toast(later ? 'The campaign is planned.' : 'The campaign is running.'); }}>{later ? 'Approve and plan it' : 'Approve and start'}</Do>
+        <Do className="plain" action={async () => { await save(true); toast('Saved. Nobody gets it before it is approved.'); }}>Save it for approval</Do>
       </div>
     </Drawer>
   );
 }
 
 function Results({ one, reload }: { one: Campaign; reload: () => Promise<unknown> }) {
+  const mayChange = useMe().can('POST', '/campaigns');
   const [name, kind] = STATE[one.status];
   const { sent = 0, queued = 0, sending = 0, failed = 0, skipped = 0 } = one.messages;
   return (
@@ -63,8 +68,37 @@ function Results({ one, reload }: { one: Campaign; reload: () => Promise<unknown
       </dl>
       {one.samples > 0 && <small>{one.samples} are made-up sample customers. They can never see an offer, so they do not count as results.</small>}
       {one.whatsapp && queued + sending + failed + skipped > 0 && <small>WhatsApp: {queued + sending} waiting, {failed} failed, {skipped} not sent because they opted out, bought already, or you stopped it.</small>}
-      {['running', 'planned'].includes(one.status) && <Do className="small" action={async () => { await api(`ops/campaigns/${one.id}/stop`, 'POST'); await reload(); }} done="Stopped. The code no longer works.">Stop</Do>}
+      {mayChange && ['running', 'planned'].includes(one.status) && <Do className="small" action={async () => { await api(`ops/campaigns/${one.id}/stop`, 'POST'); await reload(); }} done="Stopped. The code no longer works.">Stop</Do>}
     </section>
+  );
+}
+
+const DECIDED: Record<string, string> = { approved: 'Approved', rejected: 'Rejected', replaced: 'Replaced by a newer one' };
+
+function Approvals({ data, reload }: { data: Data; reload: () => Promise<unknown> }) {
+  const mayChange = useMe().can('POST', '/campaigns');
+  const waiting = data.proposals.filter(({ state }) => state === 'waiting');
+  const decided = data.proposals.filter(({ state }) => state !== 'waiting');
+  const decide = async (id: number, yes: boolean) => { await api(`ops/campaigns/proposals/${id}`, 'POST', { yes }); await reload(); };
+  return (
+    <>
+      <div className="cards">
+        {waiting.map((one) => {
+          const group = data.suggestions.find((other) => other.group === one.group)!;
+          const product = productById(group.example?.product ?? '');
+          return (
+            <section className="panel approval" key={one.id}>
+              <header><div><h2>{one.percent}% off for “{group.name}”</h2><small>{one.app ? <><Icon name="spark" />{one.app} for {one.by}</> : `Proposed by ${one.by}`} · {when(one.at)}</small></div><Badge kind="needs_ops">Waiting</Badge></header>
+              <div className="preview">{product && <Thumb id={product.id} />}<p>{product ? fill(one.message, { name: group.example!.name, product: product.name, offer: `${one.percent}%`, code: 'CODE-1234', until: `${one.days} ${one.days === 1 ? 'day' : 'days'} from now` }) : one.message}</p></div>
+              <dl><div><dt>Can get it now</dt><dd>{group.ready}</dd></div><div><dt>Made-up samples</dt><dd>{group.ready - group.real}</dd></div><div><dt>Code works for</dt><dd>{one.days} {one.days === 1 ? 'day' : 'days'}</dd></div><div><dt>WhatsApp</dt><dd>{one.whatsapp ? group.whatsapp : 'No'}</dd></div></dl>
+              {mayChange && <div className="buttons"><Do className="main" action={() => decide(one.id, true)} done="Approved. The campaign is running.">{one.starts && one.starts > Date.now() ? 'Approve and plan it' : 'Approve and start'}</Do><Do className="plain" action={() => decide(one.id, false)} done="Rejected. Nobody gets it.">Reject</Do></div>}
+            </section>
+          );
+        })}
+        {!waiting.length && <div className="nothing"><Icon name="check" /><b>Nothing waits for you</b><p>Campaigns that your team or an AI app prepares come here first. <a href="#/ai/win-back">Let your AI app write one</a>.</p></div>}
+      </div>
+      {decided.length > 0 && <section className="panel"><header><h2>Decided</h2></header><ul className="rows">{decided.map((one) => <li key={one.id}><Icon name="megaphone" /><span>{one.percent}% off for “{GROUPS[one.group].name}”<small>By {one.by}{one.app && ` with ${one.app}`} · {when(one.at)}</small></span><Badge kind={one.state === 'approved' ? 'delivered' : 'none'}>{DECIDED[one.state]}{one.decidedBy && ` by ${one.decidedBy}`}</Badge></li>)}</ul></section>}
+    </>
   );
 }
 
@@ -73,42 +107,46 @@ function Coupons() {
   const [code, setCode] = useState('');
   const [percent, setPercent] = useState('10');
   const [days, setDays] = useState('30');
+  const mayChange = useMe().can('POST', '/coupons');
   if (!data) return <Loading error={error} />;
   return (
     <>
-      <section className="panel new-coupon">
+      {mayChange && <section className="panel new-coupon">
         <label>Code<input value={code} maxLength={20} placeholder="FESTIVE10" onChange={(event) => setCode(event.target.value.toUpperCase())} /></label>
         <label>Discount in %<input inputMode="numeric" value={percent} onChange={(event) => setPercent(event.target.value)} /></label>
         <label>Works for (days)<input inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} /></label>
         <Do className="main" action={async () => { await api('ops/coupons', 'POST', { code, percent: Number(percent), days: Number(days) }); setCode(''); await reload(); }} done="The code works now.">Add coupon</Do>
         <small>Each shopper can use a code once. It skips products on which you would earn too little.</small>
-      </section>
-      <section className="panel table-panel">
-        <table className="table">
-          <thead><tr><th>Code</th><th>Discount</th><th>Used</th><th>Ends</th><th>Status</th></tr></thead>
-          <tbody>{data.map((one) => (
-            <tr key={one.code}><td><b>{one.code}</b><small>{one.campaign ? 'From a campaign' : 'Made by you'}</small></td><td>{one.percent}%</td><td>{one.uses}</td><td>{when(one.ends)}</td>
-              <td>{one.active ? (one.campaign ? <Badge kind="delivered">Works</Badge> : <Do className="small" action={async () => { await api(`ops/coupons/${one.code}/end`, 'POST'); await reload(); }} done="The code no longer works.">End it</Do>) : <Badge kind="none">Over</Badge>}</td></tr>
-          ))}</tbody>
-        </table>
-        {!data.length && <p className="empty">No coupons yet.</p>}
-      </section>
+      </section>}
+      <DataTable name="coupons" rows={data} id={(one) => one.code} empty="No coupons yet." columns={[
+        { key: 'code', label: 'Code', value: (one) => one.code, cell: (one) => <><b>{one.code}</b><small>{one.campaign ? 'From a campaign' : 'Made by you'}</small></> },
+        { key: 'percent', label: 'Discount', right: true, value: (one) => one.percent, cell: (one) => `${one.percent}%` },
+        { key: 'uses', label: 'Used', right: true, value: (one) => one.uses, cell: (one) => one.uses },
+        { key: 'ends', label: 'Ends', value: (one) => one.ends, cell: (one) => when(one.ends) },
+        { key: 'state', label: 'Status', value: (one) => Number(one.active), cell: (one) => (one.active ? (one.campaign || !mayChange ? <Badge kind="delivered">Works</Badge> : <Do className="small" action={async () => { await api(`ops/coupons/${one.code}/end`, 'POST'); await reload(); }} done="The code no longer works.">End it</Do>) : <Badge kind="none">Over</Badge>) },
+      ]} />
     </>
   );
 }
 
-export function Campaigns({ argument }: { argument: string }) {
+const TITLES: Record<string, [string, string]> = {
+  '': ['Suggested campaigns', 'Win back shoppers with an offer that still makes a profit. You approve every one.'],
+  approve: ['Campaigns to approve', 'Prepared by your team or an AI app. Nobody gets an offer before you say yes.'],
+  results: ['Campaign results', 'Who saw each offer, and what it sold.'],
+  coupons: ['Coupons', 'Codes that every shopper can use once.'],
+};
+
+export function Campaigns({ tab, argument }: { tab: string; argument: string }) {
   const { data, error, reload } = useLive<Data>('ops/campaigns');
+  const mayChange = useMe().can('POST', '/campaigns');
   const close = useCallback(() => go('campaigns'), []);
   if (!data) return <Loading error={error} />;
-  const tab = ['results', 'coupons'].includes(argument) ? argument : '';
   const chosen = data.suggestions.find(({ group }) => group === argument);
   return (
     <>
-      <div className="page-title"><div><h1>Campaigns</h1><p>Win back shoppers with an offer that still makes a profit. You approve every one.</p></div></div>
-      <Tabs label="Campaigns" options={[['', 'Suggested'], ['results', 'Your campaigns', data.campaigns.length], ['coupons', 'Coupons']]} chosen={tab} onChoose={(value) => go(`campaigns/${value}`.replace(/\/$/, ''))} />
-      {tab === 'coupons' ? <Coupons /> : tab === 'results' ? (
-        <div className="cards">{data.campaigns.map((one) => <Results key={one.id} one={one} reload={reload} />)}{!data.campaigns.length && <p className="empty">You have not started a campaign yet.</p>}</div>
+      <PageTitle title={TITLES[tab][0]} about={TITLES[tab][1]}><a className="plain" href="#/ai/campaigns"><Icon name="spark" />Let AI do it</a></PageTitle>
+      {tab === 'coupons' ? <Coupons /> : tab === 'approve' ? <Approvals data={data} reload={reload} /> : tab === 'results' ? (
+        <div className="cards">{data.campaigns.map((one) => <Results key={one.id} one={one} reload={reload} />)}{!data.campaigns.length && <div className="nothing"><Icon name="megaphone" /><b>No campaign yet</b><p>Start with a <a href="#/campaigns">suggested one</a>.</p></div>}</div>
       ) : (
         <div className="cards">
           {data.suggestions.map((one) => (
@@ -116,12 +154,12 @@ export function Campaigns({ argument }: { argument: string }) {
               <header><h2>{one.name}</h2><a href={`#/customers/${one.group}`}>{one.people} {one.people === 1 ? 'person' : 'people'}</a></header>
               <p>{one.about}</p>
               {one.waiting > 0 && <p><b>{rupees(one.waiting)}</b> is waiting in their carts.</p>}
-              {one.ready ? <button className="main" disabled={one.most < 1} onClick={() => go(`campaigns/${one.group}`)}>Offer {one.percent}%</button> : <small>{one.people ? 'Everyone here has had an offer this week.' : 'Nobody is in this group now.'}</small>}
+              {one.ready ? mayChange && <button className="main" disabled={one.most < 1} onClick={() => go(`campaigns/${one.group}`)}>Offer {one.percent}%</button> : <small>{one.people ? 'Everyone here has had an offer this week.' : 'Nobody is in this group now.'}</small>}
             </section>
           ))}
         </div>
       )}
-      {chosen && chosen.ready > 0 && <Editor key={chosen.group} offer={chosen} whatsapp={data.whatsapp} onClose={close} onDone={async () => { await reload(); go('campaigns/results'); }} />}
+      {mayChange && chosen && chosen.ready > 0 && <Editor key={chosen.group} offer={chosen} whatsapp={data.whatsapp} onClose={close} onDone={async (next) => { await reload(); go(`campaigns/${next}`); }} />}
     </>
   );
 }

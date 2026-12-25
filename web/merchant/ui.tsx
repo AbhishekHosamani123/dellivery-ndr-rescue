@@ -1,12 +1,13 @@
 /** Small pieces that every dashboard page uses. */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { productById } from '../../src/catalogue';
 import type { OrderStatus, ShopOrder } from '../../src/orders';
+import type { OrderExtras } from '../../src/tasks';
 import { useSlider } from '../shop/motion';
 
-export type Order = ShopOrder & { next: OrderStatus[]; rescue: { status: string; rescued: boolean } | null };
+export type Order = ShopOrder & OrderExtras & { next: OrderStatus[]; rescue: { status: string; rescued: boolean } | null };
 
 export const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 export const shortRupees = (amount: number) =>
@@ -35,9 +36,25 @@ const ICONS = {
   idea: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.5 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z',
   chat: 'M4 5h16v11H10l-5 4v-4H4z',
   alert: 'M12 4l9 16H3zM12 10v4M12 17v.1',
+  tasks: 'M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M11 6.500h9M11 12.500h9M11 18.500h9',
+  team: 'M4 5h16v14H4zM4 10h16M10 10v9',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  sidebar: 'M4 5h16v14H4zM9.500 5v14',
+  columns: 'M4 5h16v14H4zM9.300 5v14M14.700 5v14',
+  guide: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 16.500v.1',
+  print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z',
+  down: 'M7 10l5 5 5-5',
+  up: 'M12 19V6M6 11l6-6 6 6',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.5-3.500 3.500-5.500 7.500-5.500s7 2 7.500 5.500',
+  copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+  open: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  plus: 'M12 5v14M5 12h14',
+  star: 'M12 4l2.400 5.200 5.600.6-4.200 3.800 1.200 5.600L12 16.300 7 19.200l1.200-5.600L4 9.800l5.600-.6z',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2',
 };
-export const Icon = ({ name }: { name: keyof typeof ICONS }) => (
-  <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
+export type IconName = keyof typeof ICONS;
+export const Icon = ({ name }: { name: IconName }) => (
+  <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
 );
 
 export const STATUS: Record<OrderStatus, string> = {
@@ -85,6 +102,94 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     document.body,
   );
 }
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** A figure that counts up to its new value. */
+export function Count({ value, format }: { value: number; format: (value: number) => string }) {
+  const [shown, setShown] = useState(calm.matches ? value : 0);
+  const from = useRef(shown);
+  useEffect(() => {
+    if (calm.matches || document.hidden) { from.current = value; setShown(value); return; }
+    const start = performance.now();
+    const first = from.current;
+    let frame = 0;
+    const step = (now: number) => {
+      const part = Math.min(1, (now - start) / 600);
+      from.current = first + (value - first) * (1 - (1 - part) ** 3);
+      setShown(from.current);
+      if (part < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{format(shown)}</>;
+}
+
+/** `points` compares percentages, which are never shown as a change in per cent. `good` says which way is good news. */
+export function Change({ now, before, points, good = 'up' }: { now: number; before: number; points?: boolean; good?: 'up' | 'down' }) {
+  if (!before) return <span className="change">No earlier data</span>;
+  const change = Math.round((points ? now - before : ((now - before) / before) * 100) * 10) / 10;
+  const kind = !change ? '' : (change > 0) === (good === 'up') ? 'up' : 'down';
+  return <span className={`change ${kind}`}>{change ? `${change > 0 ? '▲' : '▼'} ${Math.abs(change)}${points ? ' pts' : '%'}` : 'No change'}</span>;
+}
+
+/** A short line without axes, under a figure. */
+export function Spark({ values }: { values: number[] }) {
+  const top = Math.max(...values, 1);
+  const low = Math.min(...values, 0);
+  const x = (index: number) => (index / Math.max(1, values.length - 1)) * 200;
+  const y = (value: number) => 30 - ((value - low) / (top - low || 1)) * 26;
+  const line = smooth(values.map((value, index) => [x(index), y(value)]));
+  return <svg className="spark" viewBox="0 0 200 32" preserveAspectRatio="none" aria-hidden="true"><path className="spark-fill" d={`${line}L200 32L0 32Z`} /><path className="spark-line" d={line} pathLength="1" /></svg>;
+}
+
+/** A soft curve that never goes above or below its points, so it shows no value that was not there. */
+export function smooth(points: [number, number][]): string {
+  if (points.length < 2) return points.length ? `M${points[0][0]} ${points[0][1]}h.1` : '';
+  const slope = points.slice(1).map(([x, y], index) => (y - points[index][1]) / (x - points[index][0]));
+  const tangent = points.map((_, index) => {
+    const [a, b] = [slope[index - 1] ?? slope[0], slope[index] ?? slope.at(-1)!];
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  return points.slice(1).reduce((path, [x, y], index) => {
+    const [px, py] = points[index];
+    const third = (x - px) / 3;
+    return `${path}C${(px + third).toFixed(1)} ${(py + tangent[index] * third).toFixed(1)} ${(x - third).toFixed(1)} ${(y - tangent[index + 1] * third).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }, `M${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`);
+}
+
+export const Avatar = ({ name }: { name: string }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>;
+/** One figure with its change and a small chart. */
+export function Kpi({ label, children, change, spark, href }: { label: string; children: ReactNode; change?: ReactNode; spark?: number[]; href?: string }) {
+  const inside = <><span>{label}</span><b>{children}</b>{change}{spark && <Spark values={spark} />}</>;
+  return href ? <a className="kpi" href={href}>{inside}</a> : <div className="kpi">{inside}</div>;
+}
+
+export const PageTitle = ({ title, about, children }: { title: string; about: string; children?: ReactNode }) => (
+  <div className="page-title"><div><h1>{title}</h1><p>{about}</p></div>{children && <div className="buttons">{children}</div>}</div>
+);
+
+export const DAYS: [string, string][] = [['7', '7 days'], ['30', '30 days'], ['90', '90 days']];
+
+export interface ViewGroup { title: string; items: { id: string; label: string; count?: number; dot?: string }[] }
+/** Ready lists beside a table. */
+export function Views({ groups, chosen, onChoose, children }: { groups: ViewGroup[]; chosen: string; onChoose: (id: string) => void; children?: ReactNode }) {
+  return (
+    <aside className="views panel" aria-label="Lists">
+      {children}
+      {groups.map(({ title, items }) => (
+        <div key={title}><h3>{title}</h3>
+          {items.map(({ id, label, count, dot }) => <button key={id} aria-pressed={id === chosen} onClick={() => onChoose(id)}><i className={`dot ${dot ?? ''}`} />{label}{count !== undefined && <small>{count.toLocaleString('en-IN')}</small>}</button>)}
+        </div>
+      ))}
+    </aside>
+  );
+}
+
+export const Copy = ({ text, label = 'Copy' }: { text: string; label?: string }) => (
+  <div className="copy"><code>{text}</code><Do className="small" action={() => navigator.clipboard.writeText(text)} done="Copied."><Icon name="copy" />{label}</Do></div>
+);
 
 let show: ((message: string, bad?: boolean) => void) | undefined;
 export const toast = (message: string, bad = false) => show?.(message, bad);
