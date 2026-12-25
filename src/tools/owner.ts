@@ -19,7 +19,7 @@ export function reportForAi({ from, to, before, note, top, steps, chapters }: Ow
       period, note, most_important: top.map(({ text }) => text),
       next_steps: steps.map(({ text, why, rupees, how, link }) => ({ text, why, rupees, how, page: link })),
       chapters: Object.fromEntries(chapters.map(({ id, text }) => [id, text.slice(0, lines).join(' ')])),
-      how_it_counts: 'Sales are what shoppers paid for the products after discounts, without delivery. Profit is sales minus product costs and ₹175 for each parcel that came back.',
+      how_it_counts: 'Sales are what shoppers paid for the products after discounts, without delivery. Profit is what is left after all costs: products, courier, parcels that came back and monthly costs.',
     };
     if (lines === 1 || JSON.stringify(report).length <= MOST) return report;
   }
@@ -54,7 +54,7 @@ export function ownerTools({ tool, send }: Toolbox): void {
     async () => scoreForAi(await send('/score')));
 
   tool('change', 'set_goals', 'Set the goals', 'Sets the goals for each month. It changes only the goals you give, and null removes one.',
-    { sales: goal('sales', 'Sales in a month, in rupees'), margin: goal('margin', 'What should be left of every ₹100 after product costs and returned parcels'), returns: goal('returns', 'Parcels that come back, at most, in percent'), arrived: goal('arrived', 'Parcels that arrive, in percent') },
+    { sales: goal('sales', 'Sales in a month, in rupees'), margin: goal('margin', 'What should be left of every ₹100 after all costs'), returns: goal('returns', 'Parcels that come back, at most, in percent'), arrived: goal('arrived', 'Parcels that arrive, in percent') },
     (goals) => send('/score/goals', 'PUT', goals));
 
   tool('look', 'read_memory', 'Read the shop memory', 'What the merchant wants every AI to know: rules, what not to touch, goals, and how to speak to customers. Read it before you suggest, write or change something, and keep to it.', {},
