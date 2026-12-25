@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite build && wrangler dev",
-    "deploy": "vite build && wrangler deploy",
+    "build:whatsapp": "npm ci --prefix whatsapp && node whatsapp/build.mjs",
+    "dev": "vite build && npm run build:whatsapp && wrangler dev -c wrangler.jsonc -c whatsapp/wrangler.jsonc",
+    "deploy": "vite build && npm run build:whatsapp && wrangler deploy -c whatsapp/wrangler.jsonc && wrangler deploy",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p web",
     "eval": "node eval/run.ts",

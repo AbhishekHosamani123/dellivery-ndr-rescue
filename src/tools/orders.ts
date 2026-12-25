@@ -101,15 +101,18 @@ export function orderTools({ tool, send }: Toolbox, contacts: boolean): void {
   tool('careful', 'send_reminder', 'Remind a customer', 'Sends the planned reminder now to a customer who has not answered. If the customer already had one, the chat goes to a person instead. "sent" says whether a reminder went out.', { chat_id: chatId },
     ({ chat_id }) => send(`/conversations/${at(chat_id)}/remind`, 'POST'));
 
+  tool('careful', 'call_customer', 'Call a customer', 'The rescue agent rings the customer of a failed delivery in the browser where the chat is open, and talks in English, Hindi or Tamil. Use it when the chat stays without an answer.', { chat_id: chatId },
+    ({ chat_id }) => send(`/conversations/${at(chat_id)}/call`, 'POST'));
+
   tool('look', 'get_agent_rules', 'Show the agent rules', 'Tone, languages and permissions of the rescue agent for each brand. A brand that is missing uses the standard rules.', {}, () => send('/brands'));
 
   tool('change', 'change_agent_rules', 'Change the agent rules', 'Changes how the rescue agent talks for a brand and what it may offer. What you leave out stays the same.',
-    { brand: z.string(), tone: z.enum(['formal', 'friendly']).optional(), languages: z.array(z.enum(LANGUAGES)).min(1).optional(), may_offer_online_payment: z.boolean().optional(), may_accept_cancellation: z.boolean().optional() },
-    async ({ brand, tone, languages, may_offer_online_payment, may_accept_cancellation }) => {
+    { brand: z.string(), tone: z.enum(['formal', 'friendly']).optional(), languages: z.array(z.enum(LANGUAGES)).min(1).optional(), may_offer_online_payment: z.boolean().optional(), may_accept_cancellation: z.boolean().optional(), may_call: z.boolean().optional().describe('Ring the customer when nobody answers the chat') },
+    async ({ brand, tone, languages, may_offer_online_payment, may_accept_cancellation, may_call }) => {
       const { brands } = (await send('/metrics')) as { brands: string[] };
       if (!brands.includes(brand)) throw new Error(`No such brand. The brands are: ${brands.join(', ')}.`);
       const old: Policy = (await send('/brands'))[brand] ?? { tone: 'formal', languages: [...LANGUAGES], allowPrepaid: true, allowCancel: true };
-      const rules = { tone: tone ?? old.tone, languages: languages ?? old.languages, allowPrepaid: may_offer_online_payment ?? old.allowPrepaid, allowCancel: may_accept_cancellation ?? old.allowCancel };
+      const rules = { tone: tone ?? old.tone, languages: languages ?? old.languages, allowPrepaid: may_offer_online_payment ?? old.allowPrepaid, allowCancel: may_accept_cancellation ?? old.allowCancel, calls: may_call ?? old.calls === true };
       await send(`/brands/${at(brand)}`, 'PUT', rules);
       return rules;
     });

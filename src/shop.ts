@@ -26,7 +26,7 @@ export const LOW_STOCK = 5;
 const LIMITS = { order: 60, search: 200, advice: 100, visit: 3000, coupon: 300, ask: 100 };
 const MOST_PIECES = 20;
 /** Change this when the samples change, so that old ones are made again. */
-const SAMPLES = '2';
+const SAMPLES = '3';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
 const COST_SHARE = 0.55;
 
@@ -79,6 +79,7 @@ export class Store extends DurableObject<Env> {
     if (this.get('samples_made') !== SAMPLES) {
       this.sql.exec('DELETE FROM orders WHERE sample = 1');
       this.set('sampled_until', '0');
+      this.set('visits_made', '');
       this.set('samples_made', SAMPLES);
     }
   }
