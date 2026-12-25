@@ -1,36 +1,43 @@
-# Dellivery NDR Rescue
+# Shopi: an online shop with AI on both sides of the counter
 
-When a cash-on-delivery order fails, this AI agent chats with the customer in English, Hinglish, Hindi or Tamil, fixes the problem, and writes the result back to the delivery system (TMS). The ops team sees every chat and can take over.
+**For shoppers:** a full shop with an AI salesperson. When a cash on delivery parcel fails, an AI agent chats or calls in English, Hinglish, Hindi or Tamil, fixes the problem, and writes the result back to the delivery system (TMS).
 
-It comes with a working demo shop and a merchant dashboard, so you can follow one order from the cart to a failed delivery, a rescue chat and a second attempt.
+**For the merchant:** a dashboard that says what to do next, writes campaigns for people who almost bought, sends them by WhatsApp and email after a yes, and can be run from ChatGPT, Claude or Gemini.
 
-Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
+Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build). The assigned problem, **Dellivery NDR Rescue**, is the rescue agent, with its ops console under **Orders → Failed deliveries**.
 
-- **Live site:** https://dellivery-ndr-rescue.two27.workers.dev
-- **Merchant dashboard, with the ops console:** https://dellivery-ndr-rescue.two27.workers.dev/console
+- **Shop:** https://dellivery-ndr-rescue.two27.workers.dev
+- **Merchant dashboard:** https://dellivery-ndr-rescue.two27.workers.dev/console
 - **Documents:** [discovery note](docs/discovery.md) and [architecture](ARCHITECTURE.md)
 
-## Try it in two minutes
+## Test logins
 
-1. Open the live site. It is a demo shop called Shopi. Add a product to the cart and place a cash on delivery order.
-2. On the order page, choose a reason and press **Fail this delivery**. The agent opens a chat. To skip the shopping, use **Try it without shopping** on the home page.
-3. Reply in any of the four languages, for example `kal shaam ko bhej do`, then `haan`.
-4. Log in to the dashboard. **Orders** shows your order, and **Failed deliveries** shows its chat, timeline and TMS update.
-5. Press **Take over the chat**, reply as the team, then hand the chat back.
-6. Back in **Orders**, send the order out again. The shopper's order page follows along.
-7. For a campaign, open the same product twice in the shop. Then open **Campaigns**, choose the offer for **Interested** and press **Approve and start**. The offer appears in your shop within 20 seconds.
+@@LOGIN@@
+
+## Try it in five minutes
+
+1. Open the shop. Press **Ask Shopi** and type, for example, `a gift for my sister under 1500`. Add something to the cart and place an order.
+2. On the order page, choose a reason and press **Fail this delivery**. The agent opens a chat. To skip the shopping, use **See the AI fix a failed delivery** on the home page.
+3. Reply in any of the four languages, for example `kal shaam ko bhej do`, then `haan`. Or press **Talk instead of typing** and speak (Chrome or Edge).
+4. Open the dashboard in a second window. A card slides in when somebody orders, and again when the agent saves a delivery.
+5. **Orders → Failed deliveries** shows the chat, the timeline and the update in the TMS. Take the chat over, reply as the team, and hand it back.
+6. For a campaign, open the same product twice in the shop, or leave something in the cart. Then **Marketing → Opportunities** shows who almost bought. Check the offer and approve it. It appears in your shop within 20 seconds.
+7. Press **Ask AI** and ask `What should I do first today?`
 
 ## The merchant dashboard
 
-| Section | Pages |
+| Section | What is in it |
 |---|---|
-| Overview | Sales, orders, profit and deliveries with small charts, a day-by-day chart, **Fix now**, a health score, best sellers and low stock. **Tasks** lists everything that waits for a person. **Activity** shows who changed what, also through an AI app |
-| Orders | Ready lists, search, sorting, columns, notes, and bulk packing, assigning and printing. An **order board** to drag orders from step to step. **Failed deliveries** is the ops console with chats, human takeover and metrics. **Agent rules** sets tone, languages and allowed actions per brand |
-| Products | Price, cost, stock and on sale. The shop follows at once. **Ideas** says what to restock or make cheaper. **Reviews** can be hidden |
-| Customers | Seven groups, such as left a cart, best customers and gone quiet, with each customer's orders and offers |
-| Campaigns | An offer for each group with a coupon code. The discount is limited so that every sale still earns money. Start it now or later, or save it under **To approve**. Also results, coupons and WhatsApp |
-| Profit | What is left after costs, discounts and returns, and a **report builder** that groups orders by day, city, product and more |
-| Workspace | **Ask AI** connects ChatGPT, Claude or Gemini and lists ready jobs. **Team** gives each person a login and a role |
+| **Overview** | Sales, orders, profit and deliveries against the time before, first steps, **Fix now**, and shoppers who almost bought. Also the morning **briefing**, tasks, a watchlist, alerts and an activity log |
+| **Orders** | Ready lists, search, bulk packing, assigning and printing, a board to drag orders from step to step. **Failed deliveries** is the ops console with human takeover. **Agent rules** sets tone, languages and allowed actions per brand. Results per city |
+| **Stock** | How many days each product lasts, what is stuck, a restock planner, and purchases on the way |
+| **Profit** | What is left after costs, discounts and returns. The courier's **cash**: what is still to come, what is late, which parcel is missing. What returns cost and why they happen |
+| **Marketing** | Offers for people who looked but did not add, added but did not buy, or have gone quiet. Approve, reject or stop them, see what they really brought, coupons, a festival plan, **WhatsApp** and **Email** |
+| **Automation** | Rules such as "write a campaign when many carts are left", each with a preview and a log |
+| **Products** | Add products with photos, prices, stock, a health check for every page, an AI writer, ideas, bought together, reviews |
+| **Customers** | Groups, one page per customer, who is in the shop right now, repeat buyers, and an inbox for WhatsApp chats |
+| **Insights and reports** | The path from visit to order and where people leave, best times, searches without a result, a report builder, a shop score, why sales changed, and a full **owner report** |
+| **Workspace** | Connect ChatGPT, Claude or Gemini, the shop's memory for the AI, and the team |
 
 `Ctrl+K` searches pages, orders, products and customers from anywhere.
 
@@ -38,37 +45,35 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 
 | Role | May do |
 |---|---|
-| Owner | Everything. Only the owner changes the team or links WhatsApp |
+| Owner | Everything. Only the owner changes the team or links WhatsApp and email |
 | Manager | Orders, products, customers, campaigns and profit |
-| Order team | Orders, deliveries, chats and tasks. Sees no profit, customer list or campaigns |
-| Only looks | Reads the figures, changes nothing |
+| Order team | Orders, deliveries, chats, stock and tasks. Sees no profit, customer list or campaigns |
+| Only looks | Reads the figures, changes nothing, and sees no names, numbers, addresses or customer messages |
 
 Each person has their own login code. It is shown once, and only its hash is stored. The server checks the role on every request, so a changed or removed login counts at once, also in AI apps.
 
 About 1,000 made-up **sample orders** fill the charts. They are marked as samples, and a link on the overview hides them.
 
-## WhatsApp
+## Campaigns by WhatsApp and email
 
-After a gateway is connected ([steps](whatsapp/README.md)), a shopper can press **Get news on WhatsApp** on the order page. From then on WhatsApp carries:
+The shop remembers what a browser looked at and what is in its cart, under a random number and without a name. From this it finds seven groups, and writes an offer for each with a discount that still earns money. **Nothing is sent before the merchant approves it.**
 
-- news when the order is packed, sent or delivered
-- **the rescue chat itself**: when a delivery fails, the agent writes there, and the answer changes the delivery in the TMS
-- a shopping helper that finds products and tells where an order is
-- campaign offers, one every 8 seconds and 100 a day at most
+- **WhatsApp:** open **Marketing → WhatsApp**, press **Show the QR code** and scan it under **Linked devices**. No gateway server and no API key. Use a spare number, because this is not an official WhatsApp product ([details](whatsapp/README.md)).
+- **Email:** open **Marketing → Email**, choose Gmail, Outlook, Zoho or another server, and enter an app password. It is stored encrypted.
 
-People who did not write to the shop first never get a message. STOP ends everything. Without a gateway the site works as before, and campaigns appear in the shop only.
+Only people who asked for news get a message: those who wrote to the shop on WhatsApp first, or confirmed their address in a letter. One STOP, in WhatsApp or in the rescue chat, or one click in a letter ends it. WhatsApp sends at most 100 offers a day. The rescue chat and order news use the same number.
 
 ## Run the shop from an AI app (MCP)
 
-The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Ask AI** in the dashboard has the steps for each app, and shows when it is connected.
+The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Workspace → AI apps** has the steps for each app, and shows when it is connected.
 
 1. The app opens a login page of the shop. Enter the dashboard password, or your own login code.
-2. Choose **Only look** (22 tools) or **Look and make changes** (46 tools).
-3. Ask, for example, "Which orders should I pack today?" or "Create a campaign for customers who left a cart".
+2. Choose **Only look** (@@LOOK@@ tools) or **Look and make changes** (@@ALL@@ tools), and whether it may read contact details.
+3. Ask, for example, "Give me an in-depth report of the last 30 days", "Which orders should I pack today?", "Create a campaign for people who left a cart", or "Give me the contact details of my best customers as a table".
 
-The app works with the role of the person who connected it, and uses the same routes as the dashboard, so the same checks apply. It can plan the day, pack and assign orders, answer customers, change prices and stock, build reports, and create and approve campaigns. A campaign it creates waits for approval first. Everything it changes is in the activity log under its name.
+The app works with the role of the person who connected it, and uses the same routes as the dashboard, so the same checks apply. A campaign it creates waits for approval first. Everything it changes is in the activity log under its name.
 
-There are 12 **skills**, such as the weekly report, the restock plan or winning back customers. Each is a list of steps, offered as an MCP prompt and through `list_skills` and `get_skill`.
+There are @@JOBS@@ **ready-made jobs**, such as the morning briefing, the restock plan or winning back customers. Each is a list of steps, offered as an MCP prompt and through `list_skills` and `get_skill`.
 
 Names, phone numbers and addresses that our code recognises are hidden from the AI app, unless the merchant allows contact details when connecting it. Each such reading is written in the activity log. It cannot change the team, link WhatsApp or read a password.
 
@@ -86,9 +91,10 @@ Names, phone numbers and addresses that our code recognises are hidden from the 
 | G2 Rules per brand: tone, allowed actions, languages | Done. Tone only changes the greeting |
 | Bonus: pincode serviceability check | Done |
 | Bonus: replies in Tamil and Hindi script | Done, not yet reviewed by native speakers |
-| Bonus: outbound voice call | Not built |
-| Extra: shop, dashboard, campaigns, MCP | Done |
-| Extra: WhatsApp | Built and tested against a stand-in for the gateway. Not yet tested with a real phone |
+| Bonus: outbound voice call | Done in the browser: it rings, speaks and listens. A call to a real phone line needs a paid provider |
+| Extra: shop, AI salesperson, dashboard, campaigns, MCP | Done |
+| Extra: WhatsApp by QR code | Built. The code appears from Cloudflare. Not yet scanned with a real phone |
+| Extra: email from the merchant's address | Built and tested with a stand-in mail server. Not yet with a real mailbox |
 
 ## Test hooks
 
@@ -134,18 +140,19 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 
 ## Known limits
 
-- The chat is a web page unless a WhatsApp gateway is connected. The gateway uses an unofficial way to link a phone, so a real launch should use the WhatsApp Business Platform.
+- This is a demo shop. "Pay online" is a test that takes no money, and the photos are not products that you can buy.
+- WhatsApp is linked the way WhatsApp Web is, which is unofficial. A real launch should use the WhatsApp Business Platform.
+- The voice call runs in the browser. It needs Chrome or Edge, and how good it sounds depends on the voices of the computer.
 - Sample customers cannot see an offer, so a campaign's results count only real shoppers.
 - Product costs start as an estimate of 55% of the price, until the merchant types the real ones.
-- Compared with my earlier project, these are not built: online payment, customer accounts, email, supplier orders, and links to Shopify or WooCommerce.
-- The shop is a front door for the demo. No payment is taken, and every order goes to the same made-up customer and address.
-- The dashboard edits the 34 products of the catalogue. It cannot add new ones.
+- Shoppers are recognised by their browser. There are no customer accounts with a password.
+- Not built: supplier logins, and links to Shopify or WooCommerce.
 - Dashboard answers come from an LLM and can be wrong. Its figures are worked out by code first.
 - The TMS sandbox makes up its own product for each test delivery. The shop's product, brand and amount are kept only on our side.
 - The 2,000 seeded deliveries are not contacted automatically. New ones are. Use **Contact the next 20** for the old ones.
 - Unusual address formats may be read wrongly. The customer sees the address and must confirm it before it is saved.
-- The free Cloudflare plan covers roughly 1,200 AI readings a day. After that the agent continues with rules only.
-- Login codes are long and random, but there is no second factor or company login. Changing the owner's password does not disconnect the owner's AI apps: use **Disconnect** for that.
+- The free Cloudflare plan covers a limited number of AI answers a day. After that the rescue agent and the shop's search continue with rules only.
+- Login codes are long and random, but there is no second factor. Changing the owner's password does not disconnect the owner's AI apps: use **Disconnect** for that.
 - The AI apps are told to ask before they change anything. The shop cannot force them to.
 - MCP was tested with the official MCP client library, not yet inside ChatGPT, Claude or Gemini. Which plans and countries allow custom connectors is up to those companies.
 
@@ -156,7 +163,8 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 | 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop from my earlier design, then the merchant dashboard and its MCP connection |
 | 25 Dec 2026 | Claude Code | Listed the features of my two earlier projects and wrote them new here: customer groups, campaigns, coupons, profit, ideas, reviews and WhatsApp |
 | 25 Dec 2026 | Claude Code | Redesigned the dashboard. The look is inspired by the ScaleSKUs dashboard, and the code is new. Added team roles, tasks, approvals, activity log, order board, report builder and the AI skills |
-| In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates. It also finds products for shoppers when the normal search finds none, and drafts campaign messages |
+| 25 and 26 Dec 2026 | Claude Code | Several agents worked side by side, each in its own copy: the shop, the AI salesperson, WhatsApp by QR code, email, campaigns, stock, insights, automation, products and the owner report. One more only looked for weak points. Each part was read and tested before it was joined |
+| In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. In the rescue chat it never writes replies or TMS updates. It also talks with shoppers, answers the merchant's questions in the dashboard, and drafts campaign and product texts |
 
 What AI got wrong during the build, and how it was caught:
 
@@ -166,3 +174,4 @@ What AI got wrong during the build, and how it was caught:
 - The first MCP tools showed customer names, although the design says no AI sees them. Caught by checking the discovery note before release.
 - Customers waited behind the import of 2,000 deliveries. Caught by using the live chat by hand.
 - A message full of typos failed once on the live site although the same words worked six times after it, most likely because one LLM call timed out. Caught by the live tests. LLM calls are now tried twice.
+- A guest could read a customer's name inside the agent's greeting, although the name itself was hidden. Caught by a test that places an order and then opens every page as a guest.
