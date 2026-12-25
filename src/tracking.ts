@@ -26,7 +26,7 @@ const MINUTE = 60_000;
 export class Tracking extends Store {
   /** Our copy of the stored steps. */
   private stored?: ShopEvent[];
-  private made = { until: '', steps: [] as ShopEvent[] };
+  private made = { at: 0, steps: [] as ShopEvent[] };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -49,12 +49,11 @@ export class Tracking extends Store {
 
   private realSteps = () => (this.stored ??= JSON.parse(`[${this.rows('SELECT list FROM steps ORDER BY pack').map(({ list }) => list).join()}]`) as ShopEvent[]);
 
-  /** The steps of made-up shoppers are worked out from the sample orders. Storing them would cost thousands of rows. */
+  /** The steps of made-up shoppers are worked out again every five minutes. Storing them would cost thousands of rows. */
   private madeUpSteps(): ShopEvent[] {
     if (!this.samplesOn()) return [];
-    this.addSamples();
-    const until = this.get('sampled_until')!;
-    if (this.made.until !== until) this.made = { until, steps: sampleSteps(this.ordersSince(Date.now() - KEEP_DAYS * DAY).filter(({ sample }) => sample), KEEP_DAYS, Date.now()) };
+    const now = Date.now();
+    if (now - this.made.at > 5 * MINUTE) this.made = { at: now, steps: sampleSteps(KEEP_DAYS, now) };
     return this.made.steps;
   }
 

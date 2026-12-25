@@ -150,7 +150,7 @@ function stepsBefore({ at, customer, lines }: ShopOrder): ShopEvent[] {
 }
 
 /** Every step of made-up shoppers in the last days, oldest first: before each sample order, and of those who did not order. */
-export function sampleSteps(orders: ShopOrder[], days: number, now: number): ShopEvent[] {
+export function sampleSteps(days: number, now: number): ShopEvent[] {
   const dates = Array.from({ length: days + 1 }, (_, ago) => istDate(now, -ago));
-  return [...orders.flatMap(stepsBefore), ...dates.flatMap(visitorsOn)].filter(({ at }) => at > now - days * DAY && at <= now).sort((a, b) => a.at - b.at);
+  return [...dates.flatMap((date, ago) => sampleDay(date, ago, now)).flatMap(stepsBefore), ...dates.flatMap(visitorsOn)].filter(({ at }) => at > now - days * DAY && at <= now).sort((a, b) => a.at - b.at);
 }

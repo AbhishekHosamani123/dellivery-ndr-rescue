@@ -139,11 +139,11 @@ describe('Customers who come back', () => {
 
 const now = ist('2026-12-24T21:00:00');
 const orders = Array.from({ length: 41 }, (_, ago) => sampleDay(istDate(now, -ago), ago, now)).flat().filter(({ at }) => at <= now).sort((a, b) => a.at - b.at);
-const steps = sampleSteps(orders, 40, now);
+const steps = sampleSteps(40, now);
 
 describe('Made-up steps', () => {
   it('always makes the same steps, marks them, and puts them in order of time', () => {
-    expect(sampleSteps(orders, 40, now)).toEqual(steps);
+    expect(sampleSteps(40, now)).toEqual(steps);
     expect(steps.every(({ at, sample }) => sample && at <= now)).toBe(true);
     expect(steps.every(({ at }, index) => !index || at >= steps[index - 1].at)).toBe(true);
   });
