@@ -177,10 +177,10 @@ class Talk {
 export async function deliver(dial: Dial, account: Account, to: string, message: string): Promise<void> {
   if (![account.address, to].every(isAddress)) throw new MailError('address');
   const talk = new Talk(dial({ hostname: account.host, port: account.port }, { secureTransport: account.plain ? 'off' : account.port === 465 ? 'on' : 'starttls', allowHalfOpen: false }));
-  let timer = null as ReturnType<typeof setTimeout> | null;
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new MailError('silent')), TIME_LIMIT); });
+  const late = Promise.withResolvers<never>();
+  const timer = setTimeout(() => late.reject(new MailError('silent')), TIME_LIMIT);
   try {
-    await Promise.race([talk.hand(account, to, message), late]);
+    await Promise.race([talk.hand(account, to, message), late.promise]);
   } catch (error) {
     const kind = error instanceof MailError ? error.kind : talk.opened ? 'silent' : 'server';
     throw new MailError(kind === 'silent' && talk.handed ? 'unsure' : kind);

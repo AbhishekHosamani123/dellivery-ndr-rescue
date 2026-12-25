@@ -12,9 +12,8 @@ import type { Env } from './desk.ts';
 import { couponOff, fill, GROUPS, messageProblem, people, productFor, safePercent, type Group, type Person } from './growth.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
 import { sampleVisits } from './samples.ts';
-import type { Details } from './contacts.ts';
 import { Mail } from './mail.ts';
-import { DAY, type Discount, type Row } from './shop.ts';
+import { DAY, type Checkout, type Discount, type Row } from './shop.ts';
 import { GatewayError, send, TIMED_OUT, type Incoming } from './whatsapp.ts';
 
 /** Nobody gets more than one offer in this time. */
@@ -115,10 +114,12 @@ export class Marketing extends Mail {
   }
 
   /** An order with an optional coupon code. */
-  checkout(lines: CartLine[], who: string, code?: string, details?: Details): ShopOrder | string {
+  checkout(lines: CartLine[], who: string, code?: string, details?: Checkout, visitor?: string): ShopOrder | string {
+    const before = this.orderWithKey(details?.key);
+    if (before) return before;
     const coupon = code ? this.coupon(code, who) : undefined;
     if (typeof coupon === 'string') return coupon;
-    const order = this.placeOrder(lines, who, coupon, details);
+    const order = this.placeOrder(lines, who, coupon, details, visitor);
     if (typeof order === 'string') return order;
     if (order.coupon) this.sql.exec('INSERT OR IGNORE INTO coupon_uses VALUES (?, ?, ?)', order.coupon, who, order.id);
     this.sql.exec('DELETE FROM carts WHERE who = ?', who);
@@ -391,7 +392,7 @@ export class Marketing extends Mail {
     this.sql.exec(`UPDATE outbox SET seen = ? WHERE wa_id = ? AND COALESCE(seen, '') != 'read'`, seen, id);
   }
 
-  private queue(phone: string, text: string, { campaign = null, who = null, image = null }: { campaign?: number | null; who?: string | null; image?: string | null } = {}): void {
+  protected queue(phone: string, text: string, { campaign = null, who = null, image = null }: { campaign?: number | null; who?: string | null; image?: string | null } = {}): void {
     if (!this.shopPhone()) return;
     this.sql.exec(`INSERT INTO outbox (campaign, who, phone, text, image, status, due) VALUES (?, ?, ?, ?, ?, 'queued', ?)`, campaign, who, phone, text, image, Date.now());
   }

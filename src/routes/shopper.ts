@@ -3,12 +3,15 @@
 import { Hono, type Context } from 'hono';
 import { chooseProducts } from '../advice.ts';
 import { productById, type CartLine } from '../catalogue.ts';
-import { mainDesk, readText, shop, type App } from '../http.ts';
+import { loadProducts, mainDesk, readText, shop, type App } from '../http.ts';
 
 export const shopper = new Hono<App>();
 const pick = (value: string | undefined, allowed: string[]) => (value && allowed.includes(value) ? value : allowed[0]);
 
-shopper.get('/products', async (c) => c.json((await shop(c.env).products()).map(({ cost, own, ...open }) => open)));
+shopper.get('/products', async (c) => {
+  const [list, ratings] = await Promise.all([shop(c.env).products(), shop(c.env).ratings()]);
+  return c.json(list.map(({ cost, own, ...open }) => ({ ...open, rating: ratings[open.id]?.average, reviews: ratings[open.id]?.count ?? 0 })));
+});
 
 interface Shopper { lines: CartLine[]; who: string; code?: string; product?: string; checkout: boolean }
 /** `who` is a random number that the browser made for itself. It joins a cart to an order, and is not a login. */
@@ -79,6 +82,7 @@ export async function failDelivery(c: Context<App>) {
   let chat: { id: string; awb: string } | null = null;
   try {
     if (await desk.allowDemo()) {
+      await loadProducts(c.env);
       chat = await desk.createTest(
         pick(reason, ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
         pick(language, ['en', 'hinglish', 'hi', 'ta']),
