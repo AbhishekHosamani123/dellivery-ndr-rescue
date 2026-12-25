@@ -9,7 +9,7 @@ import './insights.css';
 import { Bars, Empty, Note } from './kit';
 import { pageFor } from './nav';
 import { ShortTable } from './ShortTable';
-import { Badge, Change, Count, DAYS, Icon, Loading, PageTitle, Tabs, Thumb } from './ui';
+import { askAi, Badge, Change, Count, DAYS, Icon, Loading, PageTitle, Tabs, Thumb } from './ui';
 
 type Path = Report<typeof pathReport>;
 
@@ -23,14 +23,19 @@ const LEFT: Record<number, { title: string; who: string; path: string; button: s
 };
 const FROM: Record<Source, string> = { direct: 'Straight to the shop', search: 'From a search engine', offer: 'With the link in an offer' };
 
+/** A share of fewer people says little. */
+const FEW = 20;
+
 const whole = (value: number) => Math.round(value).toLocaleString('en-IN');
 const nameOf = (id: string) => productById(id)?.name ?? id;
+
+const Why = () => <button className="link" onClick={() => askAi('Why do shoppers leave without buying?', 'why-they-leave')}>Ask the AI why</button>;
 
 function Advice({ days, people, before, weakest }: Path) {
   if (!weakest || !before) {
     return (
       <Note icon="gift" title={`${whole(people[2] - people[4])} people added something and did not order`}>
-        <p>{before ? 'No step got clearly weaker.' : 'Choose 7 or 30 days to see if a step got weaker.'} An offer reaches those of the last 7 days.</p>
+        <p>{before ? 'No step got clearly weaker.' : 'Choose 7 or 30 days to see if a step got weaker.'} An offer reaches those of the last 7 days. <Why /></p>
         <a className="main" href="#/campaigns/cart">Make them an offer</a>
       </Note>
     );
@@ -41,7 +46,7 @@ function Advice({ days, people, before, weakest }: Path) {
   return (
     <Note tone="warn" icon="alert" title={title}>
       <p>{whole(people[weakest - 1] - people[weakest])} {who}</p>
-      <p>{Math.round(now)} of 100 went on. In the {days} days before it was {Math.round(then)}. That is about {whole(people[4] * (then / now - 1))} orders fewer (an estimate).</p>
+      <p>{Math.round(now)} of 100 went on. In the {days} days before it was {Math.round(then)}. That is about {whole(people[4] * (then / now - 1))} orders fewer (an estimate). <Why /></p>
       <a className="main" href={`#/${path}`}>{button}</a>
     </Note>
   );
@@ -90,7 +95,7 @@ export function Funnel() {
           </section>
           <section className="panel"><header><h2>How people came</h2><a href="#/campaigns">Plan an offer</a></header>
             <p className="in-answer">{lift > 1 ? <>People with the link of an offer order <b>{lift.toFixed(1)} times</b> as often as the others.</> : 'Links in your offers are counted here on their own.'}</p>
-            <Bars rows={sources.map(({ source, people: count, ordered }) => ({ id: source ?? 'none', label: source ? FROM[source] : 'Not known', value: count, note: `${whole(ordered)} ordered, ${percent(ordered, count).toFixed(1)} of 100` }))} format={whole} />
+            <Bars rows={sources.map(({ source, people: count, ordered }) => ({ id: source ?? 'none', label: source ? FROM[source] : 'Not known', value: count, note: `${whole(ordered)} ordered${count < FEW ? '' : `, ${percent(ordered, count).toFixed(1)} of 100`}` }))} format={whole} />
           </section>
         </div>
         <ShortTable name="path" rows={only === 'all' ? products : stuck} id={(one) => one.id} empty="No product here."
