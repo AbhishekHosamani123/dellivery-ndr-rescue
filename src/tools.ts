@@ -6,6 +6,7 @@
 import { businessTools } from './tools/business.ts';
 import { cashTools } from './tools/cash.ts';
 import { customerTools } from './tools/customers.ts';
+import { emailTools } from './tools/email.ts';
 import { insightsTools } from './tools/insights.ts';
 import { inboxTools } from './tools/inbox.ts';
 import { toolbox, type Call, type Tool } from './tools/kit.ts';
@@ -22,6 +23,7 @@ export function toolsFor(call: Call, contacts = false): Tool[] {
   orderTools(box, contacts);
   productTools(box);
   customerTools(box);
+  emailTools(box);
   insightsTools(box);
   inboxTools(box, contacts);
   return box.tools;
