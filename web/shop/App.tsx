@@ -8,7 +8,7 @@ import { Assistant } from './Assistant';
 import { Icon, Photo } from './media';
 import { rearrange, reveal, turnPage, useSlider } from './motion';
 import type { ShopOrder } from '../../src/orders';
-import { addToCart, canAdd, failOrder, inCart, loadPrices, onSale, placeOrder, refreshOrder, setQty, toggleSaved, useShop } from './store';
+import { addToCart, canAdd, failOrder, inCart, loadOffer, loadPrices, loadReviews, onSale, placeOrder, reachCheckout, refreshOrder, sendReview, setCode, setQty, toggleSaved, tryCode, useShop, visit, type Offer, type Reviews } from './store';
 
 const REPO = 'https://github.com/AbhishekHosamani123/dellivery-ndr-rescue';
 
@@ -454,6 +454,45 @@ function Gallery({ product }: { product: Product }) {
   );
 }
 
+const stars = (count: number) => '★'.repeat(count) + '☆'.repeat(5 - count);
+
+function ReviewList({ product }: { product: Product }) {
+  const [data, setData] = useState<Reviews>();
+  const [mine, setMine] = useState({ stars: 5, text: '' });
+  const [problem, setProblem] = useState('');
+  const load = () => loadReviews(product.id).then(setData, () => {});
+  useEffect(() => { load(); }, [product.id]);
+  const send = async (count: number) => {
+    try {
+      await sendReview(product.id, count, mine.text);
+      setProblem('');
+      await load();
+    } catch (error) {
+      setProblem((error as Error).message);
+    }
+  };
+  if (!data) return null;
+  const written = data.list.some((one) => one.mine);
+  return (
+    <section className="panel reviews">
+      <h2>Reviews{data.list.length > 0 && ` · ${data.average.toFixed(1)} out of 5`}</h2>
+      {data.list.map((one) => (
+        <article key={one.at}><b aria-label={`${one.stars} out of 5 stars`}>{stars(one.stars)}</b>{one.text && <p>{one.text}</p>}
+          <small>{one.mine ? 'You' : 'A shopper'} · {new Date(one.at).toLocaleDateString([], { dateStyle: 'medium' })} {one.mine && <button className="plain" onClick={() => send(0)}>Delete</button>}</small></article>
+      ))}
+      {!data.list.length && <p className="note">No reviews yet. {!data.may && 'You can write one after this product was delivered to you.'}</p>}
+      {data.may && (
+        <form onSubmit={(event) => { event.preventDefault(); send(mine.stars); }}>
+          <label>Your stars<select value={mine.stars} onChange={(event) => setMine({ ...mine, stars: Number(event.target.value) })}>{[5, 4, 3, 2, 1].map((one) => <option key={one} value={one}>{stars(one)}</option>)}</select></label>
+          <label>Your review<textarea rows={2} maxLength={300} value={mine.text} onChange={(event) => setMine({ ...mine, text: event.target.value })} /></label>
+          <button className="outline">{written ? 'Change my review' : 'Send review'}</button>
+          {problem && <p className="problem" role="alert">{problem}</p>}
+        </form>
+      )}
+    </section>
+  );
+}
+
 function ProductPage({ product }: { product: Product }) {
   const { saved } = useShop();
   const isSaved = saved.includes(product.id);
@@ -478,6 +517,7 @@ function ProductPage({ product }: { product: Product }) {
           </div>
         </div>
       </section>
+      <ReviewList product={product} />
       <Grid title="You may also like" products={similar} />
     </>
   );
@@ -491,12 +531,13 @@ function Steps({ at }: { at: number }) {
   );
 }
 
-function Totals({ cost, children }: { cost: Pick<ShopOrder, 'subtotal' | 'shipping' | 'codFee' | 'total'>; children?: ReactNode }) {
-  const { subtotal, shipping, codFee, total } = cost;
+function Totals({ cost, children }: { cost: Pick<ShopOrder, 'subtotal' | 'discount' | 'shipping' | 'codFee' | 'total' | 'coupon'>; children?: ReactNode }) {
+  const { subtotal, discount, coupon, shipping, codFee, total } = cost;
   return (
     <div className="panel totals">
       <h2>Order Summary</h2>
       <p><span>Subtotal</span><span>{rupees(subtotal)}</span></p>
+      {!!discount && <p className="saving"><span>Discount{coupon && ` (${coupon})`}</span><span>−{rupees(discount)}</span></p>}
       <p><span>Shipping</span><span>{shipping ? rupees(shipping) : 'Free'}</span></p>
       <p><span>Cash handling</span><span>{rupees(codFee)}</span></p>
       <p className="total"><span>Total</span><b className="tick" key={total}>{rupees(total)}</b></p>
@@ -529,8 +570,43 @@ function Lines({ lines, change }: { lines: (CartLine & { price?: number })[]; ch
 
 const ADDRESS = [['Full name', 'Demo Customer'], ['Phone number', '90000 00000'], ['PIN code', '400013'], ['City', 'Mumbai'], ['Address', '108, Civil Lines']];
 
+type Coupon = Awaited<ReturnType<typeof tryCode>>;
+
+/** Checks the code again whenever the cart changes. */
+function useCoupon(cart: CartLine[], code: string) {
+  const [coupon, setCoupon] = useState<Coupon | null>(null);
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    let current = true;
+    if (!code || !cart.length) { setCoupon(null); return; }
+    tryCode(code).then((found) => { if (current) { setCoupon(found); setProblem(''); } }, (error: Error) => {
+      if (!current) return;
+      setCoupon(null);
+      setProblem(error.message);
+      setCode('');
+    });
+    return () => { current = false; };
+  }, [cart, code]);
+  return { coupon, problem };
+}
+
+function CouponBox({ coupon, problem }: { coupon: Coupon | null; problem: string }) {
+  const [typed, setTyped] = useState('');
+  if (coupon) {
+    return <div className="coupon"><p><span><Icon name="check" /> {coupon.code}: {coupon.percent}% off</span><button className="plain" onClick={() => setCode('')}>Remove</button></p>{coupon.without.length > 0 && <small>Not on: {coupon.without.join(', ')}</small>}</div>;
+  }
+  return (
+    <form className="coupon" onSubmit={(event) => { event.preventDefault(); if (typed.trim()) setCode(typed.trim().toUpperCase()); setTyped(''); }}>
+      <div><input value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="Coupon code" aria-label="Coupon code" maxLength={30} /><button className="outline">Use</button></div>
+      {problem && <small className="problem" role="alert">{problem}</small>}
+    </form>
+  );
+}
+
 function Checkout() {
-  const { cart } = useShop();
+  const { cart, code } = useShop();
+  const { coupon, problem } = useCoupon(cart, code);
+  useEffect(() => { if (cart.length) reachCheckout(); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function order() {
@@ -564,7 +640,8 @@ function Checkout() {
           <h2>Payment Method</h2>
           <div className="payment"><Icon name="check" /><p><b>Cash on Delivery (COD)</b>Pay when it arrives. ₹15 handling fee. No real money is taken.</p></div>
         </div>
-        <Totals cost={priceCart(cart)}>
+        <Totals cost={{ ...priceCart(cart, onSale(), () => coupon?.discount ?? 0), coupon: coupon?.code }}>
+          <CouponBox coupon={coupon} problem={problem} />
           <button className="solid dark" disabled={busy} onClick={order}>{busy ? 'Placing your order…' : 'Place order'}</button>
           {error && <p className="problem" role="alert">{error}</p>}
         </Totals>
@@ -602,7 +679,7 @@ const STEP: Record<ShopOrder['status'], string> = {
 };
 const BAD: ShopOrder['status'][] = ['failed', 'cancelled'];
 
-function OrderPage({ order, onChat }: { order: ShopOrder; onChat: (id: string) => void }) {
+function OrderPage({ order, onChat, whatsapp }: { order: ShopOrder; onChat: (id: string) => void; whatsapp: string | null }) {
   const status = useChatStatus(order.chat ?? undefined);
   const failed = order.status === 'failed';
   const canFail = ['new', 'packed', 'shipped'].includes(order.status);
@@ -632,7 +709,10 @@ function OrderPage({ order, onChat }: { order: ShopOrder; onChat: (id: string) =
               {order.status === 'new' && <li className="now">The shop is packing your order</li>}
               {order.status === 'packed' && <li className="now">Waiting for the courier</li>}
             </ol>
-            {order.chat && <button className="solid" onClick={() => onChat(order.chat!)}>Open the chat</button>}
+            <div className="buttons">
+              {order.chat && <button className="solid" onClick={() => onChat(order.chat!)}>Open the chat</button>}
+              {whatsapp && <a className="outline" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Send me news about order ${order.id}`)}`} target="_blank" rel="noopener"><Icon name="chat" /> Get news on WhatsApp</a>}
+            </div>
           </section>
           <section className="panel"><h2>Items</h2><Lines lines={order.lines} /></section>
         </div>
@@ -667,6 +747,20 @@ function Orders() {
   );
 }
 
+/** The merchant's offer for this browser. It comes back after a reload, until it is used or it ends. */
+function OfferBar({ offer, onClose }: { offer: Offer; onClose: () => void }) {
+  const product = productById(offer.product);
+  if (!product) return null;
+  return (
+    <aside className="offer" aria-label="Your offer">
+      <Photo product={product} sizes="56px" />
+      <p>{offer.text}</p>
+      <a className="solid" href={`#/offer/${offer.code}/${product.id}`} onClick={onClose}>Use {offer.percent}% off</a>
+      <button className="offer-close" onClick={onClose} aria-label="Close the offer"><Icon name="close" /></button>
+    </aside>
+  );
+}
+
 function Footer() {
   return (
     <footer className="shop-footer">
@@ -687,9 +781,24 @@ function Footer() {
 }
 
 export function App() {
-  const [page, argument = ''] = useRoute();
-  const { saved, orders } = useShop();
+  const [page, argument = '', extra = ''] = useRoute();
+  const { saved, orders, code } = useShop();
   useEffect(() => { loadPrices().catch(() => {}); }, [page]);
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [whatsapp, setWhatsapp] = useState<string | null>(null);
+  const [closed, setClosed] = useState('');
+  useEffect(() => {
+    const read = () => { loadOffer().then((found) => { setOffer(found.offer); setWhatsapp(found.whatsapp); }).catch(() => {}); };
+    read();
+    const timer = setInterval(() => document.hidden || read(), 20_000);
+    return () => clearInterval(timer);
+  }, [page]);
+  useEffect(() => {
+    if (page === 'offer') { // A link from a message: it puts the code in and opens the product.
+      setCode(argument.toUpperCase());
+      location.replace(`#/p/${encodeURIComponent(extra)}`);
+    } else if (page === 'p' && argument) visit({ product: argument });
+  }, [page, argument, extra]);
   const [open, setOpen] = useState(false);
   const [chat, setChat] = useState<string | null>(null);
   const openChat = (id: string) => {
@@ -708,12 +817,13 @@ export function App() {
   else if (page === 'p' && product) content = <ProductPage key={product.id} product={product} />;
   else if (page === 'checkout') content = <Checkout />;
   else if (page === 'orders') content = <Orders />;
-  else if (page === 'order' && order) content = <OrderPage key={order.id} order={order} onChat={openChat} />;
+  else if (page === 'order' && order) content = <OrderPage key={order.id} order={order} onChat={openChat} whatsapp={whatsapp} />;
   else content = <Home onChat={openChat} />;
 
   return (
     <div className="shop">
       <Header page={page === 'c' ? argument : page} />
+      {offer && closed !== offer.code && code !== offer.code && <OfferBar offer={offer} onClose={() => setClosed(offer.code)} />}
       <main>{content}</main>
       <Footer />
       <Added />

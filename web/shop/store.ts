@@ -4,13 +4,14 @@ import { useSyncExternalStore } from 'react';
 import { MAX_QTY, PRODUCTS, productById, type CartLine, type Product } from '../../src/catalogue';
 import type { ShopOrder } from '../../src/orders';
 
-/** `orders` is a copy of this visitor's orders, newest first. */
-interface Shop { cart: CartLine[]; saved: string[]; orders: ShopOrder[] }
+/** `orders` is a copy of this visitor's orders, newest first. `who` is a random number for this browser, and `code` the coupon in use. */
+interface Shop { cart: CartLine[]; saved: string[]; orders: ShopOrder[]; code: string; who: string }
 
 const KEY = 'shopi-shop';
-const EMPTY: Shop = { cart: [], saved: [], orders: [] };
+const EMPTY: Shop = { cart: [], saved: [], orders: [], code: '', who: crypto.randomUUID() };
 const listeners = new Set<() => void>();
 let shop = load();
+let tellCart = 0;
 
 function load(): Shop {
   try {
@@ -27,7 +28,23 @@ function save(change: Partial<Shop>) {
     localStorage.setItem(KEY, JSON.stringify(shop));
   } catch { /* Private windows can refuse storage. The shop still works until the page closes. */ }
   listeners.forEach((listener) => listener());
+  if (change.cart) { // The shop can then offer a discount on a cart that was left.
+    clearTimeout(tellCart);
+    tellCart = window.setTimeout(() => visit({ lines: shop.cart }), 1500);
+  }
 }
+
+export const visit = (seen: { lines?: CartLine[]; checkout?: boolean; product?: string }) => { call('visit', { who: shop.who, ...seen }).catch(() => {}); };
+export const reachCheckout = () => visit({ lines: shop.cart, checkout: true });
+export interface Offer { text: string; product: string; code: string; percent: number }
+export const loadOffer = () => call<{ offer: Offer | null; whatsapp: string | null }>('offer', { who: shop.who });
+export interface Reviews { list: { stars: number; text: string; at: number; mine: boolean }[]; average: number; may: boolean }
+export const loadReviews = (product: string) => call<Reviews>('reviews', { who: shop.who, product });
+/** No stars deletes your review. */
+export const sendReview = (product: string, stars: number, text = '') => call('review', { who: shop.who, product, stars, text });
+export const setCode = (code: string) => save({ code });
+export const tryCode = (code: string) => call<{ code: string; percent: number; discount: number; without: string[] }>('coupon', { code, lines: shop.cart, who: shop.who });
+export const clearCart = () => save({ cart: [] });
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -78,8 +95,10 @@ const keep = (order: ShopOrder) => {
 };
 
 export async function placeOrder(lines: CartLine[]): Promise<ShopOrder> {
-  const order = keep(await call<ShopOrder>('orders', { lines }));
-  if (lines === shop.cart) save({ cart: [] });
+  const order = keep(await call<ShopOrder>('orders', { lines, who: shop.who, code: shop.code || undefined }));
+  clearTimeout(tellCart);
+  if (lines === shop.cart) save({ cart: [], code: '' });
+  clearTimeout(tellCart); // The server has emptied this cart already.
   loadPrices().catch(() => {});
   return order;
 }

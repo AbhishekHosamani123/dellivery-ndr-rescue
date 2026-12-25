@@ -225,6 +225,33 @@ aside .choice { display: flex; align-items: center; gap: 9px; width: 100%; paddi
 .address { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
 .address dt { font-size: 14px; color: var(--soft); }
 .address dd { font-weight: 500; }
+.coupon { display: grid; gap: 6px; }
+.coupon div { display: flex; gap: 8px; }
+.coupon input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; text-transform: uppercase; }
+.coupon input::placeholder { text-transform: none; }
+.coupon p .icon { color: #15803d; }
+.coupon p span { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #166534; }
+.coupon .plain { padding: 4px 8px; border: 0; }
+.coupon small { color: var(--soft); }
+.coupon small.problem { color: #b42318; }
+.totals .saving { color: #166534; font-weight: 600; }
+.offer { display: flex; align-items: center; gap: 16px; width: min(1106px, calc(100% - 32px)); margin: 16px auto 0; padding: 12px 16px; border: 1px solid #bfe0ff; border-radius: 16px; background: #eef7ff; animation: offer-in var(--slow) var(--smooth); }
+.offer .photo { flex: none; width: 56px; height: 56px; border-radius: 10px; object-fit: cover; }
+.offer p { flex: 1; min-width: 0; }
+.offer-close { border: 0; background: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+@keyframes offer-in { from { opacity: 0; transform: translateY(-10px); } }
+.buttons a.outline { display: inline-flex; align-items: center; gap: 8px; }
+.reviews { display: grid; gap: 14px; margin-top: 28px; }
+.reviews article { padding-bottom: 14px; border-bottom: 1px solid var(--edge); }
+.reviews article b { color: #a15c00; letter-spacing: 2px; }
+.reviews small { color: var(--soft); }
+.reviews .plain { padding: 2px 8px; border: 0; font-size: 13px; }
+.reviews form, .reviews label { display: grid; gap: 6px; justify-items: start; }
+.reviews form { gap: 14px; max-width: 520px; }
+.reviews label { width: 100%; font-weight: 600; }
+.reviews :is(select, textarea) { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font: inherit; }
+.reviews textarea { width: 100%; resize: vertical; }
+.say-link { display: block; width: fit-content; margin-top: 8px; font-weight: 600; color: #8ecbff; }
 .payment { display: flex; gap: 14px; border: 2px solid var(--blue); background: #f3f9ff; border-radius: 14px; padding: 16px; }
 .payment .icon { color: var(--blue-text); stroke-width: 3; }
 .payment p { font-size: 14px; color: #475569; }
@@ -420,6 +447,9 @@ aside .choice { display: flex; align-items: center; gap: 9px; width: 100%; paddi
   .toast p { flex: 1; }
   .grid { grid-template-columns: 1fr 1fr; gap: 12px; }
   .card { padding: 9px; }
+  .offer { flex-wrap: wrap; margin: 12px 12px 0; }
+  .offer p { flex-basis: 55%; }
+  .offer .solid { flex: 1; }
   .panel { padding: 18px 16px; }
   .progress { gap: 8px 20px; font-size: 14px; }
   .lines li { grid-template-columns: 48px 1fr auto; }
