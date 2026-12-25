@@ -149,11 +149,12 @@ export class Inbox extends Marketing {
     };
   }
 
-  inboxCustomer(id: string): ChatCustomer | null {
+  async inboxCustomer(id: string): Promise<ChatCustomer | null> {
     const [talk] = this.rows(`${TALKS} WHERE t.id = ?`, id);
     if (!talk) return null;
+    if (talk.who) await this.makeKeys([talk.who as string]);
     const orders = this.ordersOf(talk.phone as string).slice(0, 4);
-    return { who: talk.who as string | null, orders: orders.map(({ id: order, at, status, total, lines }) => ({ id: order, at, status, total, items: lines.map((line) => line.name ?? productById(line.id)?.name).join(', ') })) };
+    return { who: talk.who ? this.keyOf(talk.who as string) : null, orders: orders.map(({ id: order, at, status, total, lines }) => ({ id: order, at, status, total, items: lines.map((line) => line.name ?? productById(line.id)?.name).join(', ') })) };
   }
 
   inboxRead(id: string): void {

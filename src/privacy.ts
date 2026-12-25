@@ -6,6 +6,10 @@ const HIDDEN = new Set(['phone', 'email', 'address', 'line1', 'landmark']);
 const TYPED = new Set(['text', 'detail', 'title', 'last_message', 'courier_remark', 'note', 'summary']);
 /** A name next to one of these belongs to a customer. */
 const ABOUT_A_PERSON = ['city', 'phone', 'preferred_language'];
+/** Lists of people carry this short number of theirs. */
+const PERSON_ID = /^[0-9a-f]{12}$/;
+const NO_NAME = /^Shopper [0-9A-F]{4}$/;
+const isPerson = (row: Part) => !NO_NAME.test(String(row.name)) && (ABOUT_A_PERSON.some((key) => key in row) || PERSON_ID.test(String(row.id)) || PERSON_ID.test(String(row.key)));
 
 /** The browser number of a shopper and the number of a chat work like keys: they open saved details and the whole chat. */
 const KEY = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
@@ -27,7 +31,7 @@ export function withoutContacts(value: unknown): unknown {
     if (!part || typeof part !== 'object') return;
     const row = part as Part;
     if (row.sample === true) return;
-    if (ABOUT_A_PERSON.some((key) => key in row)) learn(names, row.name);
+    if (isPerson(row)) learn(names, row.name);
     learn(names, (row.to as Part | undefined)?.name);
     if (row.sender === 'customer') learn(typed, row.text);
     for (const [key, one] of Object.entries(row)) typeof one === 'string' ? (HIDDEN.has(key) || key === 'body') && learn(typed, one) : collect(one);
@@ -45,8 +49,8 @@ export function withoutContacts(value: unknown): unknown {
     if (!part || typeof part !== 'object') return part;
     const row = part as Part;
     if (row.sample === true) return row; // Invented for the demo.
-    const person = ABOUT_A_PERSON.some((key) => key in row);
-    return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'to').map(([key, one]) => {
+    const person = isPerson(row);
+    return Object.fromEntries(Object.entries(row).filter(([key, one]) => key !== 'to' || typeof one !== 'object').map(([key, one]) => {
       if (typeof one !== 'string') return [key.replace(KEY, nameOf), hide(one)];
       if (HIDDEN.has(key) || key === 'last_message' || (key === 'text' && row.sender === 'customer')) return [key, 'Hidden'];
       if (key === 'name' && person) return [key, 'Customer'];

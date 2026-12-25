@@ -45,3 +45,8 @@ test('a person who only looks never gets a key to a chat or to saved details', (
   expect(seen).not.toContain(who);
   expect(new Set(seen.match(/hidden-\w+/g)).size).toBe(1);
 });
+
+test('names in lists of people are hidden, and the dates of a report stay', () => {
+  const seen = withoutContacts({ days: { from: '2026-12-01', to: '2026-12-25' }, people: [{ id: '0123456789ab', name: 'Ravi Kumar', held: false, text: 'Hi Ravi, 10% off' }, { key: 'ab0123456789', name: 'Shopper AB01' }], product: { id: 'linen-shirt', name: 'White Linen Shirt' } });
+  expect(seen).toEqual({ days: { from: '2026-12-01', to: '2026-12-25' }, people: [{ id: '0123456789ab', name: 'Customer', held: false, text: 'Hi •••, 10% off' }, { key: 'ab0123456789', name: 'Shopper AB01' }], product: { id: 'linen-shirt', name: 'White Linen Shirt' } });
+});

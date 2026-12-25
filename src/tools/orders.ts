@@ -10,9 +10,10 @@ export const ORDER_STATUS = ['new', 'packed', 'shipped', 'delivered', 'failed', 
 const REASONS = ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED'] as const;
 
 /** An order. The customer's name and contact details are only in it when the merchant allowed that. */
-export const showOrder = ({ chat, name, customer, to, notes = [], ...order }: ShopOrder & Row, contacts = false) => ({
+export const showOrder = ({ chat, name, customer, to, rescue, notes = [], ...order }: ShopOrder & Row, contacts = false) => ({
   ...order,
   ...(contacts && { customer: { name, ...to } }),
+  ...(rescue !== undefined && { rescue: rescue && (contacts ? rescue : { ...rescue, agreed: rescue.agreed && { ...rescue.agreed, address: rescue.agreed.address ? 'Changed' : null } }) }),
   notes: notes.map(({ text, at }: Row) => ({ text: maskPersonalData(text, name ?? ''), at: date(at) })),
   at: date(order.at),
   lines: order.lines.map(({ name, ...line }) => ({ product: lineName({ name, ...line }), ...line })),

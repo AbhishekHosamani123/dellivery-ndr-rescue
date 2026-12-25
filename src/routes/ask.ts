@@ -23,7 +23,7 @@ export function askRoutes(callAs: (env: Env, origin: string, id: string, app: st
     if (typeof text !== 'string' || !text.trim() || text.length > 1000) return c.json({ error: 'Type a question of 1,000 letters at most.' }, 400);
     if (!(await shop(c.env).allow('ask', visitor(c)))) return c.json({ error: 'Too many questions this hour. Please try again later.' }, 429);
     const { role } = c.get('actor');
-    const tools = toolsFor(callFor(c), true).filter(({ kind }) => kind === 'look' || role !== 'viewer');
+    const tools = toolsFor(callFor(c), true, false).filter(({ kind }) => kind === 'look' || role !== 'viewer');
     const question = {
       text: text.trim(), tools, today: DAY_NAME.format(Date.now()), page: String(page ?? ''),
       said: (Array.isArray(said) ? said : []).filter((one): one is Said => typeof one?.text === 'string' && ['merchant', 'ai'].includes(one.by)),

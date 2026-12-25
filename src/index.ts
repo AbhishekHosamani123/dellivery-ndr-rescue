@@ -219,7 +219,8 @@ async function withRescue(env: Env, orders: ShopOrder[]) {
   const chats = orders.flatMap((order) => order.chat ?? []);
   const extras = await shop(env).extras(orders.map(({ id }) => id));
   const outcomes: Record<string, { status: string; rescued: boolean; agreed: Agreed }> = chats.length ? await (await mainDesk(env)).outcomes(chats) : {};
-  return orders.map((order) => ({ ...order, ...extras[order.id], rescue: (order.chat && outcomes[order.chat]) || null, next: NEXT[order.status] }));
+  // The shopper's browser number stays here: it opens their saved details.
+  return orders.map(({ customer, ...order }) => ({ ...order, ...extras[order.id], rescue: (order.chat && outcomes[order.chat]) || null, next: NEXT[order.status] }));
 }
 
 ops.get('/overview', async (c) => {
