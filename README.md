@@ -12,7 +12,7 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build). The as
 
 ## Test logins
 
-**No password is needed to look around.** Press **Merchant dashboard** in the shop, then **Open the dashboard**. You see everything, with customer names hidden, and cannot change anything. A login code for making changes is in the submission form, not here, because this repository is public.
+**No password is needed.** Press **Merchant dashboard** in the shop, then **Open the dashboard**. This is the real dashboard: pack orders, change prices, generate and approve campaigns, ask the AI, or connect an AI app. As anybody can open it, real customers stay hidden, offers stay inside the shop, and only the owner can link WhatsApp or email, publish products and texts, or change the team. The owner's login is in the submission form, not here, because this repository is public.
 
 ## Try it in five minutes
 
@@ -22,7 +22,8 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build). The as
 4. Open the dashboard in a second window. A card slides in when somebody orders, and again when the agent saves a delivery.
 5. **Orders → Failed deliveries** shows the chat, the timeline and the update in the TMS. Take the chat over, reply as the team, and hand it back.
 6. For a campaign, open the same product twice in the shop, or leave something in the cart. Then **Marketing → Opportunities** shows who almost bought. Check the offer and approve it. It appears in your shop within 20 seconds.
-7. Press **Ask AI** and ask `What should I do first today?`
+7. **Generate campaigns** on the same page lets the AI prepare one for every group. You approve each.
+8. Press **Ask AI** and ask `What should I do first today?`
 
 ## The merchant dashboard
 
@@ -48,11 +49,12 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build). The as
 | Owner | Everything. Only the owner changes the team or links WhatsApp and email |
 | Manager | Orders, products, customers, campaigns and profit |
 | Order team | Orders, deliveries, chats, stock and tasks. Sees no profit, customer list or campaigns |
+| Demo merchant | Anybody, without a password: daily work and shop offers. Sees no real customer, and cannot send, publish or change the team |
 | Only looks | Reads the figures, changes nothing, and sees no names, numbers, addresses or customer messages |
 
 Each person has their own login code. It is shown once, and only its hash is stored. The server checks the role on every request, so a changed or removed login counts at once, also in AI apps.
 
-About 1,000 made-up **sample orders** fill the charts. They are marked as samples, and a link on the overview hides them.
+Three years of made-up **sample orders** (about 7,000) fill the charts, so any days of the last two years can be chosen and compared with the days before. Visitor steps are kept for 90 days. They are marked as samples, and a link on the overview hides them.
 
 ## Campaigns by WhatsApp and email
 
@@ -65,9 +67,9 @@ Only people who asked for news get a message: those who wrote to the shop on Wha
 
 ## Run the shop from an AI app (MCP)
 
-The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Workspace → AI apps** has the steps for each app, and shows when it is connected.
+The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **MCP** at the top of the dashboard has the steps for each app, and shows when it is connected.
 
-1. The app opens a login page of the shop. Enter the dashboard password, or your own login code.
+1. The app opens a login page of the shop. Press **Connect to the demo, without a password**, or enter the dashboard password or your own login code.
 2. Choose **Only look** (48 tools) or **Look and make changes** (88 tools), and whether it may read contact details.
 3. Ask, for example, "Give me an in-depth report of the last 30 days", "Which orders should I pack today?", "Create a campaign for people who left a cart", or "Give me the contact details of my best customers as a table".
 
@@ -109,8 +111,8 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Automatic tests | 817 of 817 |
-| Every dashboard page read as a guest, on a local copy with a marked customer | 72 routes read, no name, number or address found |
+| Automatic tests | 824 of 824 |
+| Every dashboard page read as the demo merchant, on a local copy with a marked customer | 72 routes read, no name, number or address found |
 | A campaign on a local copy, with a stand-in for WhatsApp and a test mail server: proposal, approval, one WhatsApp, one email, order with the code, STOP | All steps passed |
 | Shop data made by the version before, opened by the new one | All orders kept |
 | 40 requests to **Ask Shopi** with the real model | 39 of 40 |

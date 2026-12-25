@@ -33,7 +33,7 @@ export const Switch = ({ on, onChange, label, disabled }: { on: boolean; onChang
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** An open sheet with one crease. kit.css folds it into a dart. */
-const PaperPlane = () => <svg className="paper" viewBox="0 0 24 24" aria-hidden="true"><path className="wing" d="M10.5 13.5L10.5 13.5L10.5 13.5Z" /><path className="sheet" d="M21 3L3 10.5L10.5 13.5L13.5 21Z" /><path d="M21 3L10.5 13.5" /></svg>;
+const PaperPlane = () => <svg className="dart" viewBox="0 0 24 24" aria-hidden="true"><path className="dart-wing" d="M10.5 13.5L10.5 13.5L10.5 13.5Z" /><path className="dart-body" d="M21 3L3 10.5L10.5 13.5L13.5 21Z" /><path d="M21 3L10.5 13.5" /></svg>;
 
 /**
  * For what is sent or approved: the button folds into a paper plane, which waits for the work, flies off and leaves `done` behind.

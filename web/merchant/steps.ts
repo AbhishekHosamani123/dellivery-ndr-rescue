@@ -1,7 +1,7 @@
 /** Puts the days of a chart into weeks or months. */
 
 export type Step = 'day' | 'week' | 'month';
-/** More than three months are easier to read by week, and more than a year by month. Weeks are counted back from the last day. */
+/** More than three months are easier to read by week, and more than a year by month. Weeks are counted back from the last day. A first week or month that is not whole is left out, because it would look like a fall. */
 export function inSteps<Row extends { date: string }>(rows: Row[]): { step: Step; rows: Row[] } {
   const step: Step = rows.length <= 92 ? 'day' : rows.length <= 400 ? 'week' : 'month';
   if (step === 'day') return { step, rows };
@@ -12,5 +12,6 @@ export function inSteps<Row extends { date: string }>(rows: Row[]): { step: Step
     if (!sum) groups.set(key, { ...row });
     else for (const [name, value] of Object.entries(row)) if (typeof value === 'number') (sum as Record<string, unknown>)[name] = ((sum as Record<string, unknown>)[name] as number) + value;
   });
-  return { step, rows: [...groups.values()] };
+  const whole = step === 'month' ? rows[0].date.endsWith('-01') : rows.length % 7 === 0;
+  return { step, rows: [...groups.values()].slice(whole ? 0 : 1) };
 }

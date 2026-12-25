@@ -86,28 +86,28 @@
 .send[data-step='failed'] > button:is(button, :hover) { background: var(--red-wash); border-color: #eebfb5; color: var(--red); animation: refuse 320ms ease-out; }
 .draws path { stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; fill: none; }
 .send[data-step='done'] .draws path { stroke-dashoffset: 0; transition: stroke-dashoffset 320ms 120ms ease-out; }
-.paper { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; overflow: visible; }
-.paper .wing { fill: currentColor; fill-opacity: 0.3; opacity: 0; }
+.dart { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; overflow: visible; }
+.dart .dart-wing { fill: currentColor; fill-opacity: 0.3; opacity: 0; }
 .plane { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; color: #fff; opacity: 0; perspective: 180px; pointer-events: none; }
 .plane > * { grid-area: 1 / 1; }
-.plane .paper { width: 21px; height: 21px; }
+.plane .dart { width: 21px; height: 21px; }
 .send:is([data-step='fold'], [data-step='fly']) .plane { opacity: 1; }
-.send[data-step='fold'] .plane .paper { animation: board 620ms ease-in-out backwards, bob 1150ms 620ms ease-in-out infinite; }
-.send:is([data-step='fold'], [data-step='fly']) .plane .sheet { animation: fold-sheet 560ms 60ms ease-in-out both; }
-.send:is([data-step='fold'], [data-step='fly']) .plane .sheet + path { animation: fold-crease 560ms 60ms ease-in-out both; }
-.send:is([data-step='fold'], [data-step='fly']) .plane .wing { animation: fold-wing 560ms 60ms ease-in-out both; }
-.send[data-step='fly'] .plane .paper { animation: fly 680ms ease-in forwards; }
-.trail { width: 110px; height: 110px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; translate: 48px -48px; overflow: visible; }
+.send[data-step='fold'] .plane .dart { animation: board 620ms ease-in-out backwards, bob 1150ms 620ms ease-in-out infinite; }
+.send:is([data-step='fold'], [data-step='fly']) .plane .dart-body { animation: fold-sheet 560ms 60ms ease-in-out both; }
+.send:is([data-step='fold'], [data-step='fly']) .plane .dart-body + path { animation: fold-crease 560ms 60ms ease-in-out both; }
+.send:is([data-step='fold'], [data-step='fly']) .plane .dart-wing { animation: fold-wing 560ms 60ms ease-in-out both; }
+.send[data-step='fly'] .plane .dart { animation: fly 680ms ease-in forwards; }
+.trail { position: absolute; left: 50%; bottom: 50%; width: 110px; height: 110px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; overflow: visible; }
 .trail path { stroke-dasharray: 0 1; opacity: 0; }
 .trail path:last-child { stroke-width: 1.5; }
-.send[data-step='fly'] .trail path { animation: trail 680ms ease-in; }
+.send[data-step='fly'] .trail path { animation: streaks 680ms ease-in; }
 @keyframes board { from { transform: translateX(-46px) scale(0.8); } 35% { transform: translateX(-8px) scale(0.92) rotate(-9deg) rotateX(56deg) rotateY(16deg); } 70% { transform: scale(0.9) rotate(-13deg) rotateX(-12deg) rotateY(20deg); } }
 @keyframes fold-sheet { 0% { d: path('M21 3L3 10.5L10.5 13.5L13.5 21Z'); } 50% { d: path('M21 7L4 7.5L9 12L7.5 18.5Z'); } 100% { d: path('M22 9L3 5.5L8.5 12L7 19.5Z'); } }
 @keyframes fold-crease { 0% { d: path('M21 3L10.5 13.5'); } 50% { d: path('M21 7L9 12'); } 100% { d: path('M22 9L8.5 12'); } }
 @keyframes fold-wing { 0% { d: path('M10.5 13.5L10.5 13.5L10.5 13.5Z'); opacity: 0; } 50% { d: path('M9 12L8 17L12 14Z'); } 100% { d: path('M8.5 12L12.5 17.5L14 10.7Z'); opacity: 1; } }
 @keyframes bob { 50% { transform: translateY(-2px) rotate(-4deg); } }
 @keyframes fly { 18% { color: #fff; transform: translate(-7px, 3px) rotate(6deg) rotateX(22deg) scale(0.94); } 40% { color: #fff; } 46% { color: var(--accent); transform: translate(16px, -5px) rotate(-8deg) scale(1.15); } 74% { opacity: 0.95; transform: translate(58px, -36px) rotate(-26deg) rotateX(-22deg); } 100% { color: var(--accent); opacity: 0; transform: translate(104px, -98px) rotate(-46deg) rotateX(-50deg) scale(0.55); } }
-@keyframes trail { 22% { stroke-dasharray: 0 1; stroke-dashoffset: 0; opacity: 0; } 50% { stroke-dasharray: 0.2 1; opacity: 0.6; } 76% { stroke-dasharray: 0.3 1; stroke-dashoffset: -0.3; opacity: 0.4; } 100% { stroke-dasharray: 0 1; stroke-dashoffset: -1; opacity: 0; } }
+@keyframes streaks { 22% { stroke-dasharray: 0 1; stroke-dashoffset: 0; opacity: 0; } 50% { stroke-dasharray: 0.2 1; opacity: 0.6; } 76% { stroke-dasharray: 0.3 1; stroke-dashoffset: -0.3; opacity: 0.4; } 100% { stroke-dasharray: 0 1; stroke-dashoffset: -1; opacity: 0; } }
 @keyframes refuse { 25% { transform: translateX(-4px); } 55% { transform: translateX(3px); } 80% { transform: translateX(-1px); } }
 
 /* The date picker */

@@ -50,12 +50,12 @@ describe('the days of a report', () => {
     expect(rangeText(all['Last 7 days'], '2026-12-25', false)).toMatch(/19 Dec to 25 Dec/);
   });
 
-  it('puts long times into weeks and months without losing a rupee', () => {
+  it('puts long times into whole weeks and months', () => {
     const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ date: new Date(Date.UTC(2025, 0, 1 + index)).toISOString().slice(0, 10), sales: index }));
     const sum = (list: { sales: number }[]) => list.reduce((total, { sales }) => total + sales, 0);
-    for (const [count, step, length] of [[30, 'day', 30], [365, 'week', 53], [730, 'month', 24]] as const) {
+    for (const [count, step, length, missing] of [[30, 'day', 30, 0], [364, 'week', 52, 0], [365, 'week', 52, 1], [730, 'month', 24, 0]] as const) {
       const made = inSteps(rows(count));
-      expect([made.step, made.rows.length, sum(made.rows)]).toEqual([step, length, sum(rows(count))]);
+      expect([made.step, made.rows.length, sum(made.rows)]).toEqual([step, length, sum(rows(count).slice(missing))]);
     }
   });
 
