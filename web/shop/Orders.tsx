@@ -124,6 +124,7 @@ export function OrderPage({ id, whatsapp, onChat, onAsk }: { id: string; whatsap
           <h1>Order {order.id}</h1>
           <p className="note">Placed on {dayAndTime(order.at)}. {order.paid || rescue.agreed?.online ? 'Paid online, nothing to pay at the door.' : waiting ? `Please have ${rupees(order.total)} in cash ready.` : 'Cash on delivery.'}</p>
           {waiting && arrives && <p className="arrives"><Icon name="truck" /> Arrives <b>{arrives}</b> {again ? '(agreed with you)' : '(an estimate)'}</p>}
+          {mine && !to && status === 'failed' && !rescue.over && <p className="arrives long"><Icon name="chat" /> This is a test order. Answer the agent in the chat, and watch this page change.</p>}
           <Timeline order={order} rescue={rescue} />
           {order.chat && (
             <div className="buttons">

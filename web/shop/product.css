@@ -48,7 +48,7 @@
 .goes-with .photo { flex: none; width: 72px; height: 72px; border-radius: 12px; }
 .goes-with b { display: block; }
 
-.reviews { display: grid; gap: 20px; scroll-margin-top: 150px; }
+.reviews { display: grid; gap: 20px; }
 .reviews:focus { outline: none; }
 .no-reviews { display: flex; align-items: center; gap: 18px; padding: 26px 24px; border: 1px solid var(--edge); border-radius: 18px; }
 .no-reviews .icon { width: 34px; height: 34px; color: #d9a21b; }

@@ -12,6 +12,8 @@ import { mayReturn, RETURN_DAYS, RETURN_REASONS, type ReturnReason } from '../re
 
 export const shopper = new Hono<App>();
 const pick = (value: string | undefined, allowed: string[]) => (value && allowed.includes(value) ? value : allowed[0]);
+/** One visitor gets only a part of what the whole shop may do in an hour. */
+const visitor = (c: Context) => c.req.header('CF-Connecting-IP');
 
 /** The products without their cost, but with their stars and their place among the best sellers. */
 shopper.get('/products', async (c) => {
@@ -94,7 +96,7 @@ shopper.post('/contact', async (c) => {
   if (sent.details) {
     const details = readDetails(sent.details as Sent);
     if (typeof details === 'string') return c.json({ error: details }, 400);
-    if (!(await store.allow('visit'))) return c.json({ error: 'Too many visitors right now. Please try later.' }, 429);
+    if (!(await store.allow('visit', visitor(c)))) return c.json({ error: 'Too many visitors right now. Please try later.' }, 429);
     await store.saveContact(who, details);
   }
   return c.json({ details: own(await store.contact(who)) });
@@ -205,7 +207,7 @@ shopper.post('/orders/:id/fail', async (c, next) => {
 shopper.post('/ask', async (c) => {
   const text = await readText(c);
   if (!text) return c.json({ error: 'Please type a message.' }, 400);
-  if (!(await shop(c.env).allow('search'))) return c.json({ ids: [] });
+  if (!(await shop(c.env).allow('search', visitor(c)))) return c.json({ ids: [] });
   const products = (await shop(c.env).products()).filter((product) => !product.hidden && product.stock);
   try {
     return c.json({ ids: await chooseProducts(c.env.AI, text, products) });

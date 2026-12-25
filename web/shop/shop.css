@@ -25,6 +25,7 @@
   color: var(--ink);
   background: #fff;
   scrollbar-gutter: stable;
+  scroll-padding: 140px 0 calc(var(--bar, 0px) + 20px); /* What has the focus is never under the header or the bar. */
 }
 :root:has(dialog[open]) { overflow: hidden; }
 * { box-sizing: border-box; }

@@ -16,8 +16,8 @@ const told = (work: Promise<unknown>, text: string) => work.then(() => say(text)
 function DeleteWindow({ onClose }: { onClose: () => void }) {
   return (
     <Window title="Delete everything?" onClose={onClose}>
-      <p>This deletes your details, addresses, cart, saved products and searches, here and in the shop. It cannot be undone.</p>
-      <p>Orders you made stay in the shop's list, because parcels are sent with them. This browser will no longer show them.</p>
+      <p>This browser forgets everything, and the shop deletes your details and your cart. It cannot be undone.</p>
+      <p>Orders that you made stay in the shop's list, because parcels are sent with them. You will no longer see them here.</p>
       <div className="buttons"><button className="solid danger" onClick={() => { told(forgetEverything(), 'Everything is deleted'); onClose(); }}>Yes, delete everything</button><button className="outline" onClick={(event) => event.currentTarget.closest('dialog')!.close()}>Keep it</button></div>
     </Window>
   );

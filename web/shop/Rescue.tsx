@@ -6,6 +6,7 @@ import SplitFlapText from '../react-bits/SplitFlapText';
 import { Icon } from './media';
 import { reveal } from './motion';
 import { LANGUAGES } from './names';
+import { go } from './route';
 import { failOrder, onSale, placeOrder } from './store';
 
 const REASONS = [
@@ -18,7 +19,10 @@ const REASONS = [
 const PROBLEMS = ['NOT AT HOME', 'WRONG ADDRESS', 'NO CASH READY'];
 const FIXES = ['FRI EVENING', 'ADDRESS FIXED', 'PAY LINK SENT'];
 
-/** Orders one piece of the product with the most stock, and lets its delivery fail. When that did not work, the next try uses the same order. */
+/**
+ * Orders one piece of the product with the most stock, and lets its delivery fail. The page of the order then shows what
+ * the agent agrees in the chat. When something did not work, the next try uses the same order.
+ */
 function useDemo(onChat: (id: string) => void) {
   const made = useRef('');
   return async (reason: string, language: string) => {
@@ -27,8 +31,9 @@ function useDemo(onChat: (id: string) => void) {
       if (!product) throw new Error('The shop has no products right now.');
       made.current = (await placeOrder([{ id: product.id, qty: 1, size: sizesOf(product)[0] }])).id;
     }
-    const { chat } = await failOrder(made.current, reason, language);
+    const { id, chat } = await failOrder(made.current, reason, language);
     made.current = '';
+    go(`order/${id}`);
     onChat(chat!);
   };
 }

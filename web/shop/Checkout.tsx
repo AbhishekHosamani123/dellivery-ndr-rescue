@@ -19,7 +19,7 @@ import { Window } from './Window';
 function TestPayment({ total, busy, onPaid, onClose }: { total: number; busy: boolean; onPaid: () => void; onClose: () => void }) {
   const [failed, setFailed] = useState(false);
   return (
-    <Window title="Test payment" className="pay" onClose={onClose}>
+    <Window title="Test payment" onClose={onClose}>
       <p className="pay-total">{rupees(total)}</p>
       <p>This is a test page. No real money moves, and it never asks for a card number.</p>
       {failed && <p className="problem" role="alert">The payment did not work. Nothing was ordered, and your cart is still here. Try again, or close this and choose cash on delivery.</p>}
