@@ -1,13 +1,12 @@
 /** The first page of the day. The rules here store nothing and send nothing, so each one can be tested. */
 
 import { daysStart, istDate, weekday } from './dates.ts';
-import { buyer, count, DAY, dayTotals, firstSales, isSale, paid, rupees, share, sum } from './figures.ts';
+import { buyer, count, DAY, dayTotals, firstSales, isSale, paid, rupees, share, sum, type StockedProduct } from './figures.ts';
 import { GROUPS, money, type Group } from './growth.ts';
 import type { Figure } from './insight-report.ts';
 import { askModel } from './llm.ts';
 import type { ShopOrder } from './orders.ts';
 import { WEEKDAYS } from './reports.ts';
-import type { LiveProduct } from './shop.ts';
 import type { Task } from './tasks.ts';
 import type { Language } from './understand.ts';
 
@@ -17,7 +16,7 @@ export const MOST_FIRST = 5;
 const clock = (at: number) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 /** Yesterday against a usual day of the same weekday, and what went well. All of it stays the same until midnight, unless an order changes. */
-export function yesterday(orders: ShopOrder[], products: LiveProduct[], now: number) {
+export function yesterday(orders: ShopOrder[], products: StockedProduct[], now: number) {
   const start = daysStart(2, now);
   const date = istDate(start);
   const name = WEEKDAYS[weekday(date)];
@@ -66,7 +65,7 @@ export function yesterday(orders: ShopOrder[], products: LiveProduct[], now: num
 }
 
 /** What a task is about in rupees, and what that amount means. Null when nobody can know. */
-export function worth(key: string, { orders, products, sold, again, carts }: { orders: ShopOrder[]; products: LiveProduct[]; sold: Record<string, number>; again: string[]; carts: Record<string, number> }): { rupees: number; how: string } | null {
+export function worth(key: string, { orders, products, sold, again, carts }: { orders: ShopOrder[]; products: StockedProduct[]; sold: Record<string, number>; again: string[]; carts: Record<string, number> }): { rupees: number; how: string } | null {
   const total = (list: ShopOrder[]) => ({ rupees: Math.round(sum(list.map(paid))), how: 'What these orders are worth' });
   if (key === 'new' || key === 'packed') return total(orders.filter(({ status }) => status === key));
   if (key === 'again') return total(orders.filter(({ id }) => again.includes(id)));

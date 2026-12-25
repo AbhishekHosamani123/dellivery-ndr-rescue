@@ -249,7 +249,7 @@ a.kpi:hover { border-color: #b9b1e2; box-shadow: var(--lift); transform: transla
 .health circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray var(--slow) var(--smooth); }
 .health > div b { position: absolute; width: 76px; text-align: center; font: 600 20px var(--head); }
 .health small { display: block; font-weight: 400; }
-.health ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; }
+.health ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 18px; }
 .health li { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-content: start; }
 .health li > i, .health li small { grid-column: 1 / -1; }
 .rows li { display: flex; align-items: center; gap: 11px; padding: 8px 0; border-top: 1px solid var(--edge); }

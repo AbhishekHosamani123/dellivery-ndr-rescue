@@ -5,11 +5,10 @@
  */
 
 import { daysStart, istDate, weekday } from './dates.ts';
-import { buyer, count, DAY, dayTotals, dayWord, firstSales, grouped, isEnded, isSale, names, paid, rupees, share, sum } from './figures.ts';
+import { buyer, count, DAY, dayTotals, dayWord, firstSales, grouped, isEnded, isSale, names, paid, rupees, share, sum, type StockedProduct } from './figures.ts';
 import { GROUPS, money, RETURN_COST, type Group, type Person } from './growth.ts';
 import type { ShopOrder } from './orders.ts';
 import { WEEKDAYS } from './reports.ts';
-import type { LiveProduct } from './shop.ts';
 
 export type Unit = 'rupees' | 'number' | 'percent' | 'hours' | 'stars';
 export interface Figure { label: string; value: number; unit: Unit; before?: number; /** Which way is good news. */ good?: 'up' | 'down'; note?: string }
@@ -27,7 +26,7 @@ export interface Facts {
   days: number;
   /** Every order, oldest first. */
   orders: ShopOrder[];
-  products: LiveProduct[];
+  products: StockedProduct[];
   /** How many products still have the cost that the shop assumed for them. */
   assumed: number;
   people: Person[];
@@ -108,7 +107,7 @@ function sales({ days, start, orders, current, before, products, made }: Period)
     });
     const sorted = [...rows].sort((a, b) => b.value - a.value);
     text.push(`${sorted[0].label} is your strongest day, with ${rupees(sorted[0].value)} on average. ${sorted[6].label} is the weakest, with ${rupees(sorted[6].value)}.`);
-    charts.push({ kind: 'columns', title: 'Average sales by day of the week', unit: 'rupees', rows });
+    charts.push({ kind: 'columns', title: 'Average sales by day of the week', unit: 'rupees', rows: rows.map(({ label, value }) => ({ label: label.slice(0, 3), value })) });
   }
   const kinds = grouped(made.products, ({ id }) => products.find((product) => product.id === id)!.group).map(([group, rows]) => ({ label: group[0].toUpperCase() + group.slice(1), value: Math.round(sum(rows.map((row) => row.sales))) })).filter(({ value }) => value).sort((a, b) => b.value - a.value);
   if (kinds.length > 1) charts.push({ kind: 'bars', title: 'Sales by kind of product', unit: 'rupees', rows: kinds });
@@ -143,7 +142,7 @@ function profit({ days, products, assumed, made: { total, products: rows }, made
   return {
     ...chapter, text, steps,
     figures: [
-      { label: 'Profit', value: total.profit, unit: 'rupees', before: earlier.profit }, { label: 'Left of ₹100 in sales', value: kept, unit: 'rupees', before: earlier.sales ? keptBefore : undefined },
+      { label: 'Profit', value: total.profit, unit: 'rupees', before: earlier.profit }, { label: 'Left of ₹100 in sales', value: kept, unit: 'rupees', note: earlier.sales ? `${rupees(keptBefore)} in the ${days} days before` : undefined },
       { label: 'Discounts', value: total.discounts, unit: 'rupees', before: earlier.discounts, good: 'down' }, { label: 'Cost of returned parcels', value: total.lost, unit: 'rupees', before: earlier.lost, good: 'down' },
     ],
     charts: [{ kind: 'split', title: 'Where the money goes', unit: 'rupees', rows: [{ label: 'Product costs', value: total.cost }, { label: 'Discounts', value: total.discounts }, { label: 'Returned parcels', value: total.lost }, { label: 'You keep', value: Math.max(0, total.profit) }].filter(({ value }) => value).map(({ label, value }) => ({ label, value: Math.round(value) })) }],

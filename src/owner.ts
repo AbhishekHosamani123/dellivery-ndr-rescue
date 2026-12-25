@@ -56,9 +56,10 @@ export class Shop extends Automations {
     return null;
   }
 
+  /** When the next report goes out. The address is shown with its first letter only. */
   reportPlan(): { every: 'week' | 'month' | null; next: number | null; email: string | null } {
     const every = (this.get('report_every') || null) as 'week' | 'month' | null;
-    return { every, next: every && Number(this.get('report_next')), email: this.mailAddress() };
+    return { every, next: every && Number(this.get('report_next')), email: this.mailAddress()?.replace(/^(.)[^@]*/, '$1•••') ?? null };
   }
 
   async planReport(every: 'week' | 'month' | null) {
@@ -99,7 +100,7 @@ export class Shop extends Automations {
     const goals = this.goals();
     return {
       score: totalOf(points), parts, samples: orders.some(({ sample }) => sample),
-      change: weekAgo ? { by: (totalOf(points) ?? 0) - weekAgo.score, why: explain(points, weekAgo.points) } : null,
+      change: weekAgo ? { by: (totalOf(points) ?? 0) - weekAgo.score, why: explain(points, weekAgo.points, ' in a week') } : null,
       history: history.map(({ points: _, ...day }) => day),
       goals, progress: progress(goals, orders.filter(({ at }) => at >= monthStart(now)), this.products(), now), suggested: suggestGoals(measures),
     };
@@ -133,7 +134,9 @@ export class Shop extends Automations {
     return this.products().map((product) => ({ ...product, stock: product.stock - (moved.get(product.id) ?? 0) }));
   }
 
-  goals = (): Goals => ({ sales: null, margin: null, returns: null, arrived: null, ...(JSON.parse(this.get('goals') ?? '{}') as Partial<Goals>) });
+  goals(): Goals {
+    return { sales: null, margin: null, returns: null, arrived: null, ...(JSON.parse(this.get('goals') ?? '{}') as Partial<Goals>) };
+  }
 
   setGoals(goals: Goals): void {
     this.set('goals', JSON.stringify(goals));
@@ -196,11 +199,11 @@ export class Shop extends Automations {
     const apps = this.rows('SELECT at, name, app, text, link FROM activity WHERE app IS NOT NULL AND at >= ? ORDER BY id DESC', since);
     const add = (key: 'chats' | 'saved' | 'waiting') => work.reduce((all, one) => all + one[key], 0);
     return {
-      ...day, hello: `${greeting(now)}${actor.name === 'Owner' ? '' : `, ${actor.name}`}`, now, samples: orders.some(({ sample }) => sample),
+      ...day, hello: `${greeting(now)}${actor.name === 'Owner' ? '' : `, ${actor.name}`}`, now: istDate(now), samples: orders.some(({ sample }) => sample),
       first: doFirst(open.map((task) => ({ ...task, worth: worth(task.key, about) }))), open: open.length,
       ai: { since, total: apps.length, rows: apps.slice(0, MOST_AI_ROWS).map((row) => ({ at: row.at as number, name: row.name as string, app: row.app as string, text: row.text as string, link: row.link as string })), chats: add('chats'), rescued: add('saved'), waiting: needsOps },
       today: planned({ campaigns: this.campaigns(), coupons: this.coupons(), tasks: open, orders, report: this.reportPlan().next, now }),
-      note: { language, plain: facts.join(' '), ...this.note(language, facts.join('\n'), now) },
+      note: { language, facts, ...this.note(language, facts.join('\n'), now) },
     };
   }
 

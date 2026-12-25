@@ -1,8 +1,10 @@
 /** How the owner report, the briefing and the score count and write a figure, so that all three agree. */
 
+import type { Product } from './catalogue.ts';
 import type { ShopOrder } from './orders.ts';
 
 export const DAY = 86_400_000;
+export type StockedProduct = Product & { stock: number; cost: number; hidden: boolean };
 
 export const sum = (values: number[]) => values.reduce((all, one) => all + one, 0);
 export const share = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);

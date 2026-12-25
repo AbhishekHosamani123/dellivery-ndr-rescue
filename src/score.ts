@@ -1,10 +1,9 @@
 /** The shop's score out of 100, and the goals for a month. Nothing here stores anything, so every rule can be tested. */
 
 import { daysStart, istDate } from './dates.ts';
-import { asOf, buyer, count, DAY, grouped, isEnded, isSale, rupees, share, sum } from './figures.ts';
+import { asOf, buyer, count, DAY, grouped, isEnded, isSale, rupees, share, sum, type StockedProduct } from './figures.ts';
 import { money } from './growth.ts';
 import type { ShopOrder } from './orders.ts';
-import type { LiveProduct } from './shop.ts';
 
 const PERIOD = 30;
 /** Stock should last this long. */
@@ -27,7 +26,7 @@ export interface Measures {
   waiting: number;
 }
 
-export function measure({ orders, products, reviews, waiting, now }: { orders: ShopOrder[]; products: LiveProduct[]; reviews: { stars: number; at: number }[]; waiting: number; now: number }): Measures {
+export function measure({ orders, products, reviews, waiting, now }: { orders: ShopOrder[]; products: StockedProduct[]; reviews: { stars: number; at: number }[]; waiting: number; now: number }): Measures {
   const known = asOf(orders, now);
   const [start, earlier] = [daysStart(PERIOD, now), daysStart(PERIOD * 2, now)];
   const current = known.filter(({ at }) => at >= start);
@@ -109,14 +108,14 @@ export function totalOf(points: Points): number | null {
   return known.length ? Math.round(share(sum(known.map(({ id }) => points[id]!)), sum(known.map(({ most }) => most)))) : null;
 }
 
-/** Says how the score changed, and names the part that moved it most. */
-export function explain(now: Points, before: Points): string | null {
+/** Says how the score changed, and names the part that moved it most. `time` can say in which time. */
+export function explain(now: Points, before: Points, time = ''): string | null {
   const change = (totalOf(now) ?? 0) - (totalOf(before) ?? 0);
   if (!change) return null;
   const moved = PARTS.map(({ id, name }) => ({ name, by: (now[id] ?? 0) - (before[id] ?? 0), known: typeof now[id] === typeof before[id] }));
   const most = moved.filter(({ by, known }) => known && Math.sign(by) === Math.sign(change)).sort((a, b) => Math.abs(b.by) - Math.abs(a.by))[0];
   const cause = most ? `Most of it comes from ${most.name}, with ${count(Math.abs(most.by), 'point')} ${change > 0 ? 'more' : 'less'}.` : `${moved.find(({ known }) => !known)?.name ?? 'Another part'} counts differently now.`;
-  return `${change > 0 ? 'Up' : 'Down'} ${count(Math.abs(change), 'point')}. ${cause}`;
+  return `${change > 0 ? 'Up' : 'Down'} ${count(Math.abs(change), 'point')}${time}. ${cause}`;
 }
 
 export interface Goals { /** In rupees, for one month. */ sales: number | null; /** In percent. */ margin: number | null; returns: number | null; arrived: number | null }
@@ -142,10 +141,10 @@ export const suggestGoals = ({ sales, profit, arrived, returned, ended }: Measur
 const EARLY_DAYS = 3;
 export const monthStart = (now: number) => Date.parse(`${istDate(now).slice(0, 7)}-01T00:00:00+05:30`);
 
-export interface Progress { goal: keyof Goals; label: string; target: number; now: number | null; state: 'good' | 'behind' | 'early'; text: string; /** Sales at the end of the month, if every day goes on like the days so far. */ reach?: number }
+export interface Progress { goal: keyof Goals; label: string; target: number; now: number | null; state: 'good' | 'behind' | 'early'; text: string; /** Sales at the end of the month, if every day goes on like the days so far. */ reach?: number; /** How much of the month is over, in percent. Only for sales, which add up. */ gone?: number }
 
 /** `month` are the orders since the first of the month. */
-export function progress(goals: Goals, month: ShopOrder[], products: LiveProduct[], now: number): Progress[] {
+export function progress(goals: Goals, month: ShopOrder[], products: StockedProduct[], now: number): Progress[] {
   const start = monthStart(now);
   const gone = (now - start) / DAY;
   const length = Math.round((monthStart(start + 32 * DAY) - start) / DAY);
@@ -161,7 +160,7 @@ export function progress(goals: Goals, month: ShopOrder[], products: LiveProduct
     const text = total.sales >= target ? `You reached it, with ${rupees(total.sales)} so far.`
       : early ? `${rupees(total.sales)} so far. It is too early in the month to say where it ends.`
       : `At this speed you reach ${rupees(reach)} by the end of the month.${state === 'behind' ? ` To reach your goal you need ${rupees(daily)} a day. So far it is ${rupees(total.sales / gone)}.` : ''}`;
-    list.push({ goal: 'sales', label: GOALS.sales.label, target, now: total.sales, state, text, ...(!early && { reach }) });
+    list.push({ goal: 'sales', label: GOALS.sales.label, target, now: total.sales, state, text, ...(!early && { reach }), gone: share(gone, length) });
   }
   const rate = (goal: 'margin' | 'returns' | 'arrived', now: number | null, better: 'up' | 'down', say: (value: number) => string) => {
     const target = goals[goal];
