@@ -31,6 +31,8 @@ export interface Env {
   /** The WhatsApp gateway. Without these two, everything works except WhatsApp. */
   EVOLUTION_API_URL?: string;
   EVOLUTION_API_KEY?: string;
+  /** A second language model, used first when this is set. See llm.ts. */
+  MERCURY_API_KEY?: string;
   LOGIN_LIMIT: RateLimit;
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: OAuthHelpers;
@@ -472,7 +474,7 @@ export class Desk extends DurableObject<Env> {
     };
   }
 
-  private llm: Llm = (system, user) => askModel(this.env.AI, system, user);
+  private llm: Llm = (system, user) => askModel(this.env, system, user);
 
   /** Saves a decision before sending it, so a crash can never lose it or send it twice. */
   private async decide(id: string, awb: string, action: Write['action'], body: Write['body']): Promise<WriteResult> {
