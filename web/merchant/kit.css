@@ -162,3 +162,9 @@
   .modal, .modal-back { animation: none; }
   .switch i, .dial .dial-value, .bar-track i, .meter i { transition: none; }
 }
+
+/* The owner's login inside a page of the demo */
+.owner-door { display: grid; gap: 10px; width: min(250px, 100%); margin: 0 auto; }
+.owner-door input { width: 100%; min-height: 40px; background: #fff; }
+.owner-door .main { justify-content: center; min-height: 42px; }
+.owner-door small { color: var(--ink-2); }

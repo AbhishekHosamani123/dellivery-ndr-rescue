@@ -8,6 +8,7 @@ import { EmailConnect } from './EmailConnect';
 import { EmailDesigns, LetterView } from './EmailDesigns';
 import { Empty, Field, Hero, Meter, Modal, Note, type Tile } from './kit';
 import { useMe } from './me';
+import { OwnerDoor } from './OwnerDoor';
 import { Badge, Do, go, Loading, Tabs, when } from './ui';
 import './Email.css';
 
@@ -102,7 +103,7 @@ function Welcome({ mayChange, reload }: { mayChange: boolean; reload: () => Prom
         { label: 'Every day', value: `${MAILS_A_DAY} letters`, note: 'Your own mail always gets through' },
       ]} />
       <div className="mail-start">
-        {mayChange ? <EmailConnect onDone={reload} /> : <section className="panel"><Empty icon="mail" title="No address is connected yet"><p>Only the owner of the shop can connect it.</p></Empty></section>}
+        {mayChange ? <EmailConnect onDone={reload} /> : <section className="panel"><Empty icon="mail" title="No address is connected yet"><OwnerDoor>Log in to connect your email</OwnerDoor></Empty></section>}
         <section className="panel">
           <header><h2>What your customers get</h2><Tabs label="Letters" options={[['new', 'Order'], ['shipped', 'Delivery'], ['offer', 'Offer']]} chosen={design} onChoose={(next) => setDesign(next as Design)} /></header>
           <LetterView design={design} phone />

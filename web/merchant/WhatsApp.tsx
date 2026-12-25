@@ -6,6 +6,7 @@ import type { Link, LinkState } from '../../src/link';
 import { api, useLive } from './api';
 import { Empty, Hero, Modal, Note, type Tone } from './kit';
 import { useMe } from './me';
+import { cameToLink, OwnerDoor } from './OwnerDoor';
 import { drawing, qr } from './qr';
 import { Ticks } from './Ticks';
 import { Do, Icon, Loading, when, type IconName } from './ui';
@@ -86,6 +87,7 @@ function Scan({ link }: { link: Data }) {
     setAsking(true);
     try { await api('ops/whatsapp/connect', 'POST'); } finally { setAsking(false); }
   };
+  useEffect(() => { if (isOwner && cameToLink() && (state === 'disconnected' || state === 'expired')) start().catch(() => {}); }, []);
   if (state === 'off') return <section className="panel wa-scan"><Note icon="plug" title="WhatsApp is not set up on this server yet, and everything else in the shop works." /></section>;
   const ready = state === 'connecting' && !scanned && !asking && link.qr;
   const busy = scanned ? 'Phone found. WhatsApp is getting ready.' : !asking && state !== 'connecting' ? '' : isOwner ? 'Asking WhatsApp for a code.' : 'The owner is linking a number now.';
@@ -103,7 +105,7 @@ function Scan({ link }: { link: Data }) {
           {!ready && <div className="wa-over" role="status">
             {busy ? <><i className="wa-wait" /><b>{busy}</b></> : <>
               {state === 'expired' && <p>Nobody scanned the last code.</p>}
-              {isOwner ? <Do className="main" action={start}><Icon name="phone" />{state === 'disconnected' ? 'Show the QR code' : 'Show a new code'}</Do> : <p>Only the owner can link the number.</p>}
+              {isOwner ? <Do className="main" action={start}><Icon name="phone" />{state === 'disconnected' ? 'Show the QR code' : 'Show a new code'}</Do> : <OwnerDoor>Log in to see the QR code</OwnerDoor>}
             </>}
           </div>}
         </div>
