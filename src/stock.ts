@@ -111,6 +111,7 @@ export class Stock extends Inbox {
     if (!order) return false;
     const { stock } = this.products().find((product) => product.id === order.product)!;
     this.changeProduct(order.product, { stock: stock + (pieces ?? order.pieces) });
+    this.sql.exec(`UPDATE stock_moves SET why = 'arrived' WHERE id = (SELECT MAX(id) FROM stock_moves)`);
     this.sql.exec('UPDATE stock_orders SET arrived = ?, pieces = ? WHERE id = ?', Date.now(), pieces ?? order.pieces, id);
     return true;
   }

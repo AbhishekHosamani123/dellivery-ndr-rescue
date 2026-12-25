@@ -56,6 +56,8 @@ const VIEWS_STEP = 0.2;
 const LEAST_VIEWS = 10;
 /** Returned pieces and days without stock are named when they explain at least this part of the pieces sold more or less. */
 const LEAST_PART = 1 / 3;
+/** Among many products, some always move a lot by chance. So the gap that counts as chance is wider here: only 1 in 20 goes beyond it. */
+const WIDER = 1.5;
 
 /** Every product whose sales changed, the biggest change first, with everything in its data that points the same way. `days` is the length of each time. */
 export function movers(now: Part[], before: Part[], clues: Record<string, Clue>, days: number) {
@@ -74,7 +76,7 @@ export function movers(now: Part[], before: Part[], clues: Record<string, Clue>,
     if (price[0] && price[1] && moved(price) >= price[0] * PRICE_STEP) causes.push({ id: 'price', was: Math.round(price[0]), is: Math.round(price[1]) });
     if (explains(moved(back))) causes.push({ id: 'returns', was: back[0], is: back[1] });
     if (views && views[0] >= LEAST_VIEWS && -moved(views) >= views[0] * VIEWS_STEP) causes.push({ id: 'views', was: views[0], is: views[1] });
-    return { id, name: (is ?? was)!.name, change, sales: is?.sales ?? 0, salesBefore: was?.sales ?? 0, units, causes, /** So few pieces more or less happen without any reason. */ chance: Math.abs(units[1] - units[0]) <= usualGap(...units) };
+    return { id, name: (is ?? was)!.name, change, sales: is?.sales ?? 0, salesBefore: was?.sales ?? 0, units, causes, /** So few pieces more or less happen without any reason. */ chance: Math.abs(units[1] - units[0]) <= usualGap(...units) * WIDER };
   }).filter(({ change }) => change).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
 }
 export type Mover = ReturnType<typeof movers>[number];

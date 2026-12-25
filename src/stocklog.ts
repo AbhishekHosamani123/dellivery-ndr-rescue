@@ -4,7 +4,7 @@ import { istDate } from './dates.ts';
 import type { ShopOrder } from './orders.ts';
 import type { SalesDay } from './restock.ts';
 
-export type Why = 'order' | 'back' | 'merchant';
+export type Why = 'order' | 'back' | 'merchant' | 'arrived';
 /** One change of the stock. `stock` is what was there after it. */
 export interface Move { id: number; at: number; product: string; change: number; stock: number; why: Why }
 export interface ShelfDay extends SalesDay {

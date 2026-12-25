@@ -154,5 +154,7 @@ describe('why sales changed', () => {
     // Five of the 12 missing pieces came back. One day of 7 without stock explains fewer than 4 of them.
     expect(third).toMatchObject({ id: 'belt', change: -1200, causes: [{ id: 'returns', was: 0, is: 5 }] });
     expect(fourth).toMatchObject({ id: 'cap', change: -100, chance: true, causes: [] });
+    const alone = (now: number) => movers([row('cap', now, now * 100)], [row('cap', 0, 0)], { cap: { price: [100, 100], out: [0, 0], views: null } }, 7)[0].chance;
+    expect([alone(2), alone(4)]).toEqual([true, false]);
   });
 });
