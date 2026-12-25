@@ -19,14 +19,14 @@ const BACK_IN_STOCK: OrderStatus[] = ['returned', 'cancelled'];
 const NOT_A_SALE = BACK_IN_STOCK;
 
 export const DAY = 86_400_000;
-const HISTORY_DAYS = 800;
+const HISTORY_DAYS = 1130;
 const PAGE_SIZE = 20;
 export const LOW_STOCK = 5;
 /** Per hour, for the whole shop. One visitor gets at most a quarter of it. */
 const LIMITS = { order: 60, search: 200, advice: 100, visit: 3000, coupon: 300, ask: 100 };
 const MOST_PIECES = 20;
 /** Change this when the samples change, so that old ones are made again. */
-const SAMPLES = '5';
+const SAMPLES = '6';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
 export const COST_SHARE = 0.55;
 

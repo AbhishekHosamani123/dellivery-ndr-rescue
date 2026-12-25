@@ -1,5 +1,6 @@
 /** The first page: how the shop is doing, what needs a person now, and who almost bought. */
 
+import { istDate } from '../../src/dates';
 import { useRef, useState, type ReactNode } from 'react';
 import type { Kind } from '../../src/catalogue';
 import { api, useLive } from './api';
@@ -9,6 +10,7 @@ import { Bars, usePeriod } from './kit';
 import { useMe } from './me';
 import { calm } from './motion';
 import { dayName, SalesChart, type Point } from './SalesChart';
+import { inSteps } from './steps';
 import { Setup } from './Setup';
 import { TaskRow, useTasks } from './Tasks';
 import { Change, Count, Do, Icon, Kpi, Loading, PageTitle, rupees, shortRupees, Thumb, type IconName } from './ui';
@@ -103,6 +105,7 @@ export function Overview() {
   const success = ({ delivered, ended }: { delivered: number; ended: number }) => (ended ? (delivered / ended) * 100 : 0);
   const profit = data.daily.reduce((sum, day) => sum + day.profit, 0);
   const rows: Row[] = data.days.map((day, index) => ({ ...day, ...data.daily[index] }));
+  const { step, rows: chartRows } = inSteps(rows);
   const figures: Figure[] = [
     { id: 'sales', label: 'Sales', total: <Count value={now.sales} format={rupees} />, change: <Change now={now.sales} before={before.sales} />, read: ({ sales }) => sales, format: rupees, short: shortRupees, before: true },
     { id: 'orders', label: 'Orders', total: <Count value={now.orders} format={whole} />, change: <Change now={now.orders} before={before.orders} />, read: ({ orders }) => orders, format: whole },
@@ -112,7 +115,7 @@ export function Overview() {
   ];
   const figure = figures.find(({ id }) => id === shown)!;
   // A day without a finished delivery has no rate, so the line leaves it out.
-  const pointsOf = ({ read, percent: rate, before: compares }: Figure): Point[] => rows.filter(({ ended }) => !rate || ended).map((day) => ({ date: day.date, value: read(day), before: compares ? day.before : undefined }));
+  const pointsOf = ({ read, percent: rate, before: compares }: Figure): Point[] => chartRows.filter(({ ended }) => !rate || ended).map((day) => ({ date: day.date, value: read(day), before: compares ? day.before : undefined }));
   const show = (id: string) => {
     setShown(id);
     if (innerWidth <= 700) chart.current!.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
@@ -120,7 +123,7 @@ export function Overview() {
   const all = data.kinds.reduce((sum, { sales }) => sum + sales, 0);
   return (
     <>
-      <PageTitle {...headline(data.days, before.sales)}>{period.picker}</PageTitle>
+      <PageTitle {...headline(data.days, before.sales, period.range.to < istDate(Date.now()) ? period : undefined)}>{period.picker}</PageTitle>
       <Setup />
       <section className="kpis press" aria-label="Choose what the chart shows">
         {figures.map((one) => <Kpi key={one.id} label={one.label} change={one.change} spark={pointsOf(one).map(({ value }) => value)} pressed={one.id === shown} onPress={() => show(one.id)}>{one.total}</Kpi>)}
@@ -128,8 +131,8 @@ export function Overview() {
 
       <div className="two wide">
         <section className="panel" ref={chart}>
-          <header><h2>{figure.label} day by day</h2><a href="#/reports">Build a report</a></header>
-          <SalesChart points={pointsOf(figure)} name={figure.label} format={figure.format} short={figure.short ?? figure.format} percent={figure.percent} />
+          <header><h2>{figure.label} {step} by {step}</h2><a href="#/reports">Build a report</a></header>
+          <SalesChart step={step} points={pointsOf(figure)} name={figure.label} format={figure.format} short={figure.short ?? figure.format} percent={figure.percent} />
         </section>
         <FixNow />
       </div>

@@ -5,9 +5,14 @@ import { istDate, weekday } from './dates.ts';
 import type { EventKind, ShopEvent } from './insights.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
 
-const FIRST = ['Aarav', 'Diya', 'Kabir', 'Ananya', 'Vihaan', 'Meera', 'Rohan', 'Sara', 'Ishaan', 'Tara', 'Dev', 'Nisha', 'Arjun', 'Zoya', 'Kiran', 'Leela', 'Aditya', 'Pooja', 'Farhan', 'Riya', 'Manish', 'Kavya', 'Imran', 'Sneha', 'Varun', 'Asha', 'Nikhil', 'Priya', 'Rahul', 'Gauri'];
+const FIRST = ['Aarav', 'Diya', 'Kabir', 'Ananya', 'Vihaan', 'Meera', 'Rohan', 'Sara', 'Ishaan', 'Tara', 'Dev', 'Nisha', 'Arjun', 'Zoya', 'Kiran', 'Leela', 'Aditya', 'Pooja', 'Farhan', 'Riya', 'Manish', 'Kavya', 'Imran', 'Sneha', 'Varun', 'Asha', 'Nikhil', 'Priya', 'Rahul', 'Gauri',
+  'Aman', 'Bhavna', 'Chetan', 'Deepa', 'Esha', 'Faisal', 'Geeta', 'Harsh', 'Indu', 'Jatin', 'Komal', 'Lalit', 'Madhuri', 'Naveen', 'Ojas', 'Pallavi', 'Qasim', 'Rekha', 'Suresh', 'Tanvi', 'Uma', 'Vikram', 'Yash', 'Zainab', 'Ajay', 'Bina', 'Charu', 'Dinesh', 'Ekta', 'Girish',
+  'Hema', 'Irfan', 'Jaya', 'Kunal', 'Lata', 'Mohit', 'Neha', 'Omkar', 'Payal', 'Rakesh', 'Shreya', 'Tarun', 'Urvi', 'Vinay', 'Yamini', 'Akash', 'Bela', 'Gopal', 'Isha', 'Kartik', 'Mira', 'Nitin', 'Prerna', 'Rajat', 'Simran', 'Tushar', 'Vidya', 'Aisha', 'Dhruv', 'Lakshmi'];
 const LAST = ['Mehta', 'Nair', 'Shah', 'Rao', 'Gupta', 'Iyer', 'Das', 'Khan', 'Verma', 'Joseph', 'Patel', 'Reddy', 'Pillai', 'Ali', 'Kulkarni', 'Menon', 'Sharma', 'Singh', 'Bose', 'Chopra', 'Desai', 'Fernandes', 'Ghosh', 'Hegde', 'Jain', 'Kapoor', 'Lobo', 'Malhotra', 'Naidu', 'Oberoi', 'Pandey', 'Qureshi', 'Rathore', 'Sethi', 'Thomas', 'Usmani', 'Vyas', 'Wadhwa', 'Yadav', 'Zaveri', 'Bhatt', 'Chauhan', 'Dutta', 'Gowda', 'Joshi', 'Kaur', 'Mishra', 'Prasad', 'Roy', 'Saxena'];
 const PEOPLE = FIRST.length * LAST.length;
+/** Out of so many people come the orders of one day. A few leave this circle every day, and as many new ones join it. */
+const REGULARS = 1500;
+const NEW_PER_DAY = 2.6;
 const CITIES = ['Mumbai', 'Bengaluru', 'Delhi', 'Chennai', 'Pune', 'Hyderabad', 'Kolkata', 'Jaipur'];
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -60,7 +65,7 @@ export function sampleDay(date: string, ago: number, now: number): ShopOrder[] {
     const { items, ...cost } = priceCart(next() < 0.3 && second.id !== first.id ? [first, second] : [first]);
     const at = moment(start, next());
     const luck = next();
-    const { id: customer, name, city } = person(Math.floor(next() ** 1.6 * PEOPLE));
+    const { id: customer, name, city } = person((Math.floor(next() ** 1.6 * REGULARS) + Math.floor(dayNumber(date) * NEW_PER_DAY)) % PEOPLE);
     const path: OrderStatus[] = ago <= 3
       ? (['new', 'packed', 'shipped'] as const).slice(0, Math.max(1, Math.min(3, ago + (luck < 0.5 ? 0 : 1))))
       : luck < 0.04 ? ['new', 'cancelled']

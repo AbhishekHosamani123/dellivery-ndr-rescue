@@ -7,6 +7,7 @@ import { DataTable, saveCsv } from './DataTable';
 import { Note, usePeriod } from './kit';
 import { pageFor } from './nav';
 import { dayName, SalesChart } from './SalesChart';
+import { inSteps } from './steps';
 import { Icon, Loading, PageTitle, rupees, shortRupees, Tabs, Thumb } from './ui';
 import './money.css';
 import { signed, Waterfall } from './Waterfall';
@@ -52,6 +53,7 @@ export function SalesDip({ argument: _argument }: { argument: string }) {
   const difference = now.orders - before.orders;
   const normal = Math.abs(difference) <= usual;
   const { label, about } = pageFor('dip');
+  const byStep = inSteps(data.daily);
   return (
     <>
       <PageTitle title={label} about={about}>{period.picker}</PageTitle>
@@ -74,7 +76,7 @@ export function SalesDip({ argument: _argument }: { argument: string }) {
           {viewsSince && <Note icon="clock" title="Product views cannot be compared yet">We count them since {dayName(viewsSince)}. Until then, this page looks at price, stock and returns.</Note>}
         </section>
       </div>
-      <section className="panel"><header><h2>When it happened</h2></header><SalesChart name="Sales" points={data.daily.map(({ date, sales, before: old }) => ({ date, value: sales, before: old }))} format={rupees} short={(value) => shortRupees(Math.round(value))} /></section>
+      <section className="panel"><header><h2>When it happened</h2></header><SalesChart name="Sales" step={byStep.step} points={byStep.rows.map(({ date, sales, before: old }) => ({ date, value: sales, before: old }))} format={rupees} short={(value) => shortRupees(Math.round(value))} /></section>
       <DataTable name="movers" rows={rows} id={(row) => row.id} empty="No product changed."
         tools={<><h2>Products behind it</h2><Tabs label="Direction" options={[['all', 'All', movers.length], ['down', 'Down', down.length], ['up', 'Up', up.length]]} chosen={way} onChoose={setWay} />
           <button className="small" onClick={() => saveCsv(`sales-change-${days}-days`, [['Product', 'Change', 'Sales now', 'Sales before', 'Pieces now', 'Pieces before', 'What we see'], ...rows.map((row) => [row.name, row.change, row.sales, row.salesBefore, row.units[1], row.units[0], found(row).join('. ')])])}><Icon name="download" />Download</button></>}
