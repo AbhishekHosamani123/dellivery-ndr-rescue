@@ -21,7 +21,7 @@ const whenText = ({ days }: Coming) => (days ? `in ${days} ${days === 1 ? 'day' 
 
 /** `argument` is the festival to show large, for example diwali-2027. */
 export function Festivals({ argument }: { argument: string }) {
-  const { data, error, reload } = useLive<FestivalsView>('ops/festivals');
+  const { data, error } = useLive<FestivalsView>('ops/festivals');
   if (!data) return <Loading error={error} />;
   const list = coming(Date.now()).flatMap((one) => { const inShop = data.festivals.find(({ key }) => key === planKey(one)); return inShop ? [{ ...one, inShop }] : []; });
   const next = list.find(({ days }) => days) ?? list[0];
@@ -30,7 +30,7 @@ export function Festivals({ argument }: { argument: string }) {
     <>
       <PageTitle title="Festival plan" about="The big shopping days of the next 12 months, and what to prepare for each one." />
       <Year list={list} chosen={chosen.inShop.key} />
-      <Large key={chosen.inShop.key} one={chosen} isNext={chosen === next} view={data} onChange={reload} />
+      <Large key={chosen.inShop.key} one={chosen} isNext={chosen === next} view={data} />
       <h2 className="fe-more">All festivals of the next 12 months</h2>
       <ul className="fe-cards">{list.map((one) => (
         <li key={one.inShop.key}><a className="panel" href={`#/festivals/${one.inShop.key}`} aria-current={one === chosen || undefined} onClick={() => scrollTo({ top: 0, behavior: 'smooth' })}>
@@ -68,7 +68,7 @@ const Year = ({ list, chosen }: { list: (Coming & { inShop: FestivalInShop })[];
   );
 };
 
-function Large({ one, isNext, view, onChange }: { one: Coming & { inShop: FestivalInShop }; isNext: boolean; view: FestivalsView; onChange: () => Promise<void> }) {
+function Large({ one, isNext, view }: { one: Coming & { inShop: FestivalInShop }; isNext: boolean; view: FestivalsView }) {
   const { festival, date: day, until, days, about, inShop: { key, orders, products, plan } } = one;
   const mayPlan = useMe().can('POST', '/festivals');
   const [language, setLanguage] = useState<Language>(plan?.language ?? 'en');
@@ -119,7 +119,7 @@ function Large({ one, isNext, view, onChange }: { one: Coming & { inShop: Festiv
           {plan ? <Made plan={plan} name={festival.name} />
             : !days ? <Note icon="clock" title="It is running now.">You can still <a className="link" href="#/campaigns">start an offer</a> today.</Note>
               : late ? <Note tone="warn" icon="clock" title="It is too late to plan this one.">A parcel would not arrive in time. Look at the next festival.</Note>
-                : mayPlan && <div className="fe-plan"><Do className="main" action={async () => { await api(`ops/festivals/${key}/plan`, 'POST', { language }); await onChange(); }} done={`${festival.name} is planned.`}><Icon name="tasks" />Plan {festival.name}</Do><small>Makes tasks with these dates, and prepares the offer in this language. Nobody gets it before you say yes.</small></div>}
+                : mayPlan && <div className="fe-plan"><Do className="main" action={() => api(`ops/festivals/${key}/plan`, 'POST', { language })} done={`${festival.name} is planned.`}><Icon name="tasks" />Plan {festival.name}</Do><small>Makes tasks with these dates, and prepares the offer in this language. Nobody gets it before you say yes.</small></div>}
         </div>
       </div>
     </section>

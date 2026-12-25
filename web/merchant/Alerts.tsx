@@ -18,25 +18,26 @@ const ABOUT = 'What needs you now. The shop looks every 15 minutes, and tells yo
 
 /** `argument` is `settings` or empty. */
 export function Alerts({ argument }: { argument: string }) {
-  const { data, error, reload } = useLive<{ unread: number; items: Alert[] }>('ops/alerts');
-  const maySet = useMe().can('PUT', '/alerts');
+  const { data, error } = useLive<{ unread: number; items: Alert[] }>('ops/alerts');
+  const { can } = useMe();
+  const maySet = can('PUT', '/alerts');
   const [all, setAll] = useState(false);
   if (!data) return <Loading error={error} />;
   const { items, unread } = data;
   const settings = argument === 'settings' && maySet;
   const chosen = settings ? 'settings' : all ? 'all' : 'new';
   const choose = (value: string) => { setAll(value === 'all'); go(value === 'settings' ? 'alerts/settings' : 'alerts'); };
-  const read = async (ids?: number[]) => { await api('ops/alerts/read', 'POST', { ids }); await reload(); };
+  const read = can('POST', '/alerts/read') ? (ids?: number[]) => api('ops/alerts/read', 'POST', { ids }) : undefined;
   return (
     <>
-      <PageTitle title={TITLE} about={ABOUT}>{unread > 0 && !settings && <Do className="plain" action={() => read()} done="All alerts are read."><Icon name="check" />Mark all as read</Do>}</PageTitle>
+      <PageTitle title={TITLE} about={ABOUT}>{read && unread > 0 && !settings && <Do className="plain" action={() => read()} done="All alerts are read."><Icon name="check" />Mark all as read</Do>}</PageTitle>
       <div className="al-tabs"><Tabs label="Alerts to show" chosen={chosen} onChoose={choose} options={[['new', 'New', unread], ['all', 'All', items.length], ...(maySet ? [['settings', 'Choose your alerts'] as [string, string]] : [])]} /></div>
       {settings ? <Settings /> : <List items={all ? items : items.filter((one) => !one.read && !one.solved)} all={all} maySet={maySet} onRead={read} onAll={() => choose('all')} />}
     </>
   );
 }
 
-function List({ items, all, maySet, onRead, onAll }: { items: Alert[]; all: boolean; maySet: boolean; onRead: (ids: number[]) => Promise<void>; onAll: () => void }) {
+function List({ items, all, maySet, onRead, onAll }: { items: Alert[]; all: boolean; maySet: boolean; /** Not there for a person who may only look. */ onRead?: (ids: number[]) => Promise<unknown>; onAll: () => void }) {
   if (!items.length) {
     return (
       <section className="panel"><Empty icon="bell" title={all ? 'No alerts yet.' : 'Nothing new. All is well.'}>
@@ -53,12 +54,12 @@ function List({ items, all, maySet, onRead, onAll }: { items: Alert[]; all: bool
         <div key={name}><h3>{name}</h3>
           <ul>{list.map(({ id, at, title, detail, link, tone, kind, read, solved }) => (
             <li key={id} className={read || solved ? 'al-read' : ''}>
-              <a href={`#/${link}`} onClick={() => { if (!read) onRead([id]); }}>
+              <a href={`#/${link}`} onClick={() => { if (!read) onRead?.([id]).catch(() => {}); }}>
                 <i className={tone}><Icon name={ICON[kind]} /></i>
                 <span><b>{title}</b><small>{detail}</small></span>
                 <span className="al-when"><small>{when(at)}</small>{solved ? <Badge kind="delivered">Solved</Badge> : !read && <Badge kind="new">New</Badge>}</span>
               </a>
-              {!read && !solved && <Do className="round" action={() => onRead([id])}><Icon name="check" /><span className="hidden-text">Mark “{title}” as read</span></Do>}
+              {onRead && !read && !solved && <Do className="round" action={() => onRead([id])}><Icon name="check" /><span className="hidden-text">Mark “{title}” as read</span></Do>}
             </li>
           ))}</ul>
         </div>
@@ -68,7 +69,7 @@ function List({ items, all, maySet, onRead, onAll }: { items: Alert[]; all: bool
 }
 
 function Settings() {
-  const { data, error, reload } = useLive<AlertSettings>('ops/alerts/settings');
+  const { data, error } = useLive<AlertSettings>('ops/alerts/settings');
   if (!data) return <Loading error={error} />;
   const { address, stopped, kinds } = data;
   async function change(body: { kind: AlertKind; on?: boolean; email?: boolean; settings?: object }) {
@@ -78,7 +79,6 @@ function Settings() {
     } catch (problem) {
       toast((problem as Error).message, true);
     }
-    await reload();
   }
   return (
     <>

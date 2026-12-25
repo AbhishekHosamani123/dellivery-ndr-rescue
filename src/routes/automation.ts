@@ -51,15 +51,19 @@ automation.post('/automations/write', async (c) => {
   return typeof draft === 'string' ? c.json({ error: draft }, 409) : c.json(draft);
 });
 
-/** With `try`, it only shows what the rule would do. */
+/** Shows what the rule would do, and does nothing. Other numbers than the saved ones come as ?hours=12. */
+automation.get('/automations/:id/try', async (c) => {
+  const id = c.req.param('id');
+  if (!isRule(id)) return c.json(NO_RULE, 404);
+  const preview = await shop(c.env).tryRule(id, Object.fromEntries(Object.entries(c.req.query()).map(([key, value]) => [key, Number(value)])));
+  return typeof preview === 'string' ? c.json({ error: preview }, 400) : c.json(preview);
+});
+
 automation.post('/automations/:id/run', async (c) => {
   const id = c.req.param('id');
-  const { try: only, settings = {} } = await body(c);
   if (!isRule(id)) return c.json(NO_RULE, 404);
-  if (!isObject(settings)) return c.json({ error: 'Please send the settings of the rule.' }, 400);
-  const store = shop(c.env);
-  const made = only === true ? await store.tryRule(id, settings) : await store.runNow(id);
-  return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(typeof made === 'number' ? { count: made } : made);
+  const count = await shop(c.env).runNow(id);
+  return typeof count === 'string' ? c.json({ error: count }, 409) : c.json({ count });
 });
 
 automation.post('/automations/log/:id', async (c) => {
@@ -129,8 +133,8 @@ automation.post('/festivals/:key/plan', async (c) => {
 const MODE: Record<Mode, string> = { off: 'Switched off the rule', ask: 'Set to ask first: the rule', alone: 'Set to work alone: the rule' };
 
 export const automationWords: Words = {
-  automations({ id, what, body: { mode, stop, yes, try: only } }) {
-    if (id === 'write' || only) return null;
+  automations({ id, what, body: { mode, stop, yes } }) {
+    if (id === 'write') return null;
     if (id === 'stop') return [stop === false ? 'Started the rules again' : 'Stopped all rules', 'automations'];
     if (id === 'log') return [yes === undefined ? 'Took back what a rule did' : `Said ${yes ? 'yes' : 'no'} to a question of a rule`, 'automations/log'];
     return isRule(id) ? [`${what === 'run' ? 'Ran the rule' : isMode(mode) ? MODE[mode] : 'Changed the numbers of the rule'} “${RULES[id].name}”`, 'automations'] : null;

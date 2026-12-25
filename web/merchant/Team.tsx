@@ -4,11 +4,26 @@ import { useState, type FormEvent } from 'react';
 import { ROLES, type Role } from '../../src/roles';
 import { api, useLive } from './api';
 import { DataTable } from './DataTable';
+import { Switch } from './kit';
 import { useMe } from './me';
 import { Avatar, Badge, Copy, Do, Icon, Loading, PageTitle, toast, when } from './ui';
 
 interface Member { id: string; name: string; role: Role; seen: number | null; open: number }
 const CHOICES = (Object.keys(ROLES) as Role[]).filter((role) => role !== 'owner');
+
+/** Off by default. */
+function Guests() {
+  const { data, reload } = useLive<{ on: boolean }>('guests');
+  if (!data) return null;
+  const allow = async (on: boolean) => { await api('ops/team/guests', 'PUT', { on }); await reload(); toast(on ? 'Guests can look around now.' : 'Guests cannot get in any more.'); };
+  return (
+    <section className="panel">
+      <h2>Guests</h2>
+      <Switch on={data.on} onChange={allow} label="Let anyone look around without a login" />
+      <p className="muted">They see the numbers, orders and campaigns, but no customer names, phone numbers or addresses, and they cannot change anything. Good for showing your shop to somebody.</p>
+    </section>
+  );
+}
 
 export function Team() {
   const { can } = useMe();
@@ -45,6 +60,7 @@ export function Team() {
         { key: 'seen', label: 'Last here', value: (one) => one.seen ?? 0, cell: (one) => (one.seen ? when(one.seen) : 'Never') },
         ...(isOwner ? [{ key: 'remove', label: 'Login', cell: (one: Member) => one.role !== 'owner' && (leaving === one.id ? <span className="buttons"><Do className="small danger" action={async () => { await api(`ops/team/${one.id}`, 'DELETE'); setLeaving(''); await reload(); }} done="Removed. The login no longer works.">Yes, remove</Do><button className="link" onClick={() => setLeaving('')}>Keep</button></span> : <button className="link" onClick={() => setLeaving(one.id)}>Remove</button>) }] : []),
       ]} />
+      {isOwner && <Guests />}
       <div className="cards roles">{(Object.keys(ROLES) as Role[]).map((role) => <section className="panel" key={role}><h2>{ROLES[role].name}</h2><p>{ROLES[role].about}</p></section>)}</div>
     </>
   );

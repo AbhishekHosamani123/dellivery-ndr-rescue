@@ -1,0 +1,33 @@
+import { expect, test } from 'vitest';
+import { withoutContacts } from '../src/privacy.ts';
+import { may } from '../src/roles.ts';
+
+const REAL = { id: 'SH-1', name: 'Kavya Rao', city: 'Pune', total: 799, sample: false, to: { phone: '9876512345', email: 'kavya@example.com', address: 'Flat 12, Rose Apartments' }, lines: [{ id: 'mug', name: 'Clay mug', qty: 1 }], notes: [{ name: 'Asha', text: 'Call 9876512345 first' }] };
+
+test('a person who only looks sees the order, but not who made it', () => {
+  const [order] = withoutContacts([REAL]) as (typeof REAL)[];
+  expect(order).toMatchObject({ id: 'SH-1', name: 'Customer', city: 'Pune', total: 799, lines: [{ name: 'Clay mug' }], notes: [{ name: 'Asha', text: 'Call [PHONE] first' }] });
+  expect(order).not.toHaveProperty('to');
+});
+
+test('a failed delivery keeps its shape, so that the page still works', () => {
+  const seen = JSON.stringify(withoutContacts({
+    event: { awb: 'DL1', customer: { name: 'Kavya Rao', phone: '9876512345', preferred_language: 'en' }, address: { line1: 'Flat 12, Rose Apartments', city: 'Pune', pincode: '411001' } },
+    messages: [{ who: 'customer', text: 'Flat 12, Rose Apartments, near City Hospital, 411001' }],
+    decisions: [{ action: 'address', body: '{"line1":"Flat 12, Rose Apartments"}' }],
+  }));
+  expect(seen).toContain('"address":{"line1":"Hidden","city":"Pune"');
+  for (const secret of ['Kavya', '9876512345', 'Flat 12', 'City Hospital']) expect(seen).not.toContain(secret);
+});
+
+test('invented orders stay as they are', () => {
+  const sample = { ...REAL, sample: true };
+  expect(withoutContacts(sample)).toEqual(sample);
+});
+
+test('a person who only looks cannot open what customers wrote', () => {
+  for (const area of ['inbox', 'contacts', 'contacts.csv', 'orders.csv', 'activity', 'whatsapp', 'email', 'team']) expect(may('viewer', 'GET', `/${area}`), area).toBe(false);
+  for (const area of ['orders', 'overview', 'shipments', 'customers', 'live']) expect(may('viewer', 'GET', `/${area}`), area).toBe(true);
+  expect(may('viewer', 'PUT', '/team/guests')).toBe(false);
+  expect(may('manager', 'PUT', '/team/guests')).toBe(false);
+});

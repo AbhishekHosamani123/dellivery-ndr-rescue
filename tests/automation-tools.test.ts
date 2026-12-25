@@ -73,3 +73,8 @@ it('keeps every answer short enough for a chat', async () => {
     expect(JSON.stringify(await use(name, input)).length, name).toBeLessThan(8000);
   }
 });
+
+it('lets the order team mark alerts as read, but keeps settings and marks from others', () => {
+  expect([may('orders', 'GET', '/alerts'), may('orders', 'POST', '/alerts/read'), may('orders', 'PUT', '/alerts/settings'), may('orders', 'PUT', '/automations/rescue')]).toEqual([true, true, false, false]);
+  expect([may('viewer', 'GET', '/automations/few-left/try'), may('viewer', 'POST', '/alerts/read'), may('viewer', 'PUT', '/alerts/settings')]).toEqual([true, false, false]);
+});

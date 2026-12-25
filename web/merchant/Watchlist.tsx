@@ -17,7 +17,7 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 const address = (kind: WatchKind, id: string) => `ops/watchlist/${kind}/${encodeURIComponent(id)}`;
 
 export function Watchlist({ argument: _argument }: { argument: string }) {
-  const { data, error, reload } = useLive<Data>('ops/watchlist');
+  const { data, error } = useLive<Data>('ops/watchlist');
   const mayChange = useMe().can('PUT', '/watchlist');
   if (!data) return <Loading error={error} />;
   const { items, cities } = data;
@@ -28,14 +28,13 @@ export function Watchlist({ argument: _argument }: { argument: string }) {
     } catch (problem) {
       toast((problem as Error).message, true);
     }
-    await reload();
   }
   const add = (kind: WatchKind, id: string, name: string) => send(kind, id, {}, `${name} is on your watchlist.`);
   return (
     <>
       <PageTitle title="Watchlist" about="Follow the products and cities that matter most. You get an alert when one of your wishes comes true." />
       {mayChange && <Add items={items} cities={cities} onAdd={add} />}
-      {items.length ? <ul className="wa-cards">{items.map((item) => <Card key={`${item.kind} ${item.id}`} item={item} mayChange={mayChange} onWish={(wishes) => send(item.kind, item.id, wishes, 'Saved.')} onRemove={async () => { await api(address(item.kind, item.id), 'DELETE'); await reload(); }} />)}</ul>
+      {items.length ? <ul className="wa-cards">{items.map((item) => <Card key={`${item.kind} ${item.id}`} item={item} mayChange={mayChange} onWish={(wishes) => send(item.kind, item.id, wishes, 'Saved.')} onRemove={() => api(address(item.kind, item.id), 'DELETE')} />)}</ul>
         : (
           <section className="panel"><Empty icon="star" title="You do not follow anything yet.">
             <p>{mayChange ? 'Search above, or start with one of these.' : 'The owner or a manager can add products and cities.'}</p>
@@ -70,7 +69,7 @@ function Add({ items, cities, onAdd }: { items: Watched[]; cities: Data['cities'
   );
 }
 
-function Card({ item, mayChange, onWish, onRemove }: { item: Watched; mayChange: boolean; onWish: (wishes: Partial<Wishes>) => void; onRemove: () => Promise<void> }) {
+function Card({ item, mayChange, onWish, onRemove }: { item: Watched; mayChange: boolean; onWish: (wishes: Partial<Wishes>) => void; onRemove: () => Promise<unknown> }) {
   const { kind, id, name, days, before, stock, left, price, last, wishes, now } = item;
   const wish = (key: 'under' | 'fall' | 'out', on: boolean, text: ReactNode, change: (on: boolean) => Partial<Wishes>) => (
     <li className={on ? '' : 'wa-off'}><label><input type="checkbox" checked={on} disabled={!mayChange} onChange={(event) => onWish(change(event.target.checked))} /><span>{text}</span></label>{now.includes(key) && <Badge kind={key === 'out' ? 'failed' : 'needs_ops'}>True now</Badge>}</li>
