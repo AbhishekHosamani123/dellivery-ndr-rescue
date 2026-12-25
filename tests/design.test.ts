@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { PRODUCTS } from '../src/catalogue.ts';
 import { cut, roundTop, smooth, type Dot } from '../web/merchant/curve.ts';
 import { roll } from '../web/merchant/digits.ts';
+import { addressLines, itemNames, nextStep, payText, pickList, rescueText, sums, type Order } from '../web/merchant/order.ts';
 import { landing, MOVE, pillAt, resist } from '../web/merchant/pill.ts';
 import { addDays, addMonths, daysIn, monthDays, pick, quickRanges, rangeText } from '../web/merchant/ranges.ts';
 import { rowsOf, shared, wayTo, wholeTree } from '../web/merchant/tree.ts';
@@ -125,5 +127,55 @@ describe('date ranges', () => {
     expect(rangeText(quick['Last 30 days'], today)).toBe('Last 30 days');
     expect(rangeText({ from: '2026-01-03', to: '2026-01-17' }, today)).toBe('3 Jan to 17 Jan');
     expect(rangeText({ from: '2025-12-30', to: '2026-01-02' }, today)).toContain('25');
+  });
+});
+
+describe('an order in words', () => {
+  const order = (part: object): Order => ({
+    id: 'S1', at: 0, name: 'Test', city: 'Pune', lines: [], subtotal: 1000, shipping: 0, codFee: 49, total: 1049, status: 'failed', chat: 'c1', awb: null, history: [], sample: false,
+    assigned: null, notes: [], next: ['shipped', 'returned'], rescue: { status: 'open', rescued: false }, ...part,
+  });
+  const agreed = (part: object) => order({ rescue: { status: 'resolved', rescued: true, agreed: { result: 'again', day: '2026-12-26', slot: 'evening', online: false, address: null, ...part } } });
+
+  it('says the day that the customer agreed, and offers to send it out', () => {
+    expect(rescueText(agreed({}))).toBe('Send out again on Sat 26 Dec, evening');
+    expect(rescueText(agreed({ day: null, slot: null }))).toBe('Send out again');
+    expect(nextStep(agreed({}))).toBe('shipped');
+  });
+  it('never calls a cancelled order fixed, and offers to take it back', () => {
+    for (const one of [agreed({ result: 'return' }), order({ rescue: { status: 'resolved', rescued: false } })]) {
+      expect(rescueText(one)).toBe('Customer cancelled: take it back');
+      expect(nextStep(one)).toBe('returned');
+    }
+  });
+  it('waits while the customer has not decided', () => {
+    expect(nextStep(order({}))).toBeUndefined();
+    expect(rescueText(order({ chat: null, rescue: null }))).toBe('No chat yet');
+    expect(nextStep(order({ status: 'new', next: ['packed', 'cancelled'], rescue: null }))).toBe('packed');
+  });
+  it('shows how the total comes together, with the discount', () => {
+    expect(sums(order({ discount: 100, coupon: 'FEST10', total: 949 }))).toEqual([['Subtotal', '₹1,000'], ['Discount (FEST10)', '−₹100'], ['Shipping', 'Free'], ['Cash fee', '₹49'], ['Total', '₹949']]);
+  });
+  it('says what the courier collects', () => {
+    expect(payText(order({}))).toBe('Collect ₹1,049 in cash');
+    expect(payText(order({ paid: 'test' }))).toBe('Paid online, collect nothing');
+    expect(payText(agreed({ online: true }))).toContain('collect nothing');
+    expect(payText(order({ status: 'cancelled' }))).toBe('Nothing to collect');
+  });
+  it('sends a corrected address, not the old one', () => {
+    const to = { phone: '9000000000', email: null, address: '1 Old Road', pincode: '411001' };
+    expect(addressLines(order({ to }))).toEqual(['Test', '1 Old Road', 'Pune 411001', 'Phone 9000000000']);
+    expect(addressLines({ ...agreed({ address: '2 New Road, Pune, 411002' }), to })).toEqual(['Test', '2 New Road, Pune, 411002', 'Phone 9000000000']);
+  });
+  it('picks every size on its own line, and tells the packer when a size is missing', () => {
+    const [shirt, bag] = ['shirt', 'bag'].map((kind) => PRODUCTS.find((product) => product.kind === kind)!);
+    const list = pickList([
+      order({ id: 'A', lines: [{ id: shirt.id, qty: 2, size: 'L', price: 1 }, { id: bag.id, qty: 1, price: 1 }] }),
+      order({ id: 'B', lines: [{ id: shirt.id, qty: 1, size: 'M', price: 1 }] }),
+      order({ id: 'C', lines: [{ id: shirt.id, qty: 1, size: 'L', price: 1 }, { id: shirt.id, qty: 1, price: 1 }] }),
+    ]);
+    expect(list.filter(({ name }) => name === shirt.name)).toMatchObject([{ size: 'not given', qty: 1, orders: ['C'] }, { size: 'M', qty: 1, orders: ['B'] }, { size: 'L', qty: 3, orders: ['A', 'C'] }]);
+    expect(list.find(({ name }) => name === bag.name)).toMatchObject({ size: '', qty: 1 });
+    expect(itemNames({ lines: [{ id: shirt.id, qty: 2, size: 'L', price: 1 }] })).toBe(`${shirt.name} (L) × 2`);
   });
 });

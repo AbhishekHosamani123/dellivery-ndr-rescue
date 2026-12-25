@@ -31,8 +31,8 @@ export const SECTIONS: Section[] = [
   { id: 'orders', group: 'Business', label: 'Orders', icon: 'orders', pages: [
     page('orders', 'All orders', '/orders', 'orders', 'Every order, with ready lists on the left.', ['Tick orders to pack, hand over, assign or print many at once.', 'Click an order to see its items, history and notes.', 'Columns lets you hide what you do not need.']),
     page('board', 'Order board', '/orders', 'orders', 'Open orders as cards, one column for each step.', ['Drag a card to the next column, or press its button.', 'A failed delivery needs a reason, so it opens the order first.']),
-    page('deliveries', 'Rescue desk', '/shipments', 'deliveries', 'The AI agent chats with customers whose delivery failed, and agrees a fix.', ['“Needs a person” are chats the agent could not finish.', 'Take over a chat before you write.', 'Hand it back, and the agent goes on.'], 'Failed deliveries'),
-    page('rules', 'Agent rules', '/brands', 'deliveries', 'How the AI agent talks for each brand, and what it may offer.', ['New chats use the new rules.'], 'Failed deliveries'),
+    page('deliveries', 'Failed deliveries', '/shipments', 'deliveries', 'The AI agent chats with customers whose delivery failed, and agrees a fix.', ['“Needs a person” are chats the agent could not finish.', 'Take over a chat before you write.', 'Hand it back, and the agent goes on.'], 'Delivery agent'),
+    page('rules', 'Agent rules', '/brands', 'deliveries', 'How the AI agent talks for each brand, and what it may offer.', ['New chats use the new rules.'], 'Delivery agent'),
     page('cities', 'Orders by city', '/cities', 'orders', 'Where your orders go, and where they come back from.', ['A city with many returns may be better without cash on delivery.']),
   ] },
   { id: 'stock', group: 'Business', label: 'Stock', icon: 'box', pages: [

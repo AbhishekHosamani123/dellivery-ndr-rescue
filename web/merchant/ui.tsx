@@ -2,22 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { productById } from '../../src/catalogue';
-import type { OrderStatus, ShopOrder } from '../../src/orders';
-import type { OrderExtras } from '../../src/tasks';
+import type { OrderStatus } from '../../src/orders';
+import { smooth } from './curve';
 import { calm, usePill } from './motion';
 
-export type Order = ShopOrder & OrderExtras & { next: OrderStatus[]; rescue: { status: string; rescued: boolean } | null };
+export * from './format';
+export { itemNames, rescueText, type Order } from './order';
+export { smooth };
 
-export const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
-export const shortRupees = (amount: number) =>
-  amount >= 100_000 ? `₹${+(amount / 100_000).toFixed(1)}L` : amount >= 1000 ? `₹${+(amount / 1000).toFixed(1)}k` : `₹${amount}`;
-export const when = (at: number | string) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-/** How long ago something happened, in words. */
-export function ago(at: number): string {
-  const minutes = Math.floor((Date.now() - at) / 60_000);
-  return minutes < 1 ? 'Just now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : when(at);
-}
 export const go = (path: string) => { location.hash = `/${path}`; };
 /** Opens the AI chat beside the page. With a text it asks at once, with a skill it follows the steps of that job. */
 export const askAi = (text = '', skill = '') => dispatchEvent(new CustomEvent('ask-ai', { detail: { text, skill } }));
@@ -65,6 +57,7 @@ const ICONS = {
   gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-3.500-5.500-1S12 7 12 7zM12 7c2-4 6-3.500 5.500-1S12 7 12 7z',
   bolt: 'M13 3 5 14h6l-1 7 8-11h-6z',
   phone: 'M7 3h10v18H7zM11 18h2',
+  call: 'M8.500 4.500 6 4C4.500 4 4 5 4 6c0 7.500 6.500 14 14 14 1 0 2-.5 2-2l-.5-2.500-4-1-1.500 1.700a13 13 0 0 1-5.200-5.200L10 9.500z',
   edit: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3',
   back: 'M10 6l-6 6 6 6M4 12h16',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2',
@@ -79,16 +72,7 @@ export const STATUS: Record<OrderStatus, string> = {
 };
 export const Badge = ({ kind, children }: { kind: string; children: ReactNode }) => <span className={`badge ${kind}`}>{children}</span>;
 
-/** What the agent has reached with a customer whose delivery failed. */
-export function rescueText({ status, rescue, chat }: Order): string | null {
-  if (status !== 'failed') return null;
-  if (!chat || !rescue) return 'No chat yet';
-  if (rescue.rescued) return 'Rescued. Send it out again';
-  return { open: 'The agent is chatting with the customer', needs_ops: 'The customer needs a person', closed: 'The customer does not want it', opted_out: 'The customer asked for no messages', resolved: 'Fixed with the customer' }[rescue.status] ?? null;
-}
-
 export const Thumb = ({ id }: { id: string }) => <img className="thumb" src={`/photos/${id}-400.webp`} alt="" width="44" height="44" loading="lazy" />;
-export const itemNames = (order: ShopOrder) => order.lines.map(({ id, qty }) => `${productById(id)?.name}${qty > 1 ? ` × ${qty}` : ''}`).join(', ');
 
 export function Tabs({ options, chosen, onChoose, label }: { options: [string, string, number?][]; chosen: string; onChoose: (value: string) => void; label: string }) {
   const track = usePill<HTMLDivElement>(chosen);
@@ -157,21 +141,6 @@ export function Spark({ values }: { values: number[] }) {
   const y = (value: number) => 30 - ((value - low) / (top - low || 1)) * 26;
   const line = smooth(values.map((value, index) => [x(index), y(value)]));
   return <svg className="spark" viewBox="0 0 200 32" preserveAspectRatio="none" aria-hidden="true"><path className="spark-fill" d={`${line}L200 32L0 32Z`} /><path className="spark-line" d={line} pathLength="1" /></svg>;
-}
-
-/** A soft curve that never goes above or below its points, so it shows no value that was not there. */
-export function smooth(points: [number, number][]): string {
-  if (points.length < 2) return points.length ? `M${points[0][0]} ${points[0][1]}h.1` : '';
-  const slope = points.slice(1).map(([x, y], index) => (y - points[index][1]) / (x - points[index][0]));
-  const tangent = points.map((_, index) => {
-    const [a, b] = [slope[index - 1] ?? slope[0], slope[index] ?? slope.at(-1)!];
-    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
-  });
-  return points.slice(1).reduce((path, [x, y], index) => {
-    const [px, py] = points[index];
-    const third = (x - px) / 3;
-    return `${path}C${(px + third).toFixed(1)} ${(py + tangent[index] * third).toFixed(1)} ${(x - third).toFixed(1)} ${(y - tangent[index + 1] * third).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
-  }, `M${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`);
 }
 
 export const Avatar = ({ name }: { name: string }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>;
