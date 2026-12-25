@@ -13,7 +13,7 @@ export interface Actor { id: string; name: string; role: Role; /** The AI app th
 export const OWNER: Actor = { id: 'owner', name: 'Owner', role: 'owner' };
 
 /** The first part of each route that the order team uses. */
-const ORDER_TEAM = ['me', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox'];
+const ORDER_TEAM = ['me', 'live', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox'];
 const ORDER_TEAM_CHANGES = ['orders', 'shipments', 'conversations', 'contact-next', 'tasks', 'connections', 'inbox', 'ask'];
 /** The owner's own accounts. */
 const OWNER_ONLY = ['whatsapp', 'email'];

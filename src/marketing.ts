@@ -93,13 +93,14 @@ export class Marketing extends Customers {
   /** The offer this browser should see in the shop, or null. */
   offer(who: string): { text: string; product: string; code: string; percent: number } | null {
     if (this.rules().stopped) return null;
-    const row = this.rows(`SELECT o.campaign, o.text, o.product, o.seen_at, COALESCE(o.code, c.code) AS code, COALESCE(o.percent, c.percent) AS percent, o.code IS NULL AS shared FROM offers o JOIN campaigns c ON c.id = o.campaign
-      WHERE o.who = ? AND o.held IS NOT 1 AND c.status = 'running' AND c.ends > ? 
-      AND NOT EXISTS (SELECT 1 FROM orders b WHERE b.at > o.at AND b.sample = 0 AND b.status != 'cancelled' AND json_extract(b.data, '$.customer') = o.who) ORDER BY o.at DESC LIMIT 1`, who, Date.now())[0];
-    if (!row || this.used(row.code as string, row.shared ? { who } : undefined)) return null;
+    const row = this.rows(`SELECT o.*, COALESCE(o.code, c.code) AS code, COALESCE(o.percent, c.percent) AS percent, o.code IS NULL AS shared FROM offers o JOIN campaigns c ON c.id = o.campaign
+      WHERE o.who = ? AND o.held IS NOT 1 AND c.status = 'running' AND c.ends > ? ORDER BY o.at DESC LIMIT 1`, who, Date.now())[0];
+    if (!row || this.used(row.code as string, row.shared ? { who } : undefined) || this.boughtSince(row.at as number, who)) return null;
     if (!row.seen_at) this.sql.exec('UPDATE offers SET seen_at = ? WHERE campaign = ? AND who = ?', Date.now(), row.campaign, who);
     return { text: row.text as string, product: row.product as string, code: row.code as string, percent: row.percent as number };
   }
+
+  private boughtSince = (at: number, who: string) => this.ordersSince(at).some(({ customer, status }) => customer === who && status !== 'cancelled');
 
   /** Looking at the product of an offer counts as opening it. */
   override visit(who: string, visit: Visit): void {
@@ -145,8 +146,10 @@ export class Marketing extends Customers {
   }
   /** Without `by`, any use counts. A private window has another browser number, but the phone number or email of the order is the same. */
   private used(code: string, by?: { who: string; phone?: string | null; email?: string | null }): boolean {
-    if (!by) return this.rows('SELECT 1 FROM coupon_uses WHERE code = ? LIMIT 1', code).length > 0;
-    return this.rows(`SELECT 1 FROM coupon_uses u LEFT JOIN orders o ON o.id = u.order_id WHERE u.code = ? AND (u.who = ? OR json_extract(o.data, '$.to.phone') = ? OR json_extract(o.data, '$.to.email') = ?) LIMIT 1`, code, by.who, by.phone ?? null, by.email ?? null).length > 0;
+    return this.rows('SELECT * FROM coupon_uses WHERE code = ?', code).some(({ who, order_id }) => {
+      const to = this.order(order_id as string)?.to;
+      return !by || who === by.who || (!!by.phone && to?.phone === by.phone) || (!!by.email && to?.email === by.email);
+    });
   }
 
   /** An order with an optional coupon code. */
@@ -155,7 +158,10 @@ export class Marketing extends Customers {
     if (typeof coupon === 'string') return coupon;
     const order = this.placeOrder(lines, who, coupon, details);
     if (typeof order === 'string') return order;
-    if (order.coupon) this.sql.exec('INSERT OR IGNORE INTO coupon_uses VALUES (?, ?, ?)', order.coupon, who, order.id);
+    if (order.coupon) {
+      this.sql.exec('INSERT OR IGNORE INTO coupon_uses VALUES (?, ?, ?)', order.coupon, who, order.id);
+      if (this.rows('SELECT 1 FROM coupons WHERE code = ? AND campaign IS NOT NULL', order.coupon).length) this.tell({ title: `An offer brought an order for ₹${order.total.toLocaleString('en-IN')}`, detail: 'See what your campaigns bring.', link: 'campaigns/results', tone: 'good' });
+    }
     this.sql.exec('DELETE FROM carts WHERE who = ?', who);
     for (const { id } of order.lines) this.track(who, 'order', { product: id });
     return order;
@@ -238,7 +244,7 @@ export class Marketing extends Customers {
 
   /** Everyone in a group by name: who can get an offer, best chance first, and who is left out and why. */
   async audience(group: Group) {
-    const { list, bought } = this.offersNow(await this.known());
+    const { list, bought } = this.offersNow(await this.withKeys());
     const members = list.filter((one) => one.group === group);
     const rows = members.filter(({ blocked }) => !blocked).sort((a, b) => Number(a.sample) - Number(b.sample) || b.intent.score - a.intent.score);
     const without = (Object.keys(LEFT_OUT) as LeftOut[]).map((why) => ({
@@ -264,13 +270,14 @@ export class Marketing extends Customers {
 
   /** Saves a campaign without starting it. Returns the problem as text. */
   async propose(input: CampaignInput, by: string, app: string | null): Promise<{ id: number } | string> {
-    const list = this.plan(input, await this.known());
+    const list = this.plan(input, await this.withKeys());
     if (typeof list === 'string') return list;
     const top = Math.max(...list.map(({ percent }) => percent));
     // A person may try the idea again, an AI app has to wait.
     const rests = app && ideaRests(this.lastNo(input.group), top, Date.now());
     if (rests) return rests;
     this.sql.exec(`UPDATE proposals SET state = 'replaced' WHERE state = 'waiting' AND grp = ?`, input.group);
+    this.tell({ title: 'A campaign waits for your approval', detail: `${GROUPS[input.group].name}: ${list.length} ${list.length === 1 ? 'person' : 'people'}, up to ${top}% off.`, link: 'campaigns/approve' });
     return { id: this.rows(`INSERT INTO proposals (grp, input, by, app, at, state) VALUES (?, ?, ?, ?, ?, 'waiting') RETURNING id`, input.group, JSON.stringify({ ...input, top, count: list.length }), by, app, Date.now())[0].id as number };
   }
 
@@ -292,7 +299,7 @@ export class Marketing extends Customers {
   async proposal(id: number) {
     const found = this.proposals().find((one) => one.id === id);
     if (!found) return null;
-    const list = found.state === 'waiting' ? this.plan(this.proposalInput(id), await this.known()) : [];
+    const list = found.state === 'waiting' ? this.plan(this.proposalInput(id), await this.withKeys()) : [];
     return { ...found, own: this.proposalInput(id).own ?? {}, rows: typeof list === 'string' ? [] : list.map(withoutNumber), problem: typeof list === 'string' ? list : null };
   }
 
@@ -306,7 +313,7 @@ export class Marketing extends Customers {
 
   /** Starting it checks the customers and the discounts again. */
   async decide(id: number, decision: Decision, name: string): Promise<{ id: number } | string> {
-    const everyone = await this.known();
+    const everyone = await this.withKeys();
     // From here on nothing waits, so two clicks cannot start it twice.
     const waiting = this.proposals().find((one) => one.id === id && one.state === 'waiting');
     if (!waiting) return 'This proposal was decided already.';
@@ -322,7 +329,7 @@ export class Marketing extends Customers {
 
   /** A person has read and approved it. It starts now, or at the chosen time. `idea` is the waiting campaign that they changed first. */
   async startCampaign(input: CampaignInput, { idea, ...made }: { by: string; app?: string | null; idea?: number }): Promise<{ id: number } | string> {
-    const started = this.start(input, made, await this.known());
+    const started = this.start(input, made, await this.withKeys());
     if (idea && typeof started !== 'string') this.sql.exec(`UPDATE proposals SET state = 'replaced' WHERE id = ? AND state = 'waiting'`, idea);
     await this.wake();
     return started;
@@ -445,7 +452,7 @@ export class Marketing extends Customers {
 
   /** Everything about one customer but their contact details. `key` can also be the browser number of an order. */
   async customer(key: string) {
-    const everyone = await this.known();
+    const everyone = await this.withKeys();
     const person = everyone.find(({ id }) => this.keyOf(id) === key || id === key);
     if (!person) return null;
     const { id } = person;
@@ -665,7 +672,7 @@ export class Marketing extends Customers {
   private stillWanted({ campaign, who, channel }: Row, now: number): boolean {
     const running = this.rows(`SELECT at FROM campaigns WHERE id = ? AND status = 'running' AND ends > ?`, campaign, now)[0];
     if (!running || this.rows('SELECT 1 FROM offers WHERE campaign = ? AND who = ? AND opened_at IS NOT NULL', campaign, who).length) return false;
-    if (this.rows('SELECT 1 FROM subscribers WHERE who = ? AND out = 1', who).length || this.ordersSince(running.at as number).some((order) => order.customer === who && order.status !== 'cancelled')) return false;
+    if (this.saidStop().has(who as string) || this.boughtSince(running.at as number, who as string)) return false;
     return channel === 'email' ? this.mailReady() && !!this.mailFor(who as string) : this.subscribers().has(who as string);
   }
 }

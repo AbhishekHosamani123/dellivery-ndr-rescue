@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DAY, fill, GROUPS, messageProblem, type Group } from '../../src/growth';
 import { languageOf, LANGUAGES, lastDay, standardText } from '../../src/messages';
-import { ENOUGH, type PersonOffer } from '../../src/offers';
+import { afterOffer, ENOUGH, type PersonOffer } from '../../src/offers';
 import type { Language } from '../../src/understand';
 import { api, useLive } from './api';
 import { DataTable, Pages, type Column } from './DataTable';
 import { Bars, Dial, Empty, Note, Switch } from './kit';
 import { useMe } from './me';
-import { afterOffer, count, Interest, Person, persons, Reach, Story, type Audience, type Chosen, type Data, type Happened, type Proposal } from './offers';
+import { count, Interest, Person, persons, Reach, Story, type Audience, type Chosen, type Data, type Happened, type Proposal } from './offers';
 import { Preview, type Offer } from './Preview';
 import { Badge, Do, Drawer, go, Icon, Loading, PageTitle, rupees, Tabs, Thumb, toast, type IconName } from './ui';
 

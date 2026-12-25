@@ -49,21 +49,33 @@ export const SKILLS: Skill[] = [
   },
   {
     id: 'win-back', area: 'campaigns', changes: true, title: 'Win back customers', about: 'Writes a campaign, and starts it after you approve.',
-    ask: 'Create a campaign that brings back customers who left a cart or went quiet.',
-    plain: ['Finds the group with the most money waiting.', 'Writes the message and picks a safe discount.', 'Saves the campaign under “To approve”.', 'Starts it when you say yes.'],
-    steps: ['Call list_customer_groups. Pick the group with the most money waiting or the most ready people.', 'Write a message of two sentences. It must contain {product}, {offer} and {code}, and may contain {name} and {until}.', 'Keep the discount at or below "most" for that group.', 'Show the group, how many people get it, how many of them are made-up samples, the discount and the message.', 'Call create_campaign to save it. After a clear yes call approve_campaign to start it.'],
+    ask: 'Create a campaign that brings back customers who went quiet.',
+    plain: ['Finds the customers who stopped buying.', 'Writes the message, and gives each person a discount that fits.', 'Saves the campaign under “To approve”.', 'Starts it when you say yes.'],
+    steps: ['Call list_customer_groups. Pick sleeping, once or best, whichever has the most ready people. Leave out a group that rests.', 'Write a message of two sentences. It must contain {product}, {offer} and {code}, and may contain {name} and {until}.', 'Call create_campaign without a percentage, so that everyone gets the discount that fits them.', 'Show the group, how many people get it, how many of them are made-up samples, the discounts, the channels, the message, and what is left if all buy.', 'After a clear yes call approve_campaign to start it.'],
+  },
+  {
+    id: 'rescue-carts', area: 'campaigns', changes: true, title: 'Win back people who left a cart', about: 'The right offer for each person who almost bought.',
+    ask: 'Who left something in the cart or stopped at checkout? Make each of them an offer that fits.',
+    plain: ['Finds who added something or reached checkout, and did not order.', 'Shows the reason, the discount and what you keep for each person.', 'Saves the offers under “To approve”.', 'Starts them when you say yes.'],
+    steps: ['Call list_customer_groups, then list_group_offers for checkout and for cart. If nobody is ready in a group, say who is left out and why.', 'Show a table with at most ten people: why, product, discount, what the shop keeps, and interest. Say how much money waits in the carts.', 'Suggest who to leave out, for example people with very low interest.', 'Call create_campaign once per group, with WhatsApp and email only when the merchant wants them. Use the suggested message, or a friendly one of two sentences with {product}, {offer} and {code}.', 'Show the number of people, the discounts, the channels, the message, and what is left if all buy. After a clear yes call approve_campaign.'],
   },
   {
     id: 'approve-campaigns', area: 'campaigns', changes: true, title: 'Check and approve campaigns', about: 'Reviews what waits for approval.',
     ask: 'Show me the campaigns that wait for approval, and help me decide.',
     plain: ['Reads every campaign that waits.', 'Explains who gets it, what it costs, and what similar ones sold.', 'Approves or rejects exactly what you decide.'],
-    steps: ['Call list_campaigns and list_customer_groups.', 'For each proposal say who gets it, the discount, the message, and what similar campaigns sold before.', 'Say what you would do and why. Ask the merchant to decide each one.', 'Call approve_campaign or reject_campaign for exactly what they decided.'],
+    steps: ['Call list_campaigns, then get_proposal for each campaign that waits.', 'For each one say who gets it, the discount, the channels, the message, what is left if all buy, and what similar campaigns sold before.', 'Say what you would do and why. Ask the merchant to decide each one.', 'Call approve_campaign or reject_campaign for exactly what they decided. Pass on the reason for a no, so that the same idea stays away.'],
   },
   {
     id: 'campaign-results', area: 'campaigns', changes: false, title: 'See what campaigns sold', about: 'Which offers worked, and what to try next.',
     ask: 'Which of my campaigns worked, and what should I try next?',
-    plain: ['Compares who saw each offer with what it sold.', 'Leaves out made-up sample customers.', 'Suggests one next campaign.'],
-    steps: ['Call list_campaigns and list_coupons.', 'Compare people, seen, orders, sales and discounts. People who are samples can never see an offer, so leave them out of every rate.', 'If there are too few real people to judge, say so. Then suggest one next campaign.'],
+    plain: ['Compares people who got the offer with people who got nothing.', 'Leaves out made-up sample customers.', 'Suggests one next campaign.'],
+    steps: ['Call list_campaigns, and list_customer_groups for the next idea.', 'For each campaign compare the share that ordered with the offer and without it. Give sales, discounts and profit. Samples never see an offer, so leave them out of every rate.', 'If there are too few real people to judge, say so. Then suggest one next campaign.'],
+  },
+  {
+    id: 'contact-list', area: 'customers', changes: false, title: 'Get a contact list', about: 'Names, phone numbers and emails, for example of your best customers.',
+    ask: 'Give me the contact details of my best customers.',
+    plain: ['Asks for your permission first. You give it when you connect the app.', 'Lists names, phone numbers, emails and the last order.', 'Says who may get offers on WhatsApp or by email.'],
+    steps: ['Ask which customers they want, if they did not say it: a group, a city or everyone.', 'Call list_contacts, page by page, until you have what they asked for. If it is not allowed, tell the merchant how to allow it, and stop.', 'Show a table: name, phone, email, city, last order, and how the shop may write to them. Say which customers are made-up samples.', 'Remind the merchant to write offers only to people who may get them.'],
   },
   {
     id: 'know-customers', area: 'customers', changes: false, title: 'Understand my customers', about: 'Who buys, who left, and from which city.',
@@ -85,4 +97,4 @@ export const SKILLS: Skill[] = [
   },
 ];
 
-export const skillsFor = (role: Role) => (role === 'orders' ? SKILLS.filter(({ id }) => ['pack-orders', 'rescue-deliveries'].includes(id)) : role === 'viewer' ? SKILLS.filter(({ changes }) => !changes) : SKILLS);
+export const skillsFor = (role: Role) => (role === 'orders' ? SKILLS.filter(({ id }) => ['pack-orders', 'rescue-deliveries'].includes(id)) : role === 'viewer' ? SKILLS.filter(({ id, changes }) => !changes && id !== 'contact-list') : SKILLS);

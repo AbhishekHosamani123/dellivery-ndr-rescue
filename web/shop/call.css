@@ -1,0 +1,59 @@
+/* The call screen: a card on a computer, the whole screen on a phone. */
+
+.call-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgb(21 18 43 / 0.42); backdrop-filter: blur(3px); }
+.call {
+  width: 372px; max-height: calc(100dvh - 32px); overflow-y: auto;
+  display: grid; justify-items: center; gap: 6px; padding: 30px 24px 22px; border-radius: 28px;
+  color: #fff; text-align: center; background: radial-gradient(130% 90% at 50% 0, #3b3080, #15122b 62%); box-shadow: 0 30px 80px rgb(21 18 43 / 0.45);
+  animation: call-in 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.call h2 { margin-top: 14px; font-size: 24px; color: inherit; }
+.call-state { min-height: 22px; font-size: 15px; color: #cbc5ee; }
+.call-state time { margin-left: 8px; font-variant-numeric: tabular-nums; color: #a49ccf; }
+.call > small { max-width: 270px; font-size: 12px; line-height: 1.4; color: #a49ccf; }
+
+.call-tongues { display: flex; gap: 6px; margin-top: 4px; }
+.call .call-tongues button { min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 500; background: transparent; color: #cbc5ee; border: 1px solid #5a4fa0; }
+.call .call-tongues [aria-pressed='true'] { background: #fff; border-color: #fff; color: #2b2260; }
+
+.call-face { position: relative; display: grid; place-items: center; width: 84px; height: 84px; margin-top: 6px; border-radius: 50%; background: #fff; color: #4a3b9c; }
+.call-face svg { width: 42px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.call-face > i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #9b8ff0; opacity: 0; }
+
+.call-wave { display: flex; align-items: center; justify-content: center; gap: 4px; height: 44px; margin: 4px 0; }
+.call-wave i { width: 4px; height: 36px; border-radius: 4px; background: #8d80e8; transform: scaleY(0.12); transition: background 0.3s; }
+.call.listening .call-wave i { background: #46d39a; }
+.call-said { min-height: 72px; font-size: 17px; line-height: 1.5; text-wrap: pretty; }
+.call-heard { padding: 8px 14px; border-radius: 16px 16px 4px; background: rgb(70 211 154 / 0.18); color: #c9f7e2; font-size: 15px; }
+.call-problem { font-size: 13px; color: #ffd9a0; }
+.call form { display: flex; gap: 8px; width: 100%; margin-top: 4px; }
+.call input { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid #6b60ab; border-radius: 22px; background: rgb(255 255 255 / 0.08); color: #fff; font: inherit; }
+.call input::placeholder { color: #a49ccf; }
+
+.call button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 23px; font: inherit; font-weight: 600; color: #fff; background: #4a3b9c; cursor: pointer; transition: transform 0.15s, filter 0.15s; }
+.call button:hover { filter: brightness(1.12); }
+.call button:active { transform: scale(0.96); }
+.call button:disabled { opacity: 0.5; cursor: default; }
+.call button:focus-visible, .call input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.call-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 14px 0 8px; }
+.call .call-yes { background: #128a59; }
+.call .call-no { background: #c9343e; }
+.call .call-soft { background: rgb(255 255 255 / 0.14); }
+
+@media (max-width: 640px) {
+  .call { width: 100%; height: 100dvh; max-height: none; border-radius: 0; align-content: center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call.ringing .call-face { animation: call-shake 1.5s infinite; }
+  .call:is(.ringing, .speaking) .call-face > i { animation: call-ring 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+  .call-face > i:nth-child(2) { animation-delay: 0.8s; }
+  .call-face > i:nth-child(3) { animation-delay: 1.6s; }
+  .call:is(.speaking, .listening) .call-wave i { animation: call-wave 0.9s ease-in-out infinite alternate; }
+  .call.thinking .call-wave i { animation: call-wave 2.2s ease-in-out infinite alternate; }
+  .call.ringing .call-yes { animation: call-hop 1.5s infinite; }
+}
+@keyframes call-in { from { opacity: 0; transform: translateY(40px) scale(0.94); } }
+@keyframes call-ring { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(2); } }
+@keyframes call-wave { from { transform: scaleY(0.12); } to { transform: scaleY(1); } }
+@keyframes call-shake { 0%, 40%, 100% { rotate: 0deg; } 8%, 24% { rotate: -9deg; } 16%, 32% { rotate: 9deg; } }
+@keyframes call-hop { 0%, 50%, 100% { translate: 0 0; } 15% { translate: 0 -6px; } 30% { translate: 0 0; } 38% { translate: 0 -3px; } }

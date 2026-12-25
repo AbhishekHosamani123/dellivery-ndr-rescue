@@ -100,7 +100,7 @@ export class Customers extends Mail {
     await Promise.all(whos.filter((who) => !this.keys.has(who)).map(async (who) => { this.keys.set(who, (await sha256(who)).slice(0, 12)); }));
   }
   /** Everyone, with a key and a name for each. */
-  protected async known(): Promise<Person[]> {
+  protected async withKeys(): Promise<Person[]> {
     const everyone = this.everyone();
     if (everyone.every(({ id }) => this.keys.has(id))) return everyone;
     await this.makeKeys(everyone.map(({ id }) => id));
@@ -131,6 +131,7 @@ export class Customers extends Mail {
 
   // How an offer can reach them
 
+  protected saidStop = () => new Set(this.rows('SELECT who FROM subscribers WHERE out = 1').map(({ who }) => who as string));
   /** People who can get WhatsApp messages, with their number. */
   protected subscribers = () => new Map(this.rows('SELECT * FROM subscribers WHERE out = 0').map((row) => [row.who as string, row.phone as string]));
 
@@ -152,14 +153,14 @@ export class Customers extends Mail {
     const now = Date.now();
     const phones = this.shopPhone() ? this.subscribers() : new Map<string, string>();
     const mails = new Set(this.mailReady() ? this.contacts().filter(({ offers, confirmed, email }) => offers && confirmed && email).map(({ who }) => who) : []);
-    const out = new Set(this.rows('SELECT who FROM subscribers WHERE out = 1').map(({ who }) => who as string));
+    const stopped = this.saidStop();
     return ({ id, sample, last, cart, looked }, steps) => {
       const active = Math.max(last, cart?.at ?? 0, looked?.at ?? 0, steps.at(-1)?.at ?? 0);
       const channels: Channel[] = [];
       if (sample || (isBrowser(id) && now - active < STILL_COMES)) channels.push('shop');
       if (phones.has(id)) channels.push('whatsapp');
       if (mails.has(id)) channels.push('email');
-      return { channels, out: out.has(id) };
+      return { channels, out: stopped.has(id) };
     };
   }
 
@@ -177,7 +178,7 @@ export class Customers extends Mail {
   /** `sort` is spent, last, orders or intent. */
   async customers({ group, q = '', page = 1, sort = 'spent', up = false }: Search & { sort?: string; up?: boolean }) {
     const now = Date.now();
-    const everyone = await this.known();
+    const everyone = await this.withKeys();
     const steps = this.steps();
     const reach = this.reach();
     const wanted = q.trim().toLowerCase();
@@ -201,12 +202,13 @@ export class Customers extends Mail {
     const wanted = q.trim().toLowerCase();
     const contacts = new Map(this.contacts().map((contact) => [contact.who, contact]));
     const phones = this.subscribers();
-    const rows = (await this.known()).flatMap((person) => {
+    const stopped = this.saidStop();
+    const rows = (await this.withKeys()).flatMap((person) => {
       const { id, name, city, sample, orders, last } = person;
       const details: Omit<Contact, 'who' | 'at'> | undefined = sample ? { ...sampleDetails(name, city, id), confirmed: null } : contacts.get(id);
       if (!details || (group && person.group !== group)) return [];
       const { email, phone, address, pincode, offers, confirmed } = details;
-      return `${name} ${city} ${email} ${phone} ${pincode}`.toLowerCase().includes(wanted) ? [{ id: this.keyOf(id), name, email, phone, address, city, pincode, offers, confirmed, whatsapp: phones.has(id), sample, orders, last, group: person.group }] : [];
+      return `${name} ${city} ${email} ${phone} ${pincode}`.toLowerCase().includes(wanted) ? [{ id: this.keyOf(id), name, email, phone, address, city, pincode, offers: offers && !stopped.has(id), confirmed, whatsapp: phones.has(id), sample, orders, last, group: person.group }] : [];
     }).sort((a, b) => Number(a.sample) - Number(b.sample) || a.name.localeCompare(b.name));
     return { total: rows.length, pageSize: PAGE_SIZE, rows: all ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
   }

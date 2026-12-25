@@ -1,17 +1,20 @@
 /** Runs the real shop class on a database in memory, with a clock that the test sets. */
 // @ts-expect-error The types of Node are not installed, and only this test would need them.
 import { DatabaseSync } from 'node:sqlite';
+import { Hono } from 'hono';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PRODUCTS, sizesOf } from '../src/catalogue.ts';
 import { GROUPS } from '../src/growth.ts';
 import { sha256 } from '../src/hash.ts';
 import type { Letter } from '../src/mail.ts';
 import { may } from '../src/roles.ts';
+import { toolsFor } from '../src/tools.ts';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class { ctx: unknown; env: unknown; constructor(ctx: unknown, env: unknown) { this.ctx = ctx; this.env = env; } } }));
 const sent = vi.hoisted(() => [] as { phone: string; text: string; at: number }[]);
 vi.mock('../src/whatsapp.ts', async (original) => ({ ...(await original<object>()), send: async (_: unknown, phone: string, text: string) => { sent.push({ phone, text, at: Date.now() }); return `wa-${sent.length}`; } }));
 const { Shop } = await import('../src/owner.ts');
+const { marketing } = await import('../src/routes/marketing.ts');
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -24,13 +27,15 @@ const keys = await Promise.all(Array.from({ length: 50 }, async (_, index) => (a
 
 interface Database { exec: (query: string) => void; prepare: (query: string) => { all: (...values: unknown[]) => Record<string, unknown>[]; get: (...values: unknown[]) => unknown; run: (...values: unknown[]) => void } }
 let alarm: number | null;
+/** What the open dashboards hear. */
+const heard: ({ title: string } | null)[] = [];
 function open(db: Database = new DatabaseSync(':memory:')) {
   const exec = (query: string, ...values: never[]) => {
     if (!values.length && query.split(';').filter((part) => part.trim()).length > 1) { db.exec(query); return { toArray: () => [] }; }
     const rows = db.prepare(query).all(...values);
     return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows[Symbol.iterator]() };
   };
-  const ctx = { storage: { sql: { exec }, transactionSync: (run: () => void) => run(), setAlarm: async (at: number) => { alarm = at; } }, waitUntil: () => {} };
+  const ctx = { storage: { sql: { exec }, transactionSync: (run: () => void) => run(), setAlarm: async (at: number) => { alarm = at; } }, waitUntil: () => {}, getWebSockets: () => [{ send: (text: string) => heard.push(JSON.parse(text)) }] };
   return { shop: new Shop(ctx as never, {} as never), db };
 }
 let shop: InstanceType<typeof Shop>;
@@ -58,10 +63,17 @@ const message = (id: string, phone: string, text: string) => shop.incoming({ kin
 const details = (index: number) => ({ name: 'Asha Rao', email: `asha${index}@example.com`, phone: `9198123456${String(index).padStart(2, '0')}`, address: '12 Lake Road', city: 'Pune', pincode: '411001', offers: true });
 const confirm = (index: number) => { shop.saveContact(browser(index), details(index)); db.prepare('UPDATE contacts SET confirmed = 1 WHERE who = ?').run(browser(index)); };
 
+/** The tools of an AI app, which call the real routes of the shop. */
+function aiTool(name: string, input: object = {}, contacts = false): Promise<any> {
+  const app = new Hono<any>().use('*', async (c, next) => { c.set('actor', { id: 'owner', name: 'Meera', role: 'owner', app: 'Claude' }); await next(); }).route('/', marketing);
+  const env = { SHOP: { idFromName: () => 'main', get: () => shop } };
+  return toolsFor((path, init) => app.request(`https://shop.test${path}`, init, env), contacts).find((one) => one.name === name)!.run(input);
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: noon, toFake: ['Date'] });
   alarm = null;
-  sent.length = 0;
+  sent.length = heard.length = 0;
   letters = [];
   ({ shop, db } = open());
   shop.showSamples(false);
@@ -102,6 +114,7 @@ test('everyone has a code of their own, which works once and on any phone', asyn
   const phone = browser(77);
   expect(shop.tryCoupon(first.code.toLowerCase(), line(), phone)).toMatchObject({ percent: 8, discount: Math.round(shirt.price * 0.08) });
   expect(shop.checkout(line(), phone, first.code)).toMatchObject({ coupon: first.code });
+  expect(heard.at(-1)).toMatchObject({ title: expect.stringMatching('An offer brought an order for ₹'), link: 'campaigns/results', tone: 'good' });
   expect(shop.checkout(line(), browser(1), first.code)).toBe('You have used this code already.');
   expect(shop.offer(browser(1))).toBeNull();
   expect(shop.offer(browser(2))).not.toBeNull();
@@ -308,11 +321,49 @@ test('what AI apps read has no names, browser numbers or contact details', async
   await pass(HOUR);
   await shop.propose({ ...input, people: [keys[1]], own: { [keys[1]]: { percent: 9 } } }, 'Owner', null);
   await shop.startCampaign({ ...input, people: [keys[2]] }, owner);
-  const read = JSON.stringify([shop.suggestions(), shop.campaigns(), shop.proposals()]);
+  expect(heard.at(-1)).toMatchObject({ title: 'A campaign waits for your approval', detail: 'Added, did not buy: 1 person, up to 9% off.', link: 'campaigns/approve' });
+  const read = JSON.stringify([shop.suggestions(), shop.campaigns(), shop.proposals(), heard]);
   for (const secret of [/Asha|0000-4000|example\.com|Lake Road|CART-/, new RegExp(keys.slice(1, 3).join('|'))]) expect(read).not.toMatch(secret);
   // The browser number opens the shopper's own details in the shop, so no page gets it.
   expect(JSON.stringify([await shop.customers({}), await shop.customer(keys[1]), await shop.audience('cart'), await shop.proposal(1), await shop.campaignPeople(1), await shop.contactList({})])).not.toMatch(/0000-4000/);
   expect(JSON.stringify([await shop.customers({}), await shop.customer(keys[1]), await shop.audience('cart')])).not.toMatch(/example\.com|Lake Road|411001|91981/);
+});
+
+test('an AI app finds people, saves offers for them, and starts them after a yes', async () => {
+  for (const index of [1, 2, 3]) { leaveCart(index); confirm(index); }
+  await pass(HOUR);
+  const { people, left_out } = await aiTool('list_group_offers', { group: 'cart' });
+  expect(left_out).toEqual([]);
+  expect(people[0]).toMatchObject({ why: `Added the ${shirt.name} 1 hour ago, and did not order.`, product: shirt.name, percent: 8, interest: 45 });
+  const made = await aiTool('create_campaign', { group: 'cart', customer_ids: [keys[1], keys[2]], own_offers: [{ customer_id: keys[2], percent: 12, message: 'For you: {product} {offer} {code}' }] });
+  expect(made).toMatchObject({ proposal_id: 1, state: 'waiting', made_by: 'Claude', people: 2, samples: 0, channels: ['shop'], discount: 'fits each person, up to 12%' });
+  expect(made.offers.map((one: any) => [keys.indexOf(one.customer_id), one.percent, one.message]).sort()).toEqual([[1, 8, undefined], [2, 12, 'For you: {product} {offer} {code}']]);
+  expect(shop.offer(browser(2))).toBeNull();
+  expect((await aiTool('list_campaigns')).waiting_for_approval).toMatchObject([{ proposal_id: 1, people: 2, up_to_percent: 12 }]);
+  await aiTool('approve_campaign', { proposal_id: 1 });
+  expect(shop.offer(browser(2))).toMatchObject({ percent: 12, text: expect.stringMatching(/^For you/) });
+  shop.checkout(line(), browser(2), shop.offer(browser(2))!.code);
+  expect((await aiTool('list_campaigns')).started[0]).toMatchObject({ percent: '8 to 12', got_the_offer: { people: 2, ordered: 1 }, got_nothing: { people: 0 }, orders: 1, result: expect.stringMatching('Too early to say') });
+  await aiTool('create_campaign', { group: 'cart', percent: 5 });
+  await aiTool('reject_campaign', { proposal_id: 2, reason: 'time', note: 'After the sale.' });
+  await expect(aiTool('create_campaign', { group: 'cart', percent: 5 })).rejects.toThrow(/got a no .* wrong time/);
+});
+
+test('an AI app gets names and phone numbers only when the merchant allowed it', async () => {
+  shop.showSamples(true);
+  for (const index of [1, 2]) { leaveCart(index); confirm(index); }
+  await pass(HOUR);
+  await aiTool('create_campaign', { group: 'cart' });
+  const free = [['list_customer_groups'], ['list_customers', { sort: 'last' }], ['get_customer', { customer_id: keys[1] }], ['list_group_offers', { group: 'repeat' }], ['list_campaigns'], ['get_proposal', { proposal_id: 1 }]] as [string, object?][];
+  for (const [name, input] of free) {
+    const text = JSON.stringify(await aiTool(name, input));
+    expect(text).not.toMatch(/Asha|example\.com|Lake Road|91981|0000-4000/);
+    expect([name, text.length < 8000]).toEqual([name, true]);
+  }
+  await expect(aiTool('list_contacts')).rejects.toThrow('This app may not read contact details.');
+  const { rows } = await aiTool('list_contacts', { search: 'asha' }, true);
+  expect(rows[0]).toEqual({ customer_id: keys[1], name: 'Asha Rao', phone: details(1).phone, email: 'asha1@example.com', city: 'Pune', last_order: null, group: 'cart', may_write_by: ['email'], sample: false });
+  expect(JSON.stringify(await aiTool('list_contacts', {}, true)).length).toBeLessThan(8000);
 });
 
 test('contact details are for the owner and managers only', async () => {
@@ -321,6 +372,10 @@ test('contact details are for the owner and managers only', async () => {
   for (const id of [keys[1], browser(1)]) expect(await shop.contactOf(id)).toMatchObject({ id: keys[1], name: 'Asha Rao', email: 'asha1@example.com', city: 'Pune', offers: true, confirmed: null, sample: false });
   expect((await shop.contactList({ q: 'nobody' })).total).toBe(0);
   expect((await shop.contactList({ q: '411001' })).total).toBe(1);
+  await message('m1', '919812345678', `Hello ${shop.joinCode(browser(1))}`);
+  expect(await shop.contactOf(keys[1])).toMatchObject({ offers: true, whatsapp: true });
+  await message('m2', '919812345678', 'STOP'); // Counts for every channel.
+  expect(await shop.contactOf(keys[1])).toMatchObject({ offers: false, whatsapp: false });
   expect((await shop.customers({ q: 'asha' })).rows[0]).toMatchObject({ name: 'Asha Rao', city: 'Pune' });
   for (const path of ['/contacts', '/contacts/x', '/contacts.csv']) {
     expect(['owner', 'manager', 'orders', 'viewer'].map((role) => may(role as never, 'GET', path))).toEqual([true, true, false, false]);
@@ -329,7 +384,7 @@ test('contact details are for the owner and managers only', async () => {
 
 test('a customer page tells the story without contact details', async () => {
   shop.visit(browser(1), { opened: true });
-  for (let times = 0; times < 3; times++) shop.visit(browser(1), { product: shirt.id });
+  for (let times = 0; times < 3; times++) { shop.visit(browser(1), { product: shirt.id }); await pass(2 * MINUTE); }
   leaveCart(1, true);
   await pass(HOUR);
   const page = (await shop.customer(keys[1]))!;

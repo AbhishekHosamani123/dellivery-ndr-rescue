@@ -17,6 +17,6 @@ export function toolsFor(call: Call, contacts = false): Tool[] {
   businessTools(box);
   orderTools(box, contacts);
   productTools(box);
-  customerTools(box);
+  customerTools(box, contacts);
   return box.tools;
 }

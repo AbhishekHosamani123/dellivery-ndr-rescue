@@ -3,11 +3,11 @@
 import { useCallback, useState } from 'react';
 import { DAY, fill, GROUPS } from '../../src/growth';
 import { languageOf, lastDay } from '../../src/messages';
-import { WHYS, type Why } from '../../src/offers';
+import { afterOffer, WHYS, type Why } from '../../src/offers';
 import { api, useLive } from './api';
 import { Chips, Empty, Field, Modal, Note } from './kit';
 import { useMe } from './me';
-import { afterOffer, GroupSign, offers, persons, type Data, type Proposal } from './offers';
+import { GroupSign, offers, persons, type Data, type Proposal } from './offers';
 import { Preview } from './Preview';
 import type { Idea } from './Studio';
 import { Avatar, Badge, Do, go, Icon, Loading, PageTitle, rupees, Thumb, toast, when } from './ui';

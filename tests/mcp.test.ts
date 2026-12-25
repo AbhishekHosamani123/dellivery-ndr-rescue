@@ -22,15 +22,15 @@ async function ask(canChange: boolean, method: string, params: object, answer: (
 describe('tools for AI apps', () => {
   it('shows only reading tools to an app that may only look', async () => {
     const { tools } = (await ask(false, 'tools/list', {})).result;
-    expect(tools.length).toBe(22);
+    expect(tools.length).toBe(26);
     expect(tools.every((tool: any) => tool.annotations.readOnlyHint)).toBe(true);
     const all = (await ask(true, 'tools/list', {})).result.tools;
-    expect(all.length).toBe(46);
+    expect(all.length).toBe(50);
     expect(all.filter((tool: any) => tool.annotations.destructiveHint).map((tool: any) => tool.name)).toEqual(expect.arrayContaining(['send_message', 'approve_campaign', 'move_orders']));
   });
   it('saves a campaign without starting it, and starts it only when it is approved', async () => {
-    const made = await ask(true, 'tools/call', { name: 'create_campaign', arguments: { group: 'cart', percent: 10 } });
-    expect(made.calls).toEqual([{ path: '/campaigns', method: 'POST', body: { group: 'cart', percent: 10, propose: true } }]);
+    const made = await ask(true, 'tools/call', { name: 'create_campaign', arguments: { group: 'cart', percent: 10 } }, () => Response.json({ id: 7, rows: [] }));
+    expect(made.calls.map(({ path, method, body }) => [method, path, body])).toEqual([['POST', '/campaigns', { group: 'cart', percent: 10, propose: true }], ['GET', '/campaigns/proposals/7', undefined]]);
     const approved = await ask(true, 'tools/call', { name: 'approve_campaign', arguments: { proposal_id: 7 } });
     expect(approved.calls).toEqual([{ path: '/campaigns/proposals/7', method: 'POST', body: { yes: true } }]);
   });
@@ -48,7 +48,7 @@ describe('tools for AI apps', () => {
   it('shows customers and orders without names', async () => {
     const people = await ask(false, 'tools/call', { name: 'list_customers', arguments: {} }, () => Response.json({ total: 1, everyone: 1, groups: {}, rows: [{ id: 'x-1', name: 'Asha Rao', city: 'Pune', orders: 2, spent: 900, last: 0 }] }));
     expect(people.result.content[0].text).toContain('Pune');
-    expect(people.result.content[0].text).not.toMatch(/Asha|x-1/);
+    expect(people.result.content[0].text).not.toMatch(/Asha/);
     const order = await ask(false, 'tools/call', { name: 'get_order', arguments: { order_id: 'SH-1' } }, () => Response.json({ id: 'SH-1', at: 0, name: 'Asha Rao', customer: 'x-1', city: 'Pune', lines: [], history: [], notes: [{ name: 'Priya', text: 'Asha wants it late, 9876543210', at: 0 }] }));
     expect(order.result.content[0].text).not.toMatch(/Asha|x-1|9876543210/);
   });

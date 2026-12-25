@@ -95,6 +95,12 @@ export interface PersonOffer {
   blocked: LeftOut | null;
 }
 
+/** What one piece brings with an offer. The shop rounds each piece in the same way. */
+export function afterOffer({ price, cost }: { price: number; cost: number }, percent: number) {
+  const off = Math.round((price * percent) / 100);
+  return { off, pays: price - off, left: price - off - cost };
+}
+
 export type LeftOut = 'resting' | 'bought' | 'out' | 'unreachable' | 'soldout' | 'unsafe' | 'sample';
 export const LEFT_OUT: Record<LeftOut, { name: string; about: string }> = {
   resting: { name: 'Got an offer already', about: 'Everyone gets one offer in 7 days at most, or one that still runs.' },
@@ -222,5 +228,5 @@ export const WHYS: Record<Why, string> = { discount: 'Too much discount', people
 /** Returns why an idea must wait, or null. After "too much discount", a smaller one may come back at once. */
 export function ideaRests(no: { at: number; why: Why; percent: number } | null, percent: number, now: number): string | null {
   if (!no || now - no.at > IDEA_RESTS || (no.why === 'discount' && percent < no.percent)) return null;
-  return `The shop said no to this idea ${ago(no.at, now)}: ${WHYS[no.why].toLowerCase()}. ${no.why === 'discount' ? `Suggest less than ${no.percent}%, or wait` : 'Wait'} until 30 days have passed.`;
+  return `This idea got a no ${ago(no.at, now)}: ${WHYS[no.why].toLowerCase()}. ${no.why === 'discount' ? `Suggest less than ${no.percent}%, or wait` : 'Wait'} until 30 days have passed.`;
 }

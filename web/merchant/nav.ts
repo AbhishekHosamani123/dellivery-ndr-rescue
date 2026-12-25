@@ -15,12 +15,12 @@ export interface Page {
   /** Pages with the same name here sit together in a small menu of their own. */
   under?: string;
 }
-export interface Section { id: string; group: string; label: string; icon: IconName; pages: Page[] }
+export interface Section { id: string; group: string; label: string; /** The word under the icon when the menu is thin. */ short?: string; icon: IconName; pages: Page[] }
 
 const page = (path: string, label: string, needs: string, area: Area, about: string, tips: string[], under?: string): Page => ({ path, label, needs, area, about, tips, under });
 
 export const SECTIONS: Section[] = [
-  { id: 'home', group: 'Business', label: 'Overview', icon: 'home', pages: [
+  { id: 'home', group: 'Business', label: 'Overview', short: 'Home', icon: 'home', pages: [
     page('', 'Overview', '/overview', 'money', 'How the shop is doing, and what to fix now.', ['Move over the big chart, or use the arrow keys, to read each day.', 'Every figure is compared with the same number of days before.', '“Fix now” shows the most urgent tasks.']),
     page('briefing', 'Briefing', '/briefing', 'money', 'Your shop in one short read, new every morning.', ['It names what changed, why, and what to do first.']),
     page('tasks', 'Tasks', '/tasks', 'orders', 'Everything that waits for a person, in one list.', ['Red tasks are urgent.', 'Some tasks have a button that does the work at once.', 'Skip hides a suggestion for a week.']),
@@ -31,8 +31,8 @@ export const SECTIONS: Section[] = [
   { id: 'orders', group: 'Business', label: 'Orders', icon: 'orders', pages: [
     page('orders', 'All orders', '/orders', 'orders', 'Every order, with ready lists on the left.', ['Tick orders to pack, hand over, assign or print many at once.', 'Click an order to see its items, history and notes.', 'Columns lets you hide what you do not need.']),
     page('board', 'Order board', '/orders', 'orders', 'Open orders as cards, one column for each step.', ['Drag a card to the next column, or press its button.', 'A failed delivery needs a reason, so it opens the order first.']),
-    page('deliveries', 'Rescue desk', '/shipments', 'deliveries', 'The AI agent chats with customers whose delivery failed, and agrees a fix.', ['“Needs a person” are chats the agent could not finish.', 'Take over a chat before you write.', 'Hand it back, and the agent goes on.'], 'Failed deliveries'),
-    page('rules', 'Agent rules', '/brands', 'deliveries', 'How the AI agent talks for each brand, and what it may offer.', ['New chats use the new rules.'], 'Failed deliveries'),
+    page('deliveries', 'Failed deliveries', '/shipments', 'deliveries', 'The AI agent chats with customers whose delivery failed, and agrees a fix.', ['“Needs a person” are chats the agent could not finish.', 'Take over a chat before you write.', 'Hand it back, and the agent goes on.'], 'Delivery agent'),
+    page('rules', 'Agent rules', '/brands', 'deliveries', 'How the AI agent talks for each brand, and what it may offer.', ['New chats use the new rules.'], 'Delivery agent'),
     page('cities', 'Orders by city', '/cities', 'orders', 'Where your orders go, and where they come back from.', ['A city with many returns may be better without cash on delivery.']),
   ] },
   { id: 'stock', group: 'Business', label: 'Stock', icon: 'box', pages: [
@@ -54,7 +54,7 @@ export const SECTIONS: Section[] = [
     page('whatsapp', 'WhatsApp', '/whatsapp', 'campaigns', 'Links your number with a QR code, and shows what was sent.', ['Use a spare number, not your private one.', 'Shoppers join by writing to you first.'], 'Channels'),
     page('email', 'Email', '/email', 'campaigns', 'Connects your email address, and shows what was sent.', ['Use an app password, never your real one.', 'Every offer has a link to stop them.'], 'Channels'),
   ] },
-  { id: 'automation', group: 'Growth', label: 'Automation', icon: 'rules', pages: [
+  { id: 'automation', group: 'Growth', label: 'Automation', short: 'Rules', icon: 'rules', pages: [
     page('automation', 'Rules', '/automations', 'campaigns', 'Small jobs the shop does alone, inside the limits you set.', ['Try a rule first. It shows what it would do now, and changes nothing.', 'A rule can also ask you before it acts.']),
     page('automation/log', 'Log', '/automations/log', 'campaigns', 'What each rule did, when and why.', ['You can take back a price or stock change here.']),
   ] },
@@ -72,7 +72,7 @@ export const SECTIONS: Section[] = [
     page('customers/repeat', 'Repeat buyers', '/insights/repeat', 'customers', 'How many customers come back, and after how long.', ['Each row is a month of new customers.']),
     page('inbox', 'Inbox', '/inbox', 'customers', 'WhatsApp chats with your customers. The AI answers first.', ['Take over a chat before you write, and hand it back after.']),
   ] },
-  { id: 'insights', group: 'Insights', label: 'Shopper insights', icon: 'chart', pages: [
+  { id: 'insights', group: 'Insights', label: 'Shopper insights', short: 'Insights', icon: 'chart', pages: [
     page('insights', 'Path to purchase', '/insights/funnel', 'customers', 'How many shoppers look, add to the cart, and buy.', ['The weakest step is marked. Work on that one first.']),
     page('insights/time', 'Best time', '/insights/time', 'campaigns', 'The hours and days on which shoppers buy.', ['Send your offers shortly before a dark square.']),
     page('insights/searches', 'Searches', '/insights/searches', 'products', 'What shoppers look for, and what they do not find.', ['Searches without a result show you what to sell next.']),

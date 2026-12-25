@@ -24,12 +24,6 @@ export const offers = (least: number, most: number) => (least === most ? `${most
 export const phone = (number: string) => number.replace(/^91(\d{5})(\d{5})$/, '+91 $1 $2');
 export const day = (at: number) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 
-/** What one piece brings with an offer. The shop rounds each piece in the same way. */
-export function afterOffer({ price, cost }: { price: number; cost: number }, percent: number) {
-  const off = Math.round((price * percent) / 100);
-  return { off, pays: price - off, left: price - off - cost };
-}
-
 const SIGNS: Record<Group, string> = {
   interested: 'M2.5 12C5 7.500 8.300 5.500 12 5.500s7 2 9.500 6.500c-2.500 4.500-5.800 6.500-9.500 6.500S5 16.500 2.500 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   cart: 'M3 4h2.400l2.300 10.500h10l2-7.500H6.200M9.500 19a1 1 0 1 1-2 0 1 1 0 0 1 2 0zM18 19a1 1 0 1 1-2 0 1 1 0 0 1 2 0z',
