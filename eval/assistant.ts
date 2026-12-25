@@ -33,7 +33,7 @@ const CASES: Case[] = [
   { language: 'en', turns: [
     ['find me a shirt under 800', every(({ kind, price }) => kind === 'shirt' && price <= 800)],
     ['which one is best and why', chooses(({ kind }) => kind === 'shirt')],
-    ['what do people say about it', says(/review/i)],
+    ['what do people say about it', ({ quotes, text }) => !!quotes?.length || /reviewed/.test(text)],
     ['which size, my chest is 40 inches', says(/\bL\b.*general guide/)],
     ['add this in L', action('add', 'L')],
     ['make it two', ({ action: does }) => does?.do === 'quantity' && does.qty === 2],

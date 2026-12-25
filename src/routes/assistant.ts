@@ -66,7 +66,7 @@ assistant.post('/assistant', async (c) => {
     const store = shop(c.env);
     const answer = await reply(question, {
       products: await store.products(),
-      reviews: async (id) => (await store.reviews(id, who)).list.map(({ stars, text }) => ({ stars, text })),
+      reviews: async (id) => (await store.reviews(id, who)).list.map(({ stars, text, sample }) => ({ stars, text, sample })),
       orders: async () => (await store.customer(who))?.list ?? [],
       offer: () => store.offer(who),
       ask: (system, user, maxTokens) => ask(c, system, user, maxTokens),

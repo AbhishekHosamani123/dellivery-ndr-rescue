@@ -68,6 +68,7 @@ const en = {
   sizes: (name: string, list: string) => `Sizes of the ${name}: ${list}.`,
   noSizes: (name: string) => `The ${name} has no sizes.`,
 
+  samples: 'Some of these are sample reviews from the shop.',
   noReviews: (name: string) => `Nobody has reviewed the ${name} yet.`,
   reviews: (name: string, count: number, average: string) => `${count === 1 ? 'One person' : `${count} people`} reviewed the ${name}: ${average} of 5 stars${count === 1 ? '' : ' on average'}.`,
   goes: (name: string) => `These go well with the ${name}.`,
@@ -100,7 +101,7 @@ const en = {
   check: 'Checking your order',
   panel: {
     add: 'Add', view: 'View', ask: 'Ask', added: 'Added', undo: 'Undo', undone: 'Undone', size: 'Choose a size', soldOut: 'Sold out',
-    pick: 'My choice', best: 'best', wish: 'Looking for', placeholder: 'Ask about anything in the shop',
+    pick: 'My choice', best: 'best', wish: 'Looking for', placeholder: 'Ask me anything',
     seen: (products: number, reviews: number) => `Checked ${products} ${products === 1 ? 'product' : 'products'}${reviews ? ` and ${reviews} ${reviews === 1 ? 'review' : 'reviews'}` : ''}`,
   },
 
@@ -173,6 +174,7 @@ const hinglish: Phrases = {
   sizes: (name, list) => `${name} ke size: ${list}.`,
   noSizes: (name) => `${name} mein size nahi hote.`,
 
+  samples: 'Inmein se kuch shop ke sample reviews hain.',
   noReviews: (name) => `${name} ka abhi koi review nahi hai.`,
   reviews: (name, count, average) => `${name} ke ${count} review hain, average 5 mein se ${average} star.`,
   goes: (name) => `${name} ke saath yeh acche lagenge.`,
@@ -205,7 +207,7 @@ const hinglish: Phrases = {
   check: 'Aapka order dekh rahe hain',
   panel: {
     add: 'Add karo', view: 'Dekho', ask: 'Poocho', added: 'Daal diya', undo: 'Wapas lo', undone: 'Wapas le liya', size: 'Size chuno', soldOut: 'Khatam ho gaya',
-    pick: 'Meri pasand', best: 'sabse accha', wish: 'Aapko chahiye', placeholder: 'Shop ke baare mein kuch bhi poocho',
+    pick: 'Meri pasand', best: 'sabse accha', wish: 'Aapko chahiye', placeholder: 'Kuch bhi poocho',
     seen: (products, reviews) => `${products} products${reviews ? ` aur ${reviews} reviews` : ''} dekhe`,
   },
 
@@ -276,6 +278,7 @@ const hi: Phrases = {
   sizes: (name, list) => `${name} के साइज़: ${list}।`,
   noSizes: (name) => `${name} में साइज़ नहीं होते।`,
 
+  samples: 'इनमें से कुछ दुकान के सैंपल रिव्यू हैं।',
   noReviews: (name) => `${name} का अभी कोई रिव्यू नहीं है।`,
   reviews: (name, count, average) => `${name} के ${count} रिव्यू हैं, औसत 5 में से ${average} स्टार।`,
   goes: (name) => `${name} के साथ ये अच्छे लगेंगे।`,
@@ -308,7 +311,7 @@ const hi: Phrases = {
   check: 'आपका ऑर्डर देख रहे हैं',
   panel: {
     add: 'कार्ट में डालें', view: 'देखें', ask: 'पूछें', added: 'डाल दिया', undo: 'वापस लें', undone: 'वापस ले लिया', size: 'साइज़ चुनें', soldOut: 'ख़त्म हो गया',
-    pick: 'मेरी पसंद', best: 'सबसे अच्छा', wish: 'आपको चाहिए', placeholder: 'दुकान के बारे में कुछ भी पूछें',
+    pick: 'मेरी पसंद', best: 'सबसे अच्छा', wish: 'आपको चाहिए', placeholder: 'कुछ भी पूछें',
     seen: (products, reviews) => `${products} प्रोडक्ट${reviews ? ` और ${reviews} रिव्यू` : ''} देखे`,
   },
 
@@ -379,6 +382,7 @@ const ta: Phrases = {
   sizes: (name, list) => `${name} சைஸ்கள்: ${list}.`,
   noSizes: (name) => `${name} பொருளுக்கு சைஸ் இல்லை.`,
 
+  samples: 'இவற்றில் சில கடையின் மாதிரி ரிவியூக்கள்.',
   noReviews: (name) => `${name} பற்றி இன்னும் ரிவியூ இல்லை.`,
   reviews: (name, count, average) => `${name}: ${count} ரிவியூ, சராசரி 5க்கு ${average} ஸ்டார்.`,
   goes: (name) => `${name} உடன் இவை பொருந்தும்.`,
@@ -411,7 +415,7 @@ const ta: Phrases = {
   check: 'உங்கள் ஆர்டரைப் பார்க்கிறேன்',
   panel: {
     add: 'சேர்', view: 'பார்', ask: 'கேள்', added: 'சேர்த்தாச்சு', undo: 'திரும்பப் பெறு', undone: 'திரும்பப் பெற்றாச்சு', size: 'சைஸ் தேர்வு செய்', soldOut: 'தீர்ந்துவிட்டது',
-    pick: 'என் தேர்வு', best: 'சிறந்தது', wish: 'நீங்கள் தேடுவது', placeholder: 'கடையைப் பற்றி எதையும் கேளுங்கள்',
+    pick: 'என் தேர்வு', best: 'சிறந்தது', wish: 'நீங்கள் தேடுவது', placeholder: 'எதையும் கேளுங்கள்',
     seen: (products, reviews) => `${products} பொருட்கள்${reviews ? `, ${reviews} ரிவியூ` : ''} பார்த்தேன்`,
   },
 

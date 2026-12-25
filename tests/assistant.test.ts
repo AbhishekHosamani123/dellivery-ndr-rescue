@@ -75,6 +75,10 @@ describe('without the model, the rules hold the whole conversation', () => {
     expect(table!.rows.find(({ label }) => label === 'Stock')!.best).toBeUndefined();
   });
 
+  test('says when reviews are only samples of the shop', async () => {
+    const { say } = visit({ reviews: { 'linen-shirt': good.map((one) => ({ ...one, sample: true })) } });
+    expect((await say('what do people say about it', 'p/linen-shirt')).text).toMatch(/Some of these are sample reviews from the shop\.$/);
+  });
   test('says honestly when there is nothing', async () => {
     const { say } = visit();
     const red = await say('red dresses under 1000');

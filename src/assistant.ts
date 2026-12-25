@@ -302,9 +302,11 @@ const reviews = withProduct(async (talk, product) => {
   if (!count(rating)) return answer(talk, say.noReviews(product.name), rest);
   const written = rating.list.filter(({ text }) => text).toSorted((a, b) => b.stars - a.stars);
   const quotes = written.length > 1 ? [written[0], written.at(-1)!] : written;
-  return think(talk, {
+  const samples = rating.list.some(({ sample }) => sample) ? ` ${say.samples}` : '';
+  const summed = await think(talk, {
     products: [product], ratings, reviewsOf: product.id, task: 'Sum up what the reviews say: first what people like, then what they do not like. Do not quote them, because the shopper sees two of them below.',
   }, answer(talk, say.reviews(product.name, count(rating), stars(rating.average)), { ...rest, quotes }));
+  return { ...summed, text: summed.text + samples };
 });
 
 function size(talk: Talk): Answer | Promise<Answer> {

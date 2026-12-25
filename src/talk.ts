@@ -31,7 +31,8 @@ export type Action =
   | { do: 'open'; page: string };
 export interface Card { id: string; why?: string; stars?: number; reviews?: number }
 export interface Table { ids: string[]; rows: { label: string; cells: string[]; best?: number }[] }
-export interface Review { stars: number; text: string }
+/** A `sample` was written by the shop to show how reviews look. */
+export interface Review { stars: number; text: string; sample?: boolean }
 export interface Answer {
   text: string;
   language: Language;
