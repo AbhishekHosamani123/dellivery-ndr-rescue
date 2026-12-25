@@ -7,6 +7,11 @@ const TYPED = new Set(['text', 'detail', 'title', 'last_message', 'courier_remar
 /** A name next to one of these belongs to a customer. */
 const ABOUT_A_PERSON = ['city', 'phone', 'preferred_language'];
 
+/** The browser number of a shopper and the number of a chat work like keys: they open saved details and the whole chat. */
+const KEY = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+/** The same key always gives the same short name, so a list still shows who belongs together. Nobody can work back from it. */
+const nameOf = (key: string) => `hidden-${[...key].reduce((sum, letter) => Math.imul(sum ^ letter.charCodeAt(0), 16_777_619) >>> 0, 2_166_136_261).toString(36)}`;
+
 type Part = Record<string, unknown>;
 const wordsOf = (text: string) => text.match(/[\p{L}\p{M}\d]{3,}/gu) ?? [];
 const hasCase = (word: string) => word.toLowerCase() !== word.toUpperCase();
@@ -36,16 +41,17 @@ export function withoutContacts(value: unknown): unknown {
 
   function hide(part: unknown): unknown {
     if (Array.isArray(part)) return part.map(hide);
+    if (typeof part === 'string') return part.replace(KEY, nameOf);
     if (!part || typeof part !== 'object') return part;
     const row = part as Part;
     if (row.sample === true) return row; // Invented for the demo.
     const person = ABOUT_A_PERSON.some((key) => key in row);
     return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'to').map(([key, one]) => {
-      if (typeof one !== 'string') return [key, hide(one)];
+      if (typeof one !== 'string') return [key.replace(KEY, nameOf), hide(one)];
       if (HIDDEN.has(key) || key === 'last_message' || (key === 'text' && row.sender === 'customer')) return [key, 'Hidden'];
       if (key === 'name' && person) return [key, 'Customer'];
       if (key === 'body') return [key, '{}']; // What was saved for a customer, such as a new address.
-      return [key, TYPED.has(key) ? clean(one) : one];
+      return [key, (TYPED.has(key) ? clean(one) : one).replace(KEY, nameOf)];
     }));
   }
 

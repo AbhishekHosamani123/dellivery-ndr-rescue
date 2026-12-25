@@ -38,3 +38,10 @@ test('a person who only looks cannot open what customers wrote', () => {
   expect(may('viewer', 'PUT', '/team/guests')).toBe(false);
   expect(may('manager', 'PUT', '/team/guests')).toBe(false);
 });
+
+test('a person who only looks never gets a key to a chat or to saved details', () => {
+  const who = '11111111-aaaa-4aaa-8aaa-111111111111';
+  const seen = JSON.stringify(withoutContacts({ customer: who, chat: `0123456789abcdef-${who}`, people: [who, who], by: { [who]: 2 }, link: `customers/${who}` }));
+  expect(seen).not.toContain(who);
+  expect(new Set(seen.match(/hidden-\w+/g)).size).toBe(1);
+});
