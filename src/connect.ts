@@ -5,30 +5,33 @@ import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
 import { Hono } from 'hono';
 import { html } from 'hono/html';
 import type { Env } from './desk.ts';
+import { OWNER, ROLES, type Actor } from './roles.ts';
 import { sha256 } from './hash.ts';
 
-/** The shop has one login, so every connection belongs to this user. */
+/** Every connection is kept under this one user. `member` in its data says who made it. */
 export const MERCHANT = 'merchant';
 const VIEW = 'shop:read';
 const CHANGE = 'shop:write';
 
-interface Connection { name: string; host: string; canChange: boolean }
+interface Connection { name: string; host: string; canChange: boolean; member?: string; person?: string }
+export interface ConnectedBy { member?: string; app?: string }
 
 const mayTry = async (env: Env, request: Request, what: string) =>
   (await env.LOGIN_LIMIT.limit({ key: `${what}:${request.headers.get('CF-Connecting-IP') ?? 'local'}` })).success;
 
-/** Returns what is wrong, or null when the password is right. */
-export async function checkPassword(env: Env, request: Request, password: unknown): Promise<string | null> {
+/** The owner uses the dashboard password, everyone else their own login code. Returns who it is, or what is wrong. */
+export async function checkPassword(env: Env, request: Request, password: unknown): Promise<Actor | string> {
   if (!(await mayTry(env, request, 'login'))) return 'Too many tries. Please wait a minute.';
-  const right = !!env.CONSOLE_PASSWORD && (await sha256(String(password ?? ''))) === (await sha256(env.CONSOLE_PASSWORD));
-  return right ? null : 'Wrong password.';
+  const typed = String(password ?? '');
+  if (env.CONSOLE_PASSWORD && (await sha256(typed)) === (await sha256(env.CONSOLE_PASSWORD))) return OWNER;
+  return (typed && (await env.SHOP.get(env.SHOP.idFromName('main')).memberByCode(typed))) || 'Wrong password or login code.';
 }
 
 /** The apps that are connected now, newest first. */
 export async function connections(env: Env) {
   const { items } = await env.OAUTH_PROVIDER.listUserGrants(MERCHANT);
   return items
-    .map(({ id, metadata, createdAt }) => ({ id, ...(metadata as Connection), at: createdAt * 1000 }))
+    .map(({ id, metadata, createdAt }) => ({ id, ...(metadata as Connection), member: (metadata as Connection).member ?? OWNER.id, at: createdAt * 1000 }))
     .sort((a, b) => b.at - a.at);
 }
 
@@ -41,8 +44,8 @@ const page = (content: unknown) => html`<!doctype html>
 <title>Connect an AI app</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
-  body { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #f5f8fc; color: #0f172a; font: 16px/1.5 system-ui, sans-serif; }
-  main { width: min(440px, 100%); display: grid; gap: 16px; padding: 32px; background: #fff; border: 1px solid #e3e9f1; border-radius: 20px; }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #f4f5f7; color: #172029; font: 16px/1.5 Figtree, system-ui, sans-serif; }
+  main { width: min(440px, 100%); display: grid; gap: 16px; padding: 32px; background: #fff; border: 1px solid #e3e6ea; border-radius: 16px; }
   h1 { font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
   p { color: #5b6b82; overflow-wrap: anywhere; }
   form, fieldset { display: grid; gap: 14px; }
@@ -55,8 +58,8 @@ const page = (content: unknown) => html`<!doctype html>
   .password input { font: inherit; min-height: 44px; padding: 0 12px; border: 1px solid #8494a9; border-radius: 10px; }
   .buttons { display: flex; gap: 10px; }
   button { flex: 1; min-height: 44px; font: inherit; font-weight: 600; border: 1px solid #cfd9e6; border-radius: 10px; background: #fff; color: inherit; cursor: pointer; }
-  button.main { background: #0a6fd1; border-color: #0a6fd1; color: #fff; }
-  :focus-visible { outline: 3px solid #0a6fd1; outline-offset: 2px; }
+  button.main { background: #4b3f9e; border-color: #4b3f9e; color: #fff; }
+  :focus-visible { outline: 3px solid #4b3f9e; outline-offset: 2px; }
   .problem { color: #b42318; }
   .warning { padding: 12px; background: #fff6e5; border-radius: 10px; color: #8a5300; }
 </style>
@@ -72,13 +75,13 @@ const askMerchant = (app: ConsentDescription, handle: string, problem: string) =
     <fieldset>
       <legend>What may it do?</legend>
       <label class="choice"><input type="radio" name="access" value="view" checked><span>Only look<small>Sales, orders, products and customer chats. Names, phone numbers and addresses stay hidden.</small></span></label>
-      <label class="choice"><input type="radio" name="access" value="change"><span>Look and make changes<small>Also update orders, prices and stock, and message customers.</small></span></label>
+      <label class="choice"><input type="radio" name="access" value="change"><span>Look and make changes<small>Also update orders, prices and stock, start campaigns, and message customers. Your role still limits it.</small></span></label>
     </fieldset>
-    <label class="password">Dashboard password<input type="password" name="password" autocomplete="current-password" autofocus></label>
+    <label class="password">Dashboard password or your login code<input type="password" name="password" autocomplete="current-password" autofocus></label>
     ${problem ? html`<p class="problem" role="alert">${problem}</p>` : ''}
     <div class="buttons"><button class="main" name="decision" value="allow">Connect</button><button name="decision" value="deny">Cancel</button></div>
   </form>
-  <p>You can disconnect it at any time in the dashboard, under Connect AI.</p>`);
+  <p>You can disconnect it at any time in the dashboard, under Ask AI.</p>`);
 
 export const authorize = new Hono<{ Bindings: Env }>();
 
@@ -108,31 +111,31 @@ authorize.post('/', async (c) => {
   const go = (headers: Headers) => new Response(null, { status: 302, headers });
   if (form.get('decision') !== 'allow') return go((await oauth.denyConsent(c.req.raw, handle)).headers);
 
-  const problem = await checkPassword(c.env, c.req.raw, form.get('password'));
+  const person = await checkPassword(c.env, c.req.raw, form.get('password'));
   // The address still holds the app's request, so the page can be shown again.
-  if (problem) return show(c.env, new Request(c.req.url, { headers: c.req.raw.headers }), problem);
+  if (typeof person === 'string') return show(c.env, new Request(c.req.url, { headers: c.req.raw.headers }), person);
 
-  const canChange = form.get('access') === 'change';
+  const canChange = form.get('access') === 'change' && person.role !== 'viewer';
   const { request, headers } = await oauth.approveConsent(c.req.raw, handle, { scope: canChange ? [VIEW, CHANGE] : [VIEW] });
   const app = await oauth.describeConsent(request);
   const { redirectTo } = await oauth.completeAuthorization({
     request,
     userId: MERCHANT,
     scope: request.scope,
-    metadata: { name: app.clientName, host: app.redirectHost, canChange } satisfies Connection,
-    props: {},
+    metadata: { name: app.clientName, host: app.redirectHost, canChange, member: person.id, person: `${person.name}, ${ROLES[person.role].name}` } satisfies Connection,
+    props: { member: person.id, app: app.clientName } satisfies ConnectedBy,
   });
   headers.set('Location', redirectTo);
   return go(headers);
 });
 
 /** Adds `/mcp` and its login to the site. */
-export function withMcp(site: Hono<{ Bindings: Env }>, build: (env: Env, canChange: boolean) => McpServer): ExportedHandler<Env> {
+export function withMcp(site: Hono<{ Bindings: Env }>, build: (env: Env, canChange: boolean, by: ConnectedBy) => McpServer): ExportedHandler<Env> {
   const providerFor = (origin: string) => new OAuthProvider<Env>({
     resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin] },
     apiRoute: '/mcp',
     apiHandler: {
-      fetch: (request, env, ctx) => createMcpHandler(() => build(env, (ctx as OAuthResourceContext<unknown>).auth.scope.includes(CHANGE))).fetch(request),
+      fetch: (request, env, ctx) => createMcpHandler(() => build(env, (ctx as OAuthResourceContext<unknown>).auth.scope.includes(CHANGE), (ctx.props ?? {}) as ConnectedBy)).fetch(request),
     },
     defaultHandler: { fetch: (request, env, ctx) => site.fetch(request, env, ctx) },
     authorizeEndpoint: '/authorize',

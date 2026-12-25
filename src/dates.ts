@@ -33,3 +33,6 @@ export function openDates(now: number): string[] {
   }
   return dates;
 }
+
+/** Midnight in India at the start of the last `days` days. Today is the last of them. Every report starts here, so their figures agree. */
+export const daysStart = (days: number, now = Date.now()): number => Date.parse(`${istDate(now, 1 - days)}T00:00:00+05:30`);

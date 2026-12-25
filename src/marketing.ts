@@ -1,5 +1,5 @@
 /**
- * The whole shop as one Durable Object: `Store` plus customers, campaigns, coupons and WhatsApp messages.
+ * `Store` plus customers, campaigns, coupons and WhatsApp messages. `Shop` in team.ts adds the people who work here.
  *
  * Who gets what: a sample customer never gets anything, a shopper sees an offer in the shop,
  * and WhatsApp is only for people who wrote to the shop's number first.
@@ -7,7 +7,7 @@
 
 import { chooseProducts } from './advice.ts';
 import { productById, searchProducts, type CartLine } from './catalogue.ts';
-import { istDate } from './dates.ts';
+import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
 import { couponOff, fill, GROUPS, health, ideas, messageProblem, money, people, productFor, safePercent, type Group, type Idea, type Person } from './growth.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
@@ -50,13 +50,13 @@ const NEWS: Partial<Record<OrderStatus, string>> = {
 };
 const STEP: Record<OrderStatus, string> = { new: 'is waiting to be packed', packed: 'is packed', shipped: 'is out for delivery', delivered: 'was delivered', failed: 'could not be delivered yet', returned: 'went back to the shop', cancelled: 'was cancelled' };
 
-export class Shop extends Store {
+export class Marketing extends Store {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql.exec(SCHEMA);
   }
 
-  private rows = (query: string, ...values: SqlStorageValue[]) => this.sql.exec(query, ...values).toArray() as Row[];
+  protected rows = (query: string, ...values: SqlStorageValue[]) => this.sql.exec(query, ...values).toArray() as Row[];
   private site = () => this.get('site') ?? '';
 
   /** Links in messages need the shop's address. */
@@ -353,11 +353,11 @@ export class Shop extends Store {
   // Money
 
   money(days: number) {
-    const now = Date.now();
-    const orders = this.ordersSince(now - days * 2 * DAY);
+    const start = daysStart(days);
+    const orders = this.ordersSince(daysStart(days * 2));
     const products = this.products();
-    const current = money(orders.filter(({ at }) => at >= now - days * DAY), products);
-    return { ...current, before: money(orders.filter(({ at }) => at < now - days * DAY), products).total };
+    const current = money(orders.filter(({ at }) => at >= start), products);
+    return { ...current, before: money(orders.filter(({ at }) => at < start), products).total };
   }
 
   health(days: number) {

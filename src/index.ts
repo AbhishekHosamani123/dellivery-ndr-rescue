@@ -1,9 +1,10 @@
 /** HTTP routes: test hooks, customer chat, ops console and the TMS webhook. */
 
 import { Hono, type Context } from 'hono';
-import { getSignedCookie, setSignedCookie } from 'hono/cookie';
+import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import type { Policy } from './agent.ts';
-import { answerMerchant, chooseProducts, writeOffer } from './advice.ts';
+import { describe } from './activity.ts';
+import { chooseProducts, writeOffer } from './advice.ts';
 import { productById, type CartLine } from './catalogue.ts';
 import type { Env } from './desk.ts';
 import { sha256 } from './hash.ts';
@@ -11,11 +12,13 @@ import { GROUPS, type Group } from './growth.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { authorize, checkPassword, connections, MERCHANT, withMcp } from './connect.ts';
 import { mcpServer } from './mcp.ts';
+import { isGrouping } from './reports.ts';
+import { may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
 import type { ProductChange } from './shop.ts';
 import { connect, disconnect, linkStatus, readWebhook, send, webhookKey } from './whatsapp.ts';
 
 export { Desk } from './desk.ts';
-export { Shop } from './marketing.ts';
+export { Shop } from './team.ts';
 
 type App = { Bindings: Env };
 const app = new Hono<App>();
@@ -196,22 +199,46 @@ app.post('/api/shop/ask', async (c) => {
 
 app.post('/api/login', async (c) => {
   const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: '' }));
-  const problem = await checkPassword(c.env, c.req.raw, password);
-  if (problem) return c.json({ error: problem }, 401);
+  const actor = await checkPassword(c.env, c.req.raw, password);
+  if (typeof actor === 'string') return c.json({ error: actor }, 401);
   const expires = Date.now() + SESSION_HOURS * 3_600_000;
-  await setSignedCookie(c, 'session', String(expires), c.env.SESSION_SECRET, {
+  await setSignedCookie(c, 'session', `${expires}.${actor.id}`, c.env.SESSION_SECRET, {
     httpOnly: true, secure: new URL(c.req.url).protocol === 'https:', sameSite: 'Strict', path: '/', maxAge: SESSION_HOURS * 3600,
   });
   return c.json({ ok: true });
 });
 
-/** Everything the merchant can do. The dashboard reaches it with the login cookie, an AI app through `/mcp`. */
-const ops = new Hono<App>();
+app.post('/api/logout', (c) => {
+  deleteCookie(c, 'session', { path: '/' });
+  return c.json({ ok: true });
+});
+
+/** Everything the team can do. The dashboard reaches it with the login cookie, an AI app through `/mcp`. */
+type Ops = { Bindings: Env & { ACTOR?: Pick<Actor, 'id' | 'app'> }; Variables: { actor: Actor } };
+const ops = new Hono<Ops>();
 
 app.use('/api/ops/*', async (c, next) => {
-  const expires = await getSignedCookie(c, c.env.SESSION_SECRET, 'session');
-  if (!expires || Number(expires) < Date.now()) return c.json({ error: 'Please log in.' }, 401);
+  const [expires, id] = ((await getSignedCookie(c, c.env.SESSION_SECRET, 'session')) || '').split('.');
+  if (!id || !(Number(expires) > Date.now())) return c.json({ error: 'Please log in.' }, 401);
+  c.set('actor' as never, { id } as never);
   await next();
+});
+
+/** Checks the person's role on every request, and writes down what was changed. */
+ops.use('*', async (c, next) => {
+  const known = c.env.ACTOR ?? (c.get('actor') as Actor | undefined);
+  const person = known && (await shop(c.env).member(known.id));
+  if (!person) return c.json({ error: 'Please log in.' }, 401);
+  const actor: Actor = { ...person, app: known.app };
+  const path = c.req.path.replace(/^\/api\/ops/, '');
+  if (!may(actor.role, c.req.method, path)) return c.json({ error: `Your role (${ROLES[actor.role].name}) cannot do this.` }, 403);
+  c.set('actor', actor);
+  await next();
+  if (c.req.method === 'GET' || !c.res.ok) return;
+  const sent = (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
+  if (path === '/orders/bulk') sent.ids = ((await c.res.clone().json()) as { moved: string[] }).moved; // Some may have been refused.
+  const done = describe(c.req.method, path, sent);
+  if (done) await shop(c.env).log(actor, ...done);
 });
 
 ops.get('/metrics', async (c) => c.json(await (await mainDesk(c.env)).metrics()));
@@ -249,7 +276,7 @@ ops.post('/conversations/:id/remind', async (c) => {
 });
 
 ops.post('/conversations/:id/messages', async (c) => {
-  const text = await readText(c);
+  const text = await readText(c as unknown as Context<App>);
   if (!text) return c.json({ error: 'Please type a message.' }, 400);
   const sent = await (await mainDesk(c.env)).sendAsOps(c.req.param('id'), text);
   return sent ? c.json({ ok: true }) : c.json({ error: 'Take over the chat first. Customers who opted out cannot be messaged.' }, 409);
@@ -272,29 +299,48 @@ ops.put('/brands/:brand', async (c) => {
 
 // Merchant dashboard: sales, orders and products
 
-/** Adds how each rescue chat is going. */
+/** Adds how each rescue chat is going, who does the order, and notes. */
 async function withRescue(env: Env, orders: ShopOrder[]) {
   const chats = orders.flatMap((order) => order.chat ?? []);
+  const extras = await shop(env).extras(orders.map(({ id }) => id));
   const outcomes: Record<string, { status: string; rescued: boolean }> = chats.length ? await (await mainDesk(env)).outcomes(chats) : {};
-  return orders.map((order) => ({ ...order, rescue: (order.chat && outcomes[order.chat]) || null, next: NEXT[order.status] }));
+  return orders.map((order) => ({ ...order, ...extras[order.id], rescue: (order.chat && outcomes[order.chat]) || null, next: NEXT[order.status] }));
 }
 
-const daysIn = (c: Context<App>) => ([7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30);
+const daysIn = (c: Context<Ops>) => ([7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30);
 
 ops.get('/overview', async (c) => {
-  const [report, rescue, health] = await Promise.all([shop(c.env).overview(daysIn(c)), mainDesk(c.env).then((desk) => desk.metrics()), shop(c.env).health(daysIn(c))]);
-  return c.json({ ...report, health, needsOps: rescue.needsOps });
+  const store = shop(c.env);
+  const days = daysIn(c);
+  const [report, rescue, health, daily] = await Promise.all([store.overview(days), mainDesk(c.env).then((desk) => desk.metrics()), store.health(days), store.daily(days)]);
+  return c.json({ ...report, health, needsOps: rescue.needsOps, rescued: rescue.rescued, contacted: rescue.contacted, daily });
 });
 
+/** Reads the same filters for the list and its download. */
+function orderFilter(c: Context<Ops>) {
+  const { status, q, view, who, sort, up } = c.req.query();
+  return { status, q, view, member: who === 'me' ? c.get('actor').id : who, sort, up: up === '1' };
+}
+
 ops.get('/orders', async (c) => {
-  const { status, q, page } = c.req.query();
-  const list = await shop(c.env).orders({ status, q, page: Math.max(1, Number(page) || 1) });
-  return c.json({ ...list, rows: await withRescue(c.env, list.rows) });
+  const store = shop(c.env);
+  const [list, views] = await Promise.all([store.orders({ ...orderFilter(c), page: Math.max(1, Number(c.req.query('page')) || 1) }), store.viewCounts()]);
+  return c.json({ ...list, views, rows: await withRescue(c.env, list.rows) });
+});
+
+/** Packs or assigns many orders at once. */
+ops.post('/orders/bulk', async (c) => {
+  const { ids, status, member } = await body(c);
+  const list = Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string'))].slice(0, 100) : [];
+  if (!list.length) return c.json({ error: 'Choose at least one order.' }, 400);
+  if (typeof member === 'string') return (await shop(c.env).assign(list, member)) ? c.json({ moved: list, refused: [] }) : c.json({ error: 'This person is not in the team.' }, 400);
+  if (!['packed', 'shipped', 'delivered'].includes(String(status))) return c.json({ error: 'Choose packed, shipped or delivered.' }, 400);
+  const result = await shop(c.env).moveMany(list, status as OrderStatus);
+  return result.moved.length ? c.json(result) : c.json({ error: 'None of these orders can take this step now.' }, 409);
 });
 
 ops.get('/orders.csv', async (c) => {
-  const { status, q } = c.req.query();
-  const { rows } = await shop(c.env).orders({ status, q, all: true });
+  const { rows } = await shop(c.env).orders({ ...orderFilter(c), all: true });
   const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
   const table = rows.map((order) => [order.id, new Date(order.at).toISOString(), order.name, order.city,
     order.lines.map((line) => `${productById(line.id)?.name} x ${line.qty}`).join('; '), order.total, order.status, order.sample ? 'yes' : 'no']);
@@ -313,7 +359,14 @@ ops.post('/orders/:id/status', async (c) => {
   return order ? c.json((await withRescue(c.env, [order]))[0]) : c.json({ error: 'The order has moved on. Please check it again.' }, 409);
 });
 
-ops.post('/orders/:id/fail', failDelivery);
+ops.post('/orders/:id/fail', (c) => failDelivery(c as unknown as Context<App>));
+
+ops.post('/orders/:id/notes', async (c) => {
+  const text = await readText(c as unknown as Context<App>);
+  if (!text) return c.json({ error: 'Please type a note.' }, 400);
+  const { name, app } = c.get('actor');
+  return (await shop(c.env).addNote(c.req.param('id'), app ? `${name}, with ${app}` : name, text)) ? c.json({ ok: true }, 201) : c.json({ error: 'No such order.' }, 404);
+});
 
 ops.get('/products', async (c) => {
   const [products, sold] = await Promise.all([shop(c.env).products(), shop(c.env).sold()]);
@@ -336,32 +389,11 @@ ops.put('/samples', async (c) => {
   return c.json({ ok: true });
 });
 
-ops.post('/ask', async (c) => {
-  const question = await readText(c);
-  if (!question) return c.json({ error: 'Please type a question.' }, 400);
-  if (!(await shop(c.env).allow('advice'))) return c.json({ error: 'Too many questions this hour. Please try later.' }, 429);
-  const store = shop(c.env);
-  const [report, products, sold, rescue, money, groups, campaigns] = await Promise.all([
-    store.overview(30), store.products(), store.sold(), mainDesk(c.env).then((desk) => desk.metrics()), store.money(30), store.suggestions(), store.campaigns(),
-  ]);
-  const growth = [
-    `Last 30 days: profit after product costs and returns Rs ${Math.round(money.total.profit)}, discounts Rs ${Math.round(money.total.discounts)}, ${money.total.returns} returns that cost Rs ${money.total.lost}.`,
-    `Most profitable: ${money.products.slice(0, 3).map(({ name, profit }) => `${name} Rs ${Math.round(profit)}`).join(', ')}.`,
-    `Customer groups: ${groups.map((group) => `${group.name} ${group.people}`).join(', ')}.`,
-    `Campaigns running: ${campaigns.filter(({ status }) => status === 'running').map((one) => `${GROUPS[one.group].name}, ${one.percent}% off, ${one.orders} orders`).join('; ') || 'none'}.`,
-  ].join('\n');
-  try {
-    return c.json({ text: await answerMerchant(c.env.AI, question, report, products, sold, rescue, growth) });
-  } catch {
-    return c.json({ error: 'The AI did not answer. Please try again.' }, 502);
-  }
-});
-
 // Customers, campaigns, coupons, money and ideas
 
 const isGroup = (value: unknown): value is Group => typeof value === 'string' && Object.hasOwn(GROUPS, value);
 const whole = (value: unknown, from: number, to: number): value is number => Number.isInteger(value) && (value as number) >= from && (value as number) <= to;
-const body = async (c: Context<App>) => (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
+const body = async (c: Context<Ops>) => (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
 
 ops.get('/customers', async (c) => {
   const { group, q, page } = c.req.query();
@@ -375,18 +407,28 @@ ops.get('/customers/:id', async (c) => {
 
 ops.get('/campaigns', async (c) => {
   const store = shop(c.env);
-  const [suggestions, campaigns, phone] = await Promise.all([store.suggestions(), store.campaigns(), store.shopPhone()]);
-  return c.json({ suggestions, campaigns, whatsapp: !!phone });
+  const [suggestions, campaigns, proposals, phone] = await Promise.all([store.suggestions(), store.campaigns(), store.proposals(), store.shopPhone()]);
+  return c.json({ suggestions, campaigns, proposals, whatsapp: !!phone });
 });
 
 ops.post('/campaigns', async (c) => {
-  const { group, percent, message, whatsapp, starts, days = 3 } = await body(c);
+  const { group, percent, message, whatsapp, starts, days = 3, propose } = await body(c);
   if (!isGroup(group) || !whole(percent, 1, 50) || !whole(days, 1, 30)) return c.json({ error: 'Choose a group, a discount from 1% to 50%, and 1 to 30 days.' }, 400);
   if (starts !== undefined && !whole(starts, Date.now() - 60_000, Date.now() + 30 * 86_400_000)) return c.json({ error: 'Choose a start in the next 30 days.' }, 400);
   const store = shop(c.env);
   await store.setSite(new URL(c.req.url).origin);
-  const made = await store.startCampaign({ group, percent, message: typeof message === 'string' ? message.trim() : GROUPS[group].message, whatsapp: whatsapp === true, starts, days });
+  const input = { group, percent, message: typeof message === 'string' ? message.trim() : GROUPS[group].message, whatsapp: whatsapp === true, starts, days };
+  const { name, app } = c.get('actor');
+  const made = propose === true ? await store.propose(input, name, app ?? null) : await store.startCampaign(input);
   return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made, 201);
+});
+
+ops.post('/campaigns/proposals/:id', async (c) => {
+  const { yes } = await body(c);
+  if (typeof yes !== 'boolean') return c.json({ error: 'Say yes or no.' }, 400);
+  await shop(c.env).setSite(new URL(c.req.url).origin);
+  const made = await shop(c.env).decide(Number(c.req.param('id')), yes, c.get('actor').name);
+  return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made);
 });
 
 ops.post('/campaigns/write', async (c) => {
@@ -491,11 +533,81 @@ app.post('/api/webhooks/whatsapp', async (c) => {
   return c.json({ ok: true });
 });
 
-// AI apps that are connected through MCP
+// The team, tasks, activity and reports
 
-ops.get('/connections', async (c) => c.json(await connections(c.env)));
+/** What every page of the dashboard needs: who is logged in, and what waits. */
+ops.get('/me', async (c) => {
+  const actor = c.get('actor');
+  const business = may(actor.role, 'GET', '/campaigns');
+  const store = shop(c.env);
+  const [{ counts }, rescue, proposals, apps] = await Promise.all([store.orders({}), mainDesk(c.env).then((desk) => desk.metrics()), business ? store.proposals() : [], connectionsOf(c.env, actor)]);
+  return c.json({ actor, counts, needsOps: rescue.needsOps, proposals: proposals.filter(({ state }) => state === 'waiting').length, apps: apps.map(({ name, canChange }) => ({ name, canChange })) });
+});
+
+ops.get('/tasks', async (c) => {
+  const store = shop(c.env);
+  const [rescue, failed] = await Promise.all([mainDesk(c.env).then((desk) => desk.metrics()), store.orders({ status: 'failed', all: true })]);
+  const again = (await withRescue(c.env, failed.rows.filter(({ chat }) => chat).slice(0, 100))).filter((order) => order.rescue?.rescued).map(({ id }) => id);
+  return c.json(await store.tasks({ chats: rescue.needsOps, again, business: may(c.get('actor').role, 'GET', '/campaigns') }));
+});
+
+ops.post('/tasks', async (c) => {
+  const { title, detail, member, urgent, due } = await body(c);
+  const name = typeof title === 'string' ? title.trim() : '';
+  if (!name || name.length > 120) return c.json({ error: 'Give the task a name of 120 letters at most.' }, 400);
+  if (due !== undefined && due !== null && !whole(due, 0, 4_102_444_800_000)) return c.json({ error: 'Choose a valid day.' }, 400);
+  const made = await shop(c.env).addTodo({ title: name, detail: typeof detail === 'string' ? detail.trim().slice(0, 500) : '', member: typeof member === 'string' && member ? member : null, by: c.get('actor').name, urgent: urgent === true, due: (due as number | undefined) ?? null });
+  return typeof made === 'string' ? c.json({ error: made }, 400) : c.json(made, 201);
+});
+
+ops.post('/tasks/:key/done', async (c) => ((await shop(c.env).finishTodo(Number(c.req.param('key').replace('todo-', '')), c.get('actor').name)) ? c.json({ ok: true }) : c.json({ error: 'This task is done already, or it finishes by itself when the work is done.' }, 409)));
+
+ops.post('/tasks/:key/skip', async (c) => {
+  const { skip } = await body(c);
+  if (skip === false) await shop(c.env).unskipTask(c.req.param('key'));
+  else await shop(c.env).skipTask(c.req.param('key').slice(0, 60), c.get('actor').name);
+  return c.json({ ok: true });
+});
+
+const isRole = (role: unknown): role is Role => typeof role === 'string' && role !== 'owner' && Object.hasOwn(ROLES, role);
+
+ops.get('/team', async (c) => c.json(await shop(c.env).team()));
+
+ops.post('/team', async (c) => {
+  const { name, role } = await body(c);
+  const clean = typeof name === 'string' ? name.trim() : '';
+  if (!clean || clean.length > 40 || !isRole(role)) return c.json({ error: 'Type a name of 40 letters at most, and choose a role.' }, 400);
+  const made = await shop(c.env).addMember(clean, role);
+  return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made, 201);
+});
+
+ops.put('/team/:id', async (c) => {
+  const { role } = await body(c);
+  if (!isRole(role)) return c.json({ error: 'Choose a role.' }, 400);
+  return (await shop(c.env).changeMember(c.req.param('id'), role)) ? c.json({ ok: true }) : c.json({ error: 'No such person.' }, 404);
+});
+
+ops.delete('/team/:id', async (c) => {
+  for (const one of await connections(c.env)) if (one.member === c.req.param('id')) await c.env.OAUTH_PROVIDER.revokeGrant(one.id, MERCHANT);
+  return (await shop(c.env).removeMember(c.req.param('id'))) ? c.json({ ok: true }) : c.json({ error: 'No such person.' }, 404);
+});
+
+ops.get('/activity', async (c) => c.json(await shop(c.env).activity({ who: c.req.query('who'), page: Math.max(1, Number(c.req.query('page')) || 1) })));
+
+ops.get('/report', async (c) => {
+  const { by, days = '30', city, status, product } = c.req.query();
+  if (!isGrouping(by) || !whole(Number(days), 1, 180)) return c.json({ error: 'Choose a grouping, and 1 to 180 days.' }, 400);
+  return c.json(await shop(c.env).report({ by, days: Number(days), city, status, product }));
+});
+
+// AI apps that are connected through MCP. The owner sees all of them, others only their own.
+
+const connectionsOf = async (env: Env, actor: Actor) => (await connections(env)).filter(({ member }) => actor.role === 'owner' || member === actor.id);
+
+ops.get('/connections', async (c) => c.json(await connectionsOf(c.env, c.get('actor'))));
 
 ops.delete('/connections/:id', async (c) => {
+  if (!(await connectionsOf(c.env, c.get('actor'))).some(({ id }) => id === c.req.param('id'))) return c.json({ error: 'No such connection.' }, 404);
   await c.env.OAUTH_PROVIDER.revokeGrant(c.req.param('id'), MERCHANT);
   return c.json({ ok: true });
 });
@@ -510,4 +622,8 @@ app.post('/api/webhooks/tms', async (c) => {
   return c.json({ ok: true });
 });
 
-export default withMcp(app, (env, canChange) => mcpServer((path, init) => ops.request(path, init, env), canChange));
+/** An AI app works with the role of the person who connected it. The role is read again on every call. */
+export default withMcp(app, (env, canChange, { member = OWNER.id, app: name = 'an AI app' }) => {
+  const asPerson = Object.assign(Object.create(env) as Ops['Bindings'], { ACTOR: { id: member, app: name } });
+  return mcpServer((path, init) => ops.request(path, init, asPerson), canChange);
+});

@@ -1,5 +1,5 @@
 /**
- * The shop's products, stock and orders. `Shop` in marketing.ts adds customers and campaigns, and is the Durable Object that runs.
+ * The shop's products, stock and orders. marketing.ts adds customers and campaigns, and team.ts the people who work here.
  *
  * It also makes sample orders, so the dashboard has something to show. They are
  * marked as samples everywhere and can be switched off.
@@ -33,6 +33,15 @@ CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, at INTEGER, status TEXT,
 CREATE INDEX IF NOT EXISTS orders_at ON orders (at);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 `;
+
+/** Ready-made order lists. The text goes into SQL, so it never comes from a request. */
+const OPEN = `status IN ('new', 'packed', 'shipped', 'failed')`;
+const VIEWS: Record<string, string> = {
+  late: `status IN ('new', 'packed') AND at < unixepoch() * 1000 - 86400000`,
+  free: `${OPEN} AND id NOT IN (SELECT order_id FROM assigned)`,
+  big: `${OPEN} AND json_extract(data, '$.total') >= 2000`,
+  real: 'sample = 0',
+};
 
 export interface ProductChange { price?: number; stock?: number; cost?: number; hidden?: boolean }
 export interface Discount { code: string; percent: number }
@@ -132,10 +141,16 @@ export class Store extends DurableObject<Env> {
     return order;
   }
 
-  orders({ status, q, page = 1, all = false }: { status?: string; q?: string; page?: number; all?: boolean }) {
+  /** `view` is one of VIEWS, and `member` is who an order is assigned to. */
+  orders({ status, q, page = 1, all = false, view, member, sort, up }: { status?: string; q?: string; page?: number; all?: boolean; view?: string; member?: string; sort?: string; up?: boolean }) {
     this.addSamples();
     const where = ['sample <= ?', 'instr(search, ?) > 0'];
     const values: SqlStorageValue[] = [this.samplesOn() ? 1 : 0, (q ?? '').trim().toLowerCase()];
+    if (member) {
+      where.push('id IN (SELECT order_id FROM assigned WHERE member = ?)');
+      values.push(member);
+    }
+    if (view && Object.hasOwn(VIEWS, view)) where.push(VIEWS[view]);
     const counts = Object.fromEntries(this.sql.exec(`SELECT status, COUNT(*) AS n FROM orders WHERE ${where.join(' AND ')} GROUP BY status`, ...values)
       .toArray().map((row) => [row.status as string, row.n as number]));
     if (status) {
@@ -143,10 +158,15 @@ export class Store extends DurableObject<Env> {
       values.push(status);
     }
     const rows = this.sql.exec(
-      `SELECT data FROM orders WHERE ${where.join(' AND ')} ORDER BY at DESC LIMIT ? OFFSET ?`, ...values, all ? 5000 : PAGE_SIZE, (page - 1) * PAGE_SIZE,
+      `SELECT data FROM orders WHERE ${where.join(' AND ')} ORDER BY ${sort === 'total' ? `json_extract(data, '$.total')` : 'at'} ${up ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`, ...values, all ? 5000 : PAGE_SIZE, (page - 1) * PAGE_SIZE,
     ).toArray().map((row) => JSON.parse(row.data as string) as ShopOrder);
     const total = status ? counts[status] ?? 0 : Object.values(counts).reduce((sum, n) => sum + n, 0);
     return { rows, counts, total, pageSize: PAGE_SIZE };
+  }
+
+  /** How many orders each view has. */
+  viewCounts(): Record<string, number> {
+    return Object.fromEntries(Object.entries(VIEWS).map(([view, where]) => [view, this.sql.exec(`SELECT COUNT(*) AS n FROM orders WHERE sample <= ? AND ${where}`, this.samplesOn() ? 1 : 0).one().n as number]));
   }
 
   // Reports
@@ -170,14 +190,15 @@ export class Store extends DurableObject<Env> {
       if (['delivered', 'returned', 'failed'].includes(order.status)) total.ended++;
       if (order.status === 'delivered') total.delivered++;
       if (NOT_A_SALE.includes(order.status)) continue;
-      day.sales += order.total;
+      const paid = order.subtotal - (order.discount ?? 0); // Delivery and cash fees are not sales.
+      day.sales += paid;
       day.orders++;
-      total.sales += order.total;
+      total.sales += paid;
       total.orders++;
       if (!current) continue;
       for (const { id, qty, price } of order.lines) {
         const one = sold.get(id) ?? { units: 0, sales: 0 };
-        sold.set(id, { units: one.units + qty, sales: one.sales + qty * price });
+        sold.set(id, { units: one.units + qty, sales: one.sales + (qty * price * paid) / (order.subtotal || 1) });
       }
     }
     const all = [...perDay.values()];
@@ -188,8 +209,8 @@ export class Store extends DurableObject<Env> {
       days: all.slice(days).map((day, index) => ({ ...day, before: all[index].sales })),
       totals: { before: totals[0], now: totals[1] },
       counts,
-      kinds: [...kinds].map(([kind, sales]) => ({ kind, sales })).sort((a, b) => b.sales - a.sales),
-      best: [...sold].map(([id, one]) => ({ id, name: productById(id)!.name, ...one })).sort((a, b) => b.sales - a.sales).slice(0, 5),
+      kinds: [...kinds].map(([kind, sales]) => ({ kind, sales: Math.round(sales) })).sort((a, b) => b.sales - a.sales),
+      best: [...sold].map(([id, one]) => ({ id, name: productById(id)!.name, units: one.units, sales: Math.round(one.sales) })).sort((a, b) => b.sales - a.sales).slice(0, 5),
       lowStock: this.products().filter((product) => !product.hidden && product.stock <= LOW_STOCK).map(({ id, name, stock }) => ({ id, name, stock })),
       samples: this.samplesOn(),
     };

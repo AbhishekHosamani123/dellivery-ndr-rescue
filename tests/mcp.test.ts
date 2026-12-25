@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mcpServer, showDelivery } from '../src/mcp.ts';
+import { SKILLS } from '../src/skills.ts';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
@@ -20,11 +21,35 @@ async function ask(canChange: boolean, method: string, params: object, answer: (
 describe('tools for AI apps', () => {
   it('shows only reading tools to an app that may only look', async () => {
     const { tools } = (await ask(false, 'tools/list', {})).result;
-    expect(tools.length).toBe(12);
+    expect(tools.length).toBe(22);
     expect(tools.every((tool: any) => tool.annotations.readOnlyHint)).toBe(true);
     const all = (await ask(true, 'tools/list', {})).result.tools;
-    expect(all.length).toBe(25);
-    expect(all.filter((tool: any) => tool.annotations.destructiveHint).map((tool: any) => tool.name)).toEqual(expect.arrayContaining(['send_message', 'start_campaign']));
+    expect(all.length).toBe(46);
+    expect(all.filter((tool: any) => tool.annotations.destructiveHint).map((tool: any) => tool.name)).toEqual(expect.arrayContaining(['send_message', 'approve_campaign', 'move_orders']));
+  });
+  it('saves a campaign without starting it, and starts it only when it is approved', async () => {
+    const made = await ask(true, 'tools/call', { name: 'create_campaign', arguments: { group: 'cart', percent: 10 } });
+    expect(made.calls).toEqual([{ path: '/campaigns', method: 'POST', body: { group: 'cart', percent: 10, propose: true } }]);
+    const approved = await ask(true, 'tools/call', { name: 'approve_campaign', arguments: { proposal_id: 7 } });
+    expect(approved.calls).toEqual([{ path: '/campaigns/proposals/7', method: 'POST', body: { yes: true } }]);
+  });
+  it('gives every skill as a prompt, and names only tools that exist', async () => {
+    const { prompts } = (await ask(true, 'prompts/list', {})).result;
+    expect(prompts.map(({ name }: any) => name).sort()).toEqual(SKILLS.map(({ id }) => id).sort());
+    const names = (await ask(true, 'tools/list', {})).result.tools.map((tool: any) => tool.name);
+    const looking = (await ask(false, 'tools/list', {})).result.tools.map((tool: any) => tool.name);
+    for (const { steps, changes } of SKILLS) {
+      for (const [tool] of steps.join(' ').matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)) {
+        if (tool !== 'needs_ops') expect(changes ? names : looking).toContain(tool);
+      }
+    }
+  });
+  it('shows customers and orders without names', async () => {
+    const people = await ask(false, 'tools/call', { name: 'list_customers', arguments: {} }, () => Response.json({ total: 1, everyone: 1, groups: {}, rows: [{ id: 'x-1', name: 'Asha Rao', city: 'Pune', orders: 2, spent: 900, last: 0 }] }));
+    expect(people.result.content[0].text).toContain('Pune');
+    expect(people.result.content[0].text).not.toMatch(/Asha|x-1/);
+    const order = await ask(false, 'tools/call', { name: 'get_order', arguments: { order_id: 'SH-1' } }, () => Response.json({ id: 'SH-1', at: 0, name: 'Asha Rao', customer: 'x-1', city: 'Pune', lines: [], history: [], notes: [{ name: 'Priya', text: 'Asha wants it late, 9876543210', at: 0 }] }));
+    expect(order.result.content[0].text).not.toMatch(/Asha|x-1|9876543210/);
   });
   it('refuses a change from an app that may only look', async () => {
     const { calls, result, error } = await ask(false, 'tools/call', { name: 'change_product', arguments: { product_id: 'linen-shirt', price: 1 } });
