@@ -236,8 +236,9 @@ export class Desk extends DurableObject<Env> {
       const awb = row.awb as string;
       const before = c.status;
       const replies = await respond(c, text, this.toolsFor(id, awb));
+      // First stop, then answer: stopping drops every message that still waits, and our answer must not be one of them.
+      if (c.status === 'opted_out' && before !== 'opted_out') await this.rememberOptOut(id, awb);
       for (const reply of replies) this.say(id, 'agent', reply);
-      if (c.status === 'opted_out' && before !== 'opted_out') await this.rememberOptOut(awb);
       this.saveState(id, c);
       if (c.status !== before) this.log(awb, `CONVERSATION_${c.status.toUpperCase()}`);
       this.report(awb, before, c);
@@ -688,8 +689,13 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT INTO events (awb, at, kind, detail) VALUES (?, ?, ?, ?)', awb, Date.now(), kind, detail);
   }
 
-  private async rememberOptOut(awb: string): Promise<void> {
-    this.sql.exec('INSERT OR IGNORE INTO opted_out (customer) VALUES (?)', await customerId(this.savedEvent(awb)!));
+  /** One STOP is enough: it also ends the shop's offers on WhatsApp. */
+  private async rememberOptOut(id: string, awb: string): Promise<void> {
+    const event = this.savedEvent(awb)!;
+    this.sql.exec('INSERT OR IGNORE INTO opted_out (customer) VALUES (?)', await customerId(event));
+    const linked = this.first('SELECT phone FROM phones WHERE conversation_id = ?', id)?.phone as string | undefined;
+    const phones = new Set([event.customer.phone, linked].filter((phone) => phone && /^\+?[\d ()-]{10,}$/.test(phone)) as string[]);
+    await Promise.all([...phones].map((phone) => this.shop.stopFor(phone))).catch((problem) => console.error('Could not tell the shop about a STOP', problem));
   }
 }
 
