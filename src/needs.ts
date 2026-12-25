@@ -92,7 +92,7 @@ const GROUPS = vocabulary<Product['group']>([
 ]);
 const GENDERS = vocabulary<'women' | 'men'>([
   ['women', "women'?s?|woman|lady|ladies|girls?|female|wife|girlfriend|mother|mom|mum|mummy|sister|daughter|aunty?|grandmother|for her|ladki|ladkiyon|biwi|patni|behen|beti", 'महिला|औरत|लड़क[िी]|पत्नी|बीवी|मां|मम्मी|बहन|बेटी|பெண்|மனைவி|அம்மா|தங்கை|அக்கா|மகள்'],
-  ['men', "men'?s?|man|gents|boys?|male|husband|boyfriend|father|dad|papa|brother|son|uncle|grandfather|for him|ladka|ladke|pati|bhai k[eo]", 'पुरुष|आदमी|मर्द|लड़क|पति|पापा|पिता|भाई (?:के|को)|बेटे|ஆண்(?!டு)|கணவ|அப்பா|அண்ணன்|தம்பி|மகன்'],
+  ['men', "men'?s?|man|gents|boys?|male|husband|boyfriend|father|dad|papa|brother|son|uncle|grandfather|for him|ladka|ladke|pati|bhai k[eo]", 'पुरुष|आदमी|मर्द|लड़क|पति|पापा|पिता|भाई (?:के|को)|बेटे|ஆண(?!்ட)|கணவ|அப்பா|அண்ணன்|தம்பி|மகன்'],
 ]);
 /** The keys are the words that products use in `occasions`. */
 const OCCASIONS = vocabulary([
@@ -115,7 +115,7 @@ const SORTS = vocabulary<Sort>([
   ['off', 'biggest discounts?|highest discounts?|most off|best deals?', 'सबसे ज्यादा छूट|அதிக தள்ளுபடி'],
   ['rated', '(?:best|top|highest)[ -]?(?:rated|ratings?|reviewed|reviews?)', 'सबसे अच्छी रेटिंग|சிறந்த ரேட்டிங்'],
   ['new', "newest|latest|new arrivals?|what'?s new|sabse nay[aei]|kya naya", 'सबसे (?:नय|नई)|नया क्या|புதிதாக'],
-  ['cheap', 'cheap(?:est)?|lowest prices?|least expensive|low budget|sast[aei]', 'सस्त|மலிவ|குறைந்த விலை|விலை குறைந்த'],
+  ['cheap', 'cheap(?:er|est)?|lowest prices?|least expensive|low budget|sast[aei]', 'सस्त|மலிவ|குறைந்த விலை|விலை குறைந்த'],
 ]);
 
 /** "Not black or red", "black bag nahi", "काला बैग नहीं". */

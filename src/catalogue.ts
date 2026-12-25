@@ -120,21 +120,21 @@ export function priceCart(lines: CartLine[], products: Product[] = PRODUCTS, dis
 }
 
 /** Every shirt has these words, so they do not make one a better match than another. */
-const COMMON = ['shirt', 'tee', 'jean', 'dress', 'jacket', 'shoe', 'sneaker', 'bag', 'watch'];
+export const COMMON = ['shirt', 'tee', 'jean', 'dress', 'jacket', 'shoe', 'sneaker', 'bag', 'watch'];
 const discount = ({ price, was }: Product) => 1 - price / was;
 
 /** The products that fit the needs, the best match first. `ratings` holds average stars by product id. */
-export function findProducts(products: Product[], needs: Needs, ratings = new Map<string, number>()): Product[] {
+export function findProducts<P extends Product>(products: P[], needs: Needs, ratings = new Map<string, number>()): P[] {
   const matches = ({ name }: Product) => wordsOf(name).filter((word) => !COMMON.includes(word) && needs.words?.includes(word)).length;
   const suits = ({ occasions }: Product) => needs.occasions?.filter((one) => occasions?.includes(one)).length ?? 0;
-  const order: Record<Sort, (a: Product, b: Product) => number> = {
+  const order: Record<Sort, (a: P, b: P) => number> = {
     cheap: () => 0,
     dear: (a, b) => b.price - a.price,
     new: (a, b) => products.indexOf(b) - products.indexOf(a),
     rated: (a, b) => (ratings.get(b.id) ?? 0) - (ratings.get(a.id) ?? 0),
     off: (a, b) => discount(b) - discount(a),
   };
-  const first = needs.sort ? order[needs.sort] : (a: Product, b: Product) => matches(b) - matches(a) || suits(b) - suits(a);
+  const first = needs.sort ? order[needs.sort] : (a: P, b: P) => matches(b) - matches(a) || suits(b) - suits(a);
   return products.filter((product) => !product.hidden && (isWish(needs) ? fits(product, needs) && (!needs.occasions || suits(product)) : matches(product)))
     .sort((a, b) => first(a, b) || a.price - b.price);
 }

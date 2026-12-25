@@ -12,6 +12,7 @@ import { mcpServer } from './mcp.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { isGrouping } from './reports.ts';
 import { may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
+import { assistant } from './routes/assistant.ts';
 import { automation, automationWords } from './routes/automation.ts';
 import { email, emailPublic, emailWords } from './routes/email.ts';
 import { inbox, inboxWords } from './routes/inbox.ts';
@@ -330,6 +331,7 @@ ops.delete('/connections/:id', async (c) => {
 for (const part of [automation, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
+app.route('/api/shop', assistant);
 for (const part of [emailPublic, productsPublic, whatsappPublic]) app.route('/', part);
 app.route('/authorize', authorize);
 
