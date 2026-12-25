@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { productById } from '../../src/catalogue';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { OrderStatus } from '../../src/orders';
 import { api, useLive } from './api';
 import { DataTable, Pages } from './DataTable';
 import { useMe } from './me';
+import { addressLines, nameOf, nextStep, payText, sizeText, sums } from './order';
 import { print } from './print';
 import { Avatar, Badge, Do, Drawer, go, Icon, itemNames, Loading, PageTitle, rescueText, rupees, STATUS, Thumb, toast, Views, when, type Order } from './ui';
 
@@ -67,31 +67,48 @@ function Assign({ ids, chosen, onDone }: { ids: string[]; chosen?: Order['assign
   );
 }
 
+/** What happened after a failed delivery, and what was agreed. */
+function Rescue({ order }: { order: Order }) {
+  const agreed = order.rescue?.agreed;
+  const step = nextStep(order);
+  return (
+    <div className={`rescue-note ${step === 'shipped' ? 'resolved' : step === 'returned' ? 'returned' : order.rescue?.status ?? ''}`}>
+      <Icon name={step === 'returned' ? 'back' : 'truck'} />
+      <p><b>{rescueText(order)}</b>{agreed?.address && <span>New address: {agreed.address}</span>}{agreed?.online && <span>The customer changed to online payment.</span>}{order.awb && <span>Tracking number {order.awb}</span>}</p>
+      {order.awb && <a href={`#/deliveries/${order.awb}`}>Open chat</a>}
+    </div>
+  );
+}
+
 export function OrderDrawer({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => unknown }) {
   const { data: order, error, reload } = useLive<Order>(`ops/orders/${id}`);
   const done = () => Promise.all([reload(), onChange()]);
   const { can } = useMe();
   const mayChange = can('POST', '/orders');
-  const rescue = order && rescueText(order);
+  const first = order && nextStep(order);
   return (
     <Drawer title={`Order ${id}`} onClose={onClose}>
       {!order || order.id !== id ? <Loading error={error} /> : (
         <div className="order">
           <p><Badge kind={order.status}>{STATUS[order.status]}</Badge> {order.sample && <Badge kind="sample">Sample</Badge>}</p>
-          {rescue && <div className={`rescue-note ${order.rescue?.status ?? ''}`}><Icon name="truck" /><p><b>{rescue}</b>{order.awb && <>Tracking number {order.awb}</>}</p>{order.awb && <a href={`#/deliveries/${order.awb}`}>Open chat</a>}</div>}
+          {order.status === 'failed' && <Rescue order={order} />}
           <div className="who"><span>Done by</span>{mayChange ? <Assign ids={[id]} chosen={order.assigned} onDone={done} /> : <b>{order.assigned?.name ?? 'Nobody yet'}</b>}<button className="small" onClick={() => print('slips', [order])}><Icon name="print" />Packing slip</button></div>
           {mayChange && (order.next.length > 0 || order.status === 'shipped') && (
             <section className="next">
               <h3>Next step</h3>
-              <div>{order.next.map((status, index) => <StepButton key={status} order={order} status={status} className={index || (order.status === 'failed' && !order.rescue?.rescued) ? 'plain' : 'main'} onDone={done} />)}</div>
+              <div>{[...order.next].sort((a, b) => +(b === first) - +(a === first)).map((status) => <StepButton key={status} order={order} status={status} className={status === first ? 'main' : 'plain'} onDone={done} />)}</div>
               {order.status === 'shipped' && <FailForm order={order} onDone={done} />}
             </section>
           )}
           <section><h3>Items</h3>
-            <ul className="rows">{order.lines.map((line) => <li key={line.id}><Thumb id={line.id} /><span>{productById(line.id)?.name}<small>{line.qty} × {rupees(line.price)}</small></span><b>{rupees(line.qty * line.price)}</b></li>)}</ul>
-            <dl className="sums"><dt>Shipping</dt><dd>{order.shipping ? rupees(order.shipping) : 'Free'}</dd><dt>Cash handling</dt><dd>{rupees(order.codFee)}</dd><dt>To collect in cash</dt><dd><b>{rupees(order.total)}</b></dd></dl>
+            <ul className="rows">{order.lines.map((line) => <li key={`${line.id} ${line.size}`}><Thumb id={line.id} /><span>{nameOf(line.id)}<small>{sizeText(order, line) && <strong>Size {sizeText(order, line)}</strong>}{line.qty} × {rupees(line.price)}</small></span><b>{rupees(line.qty * line.price)}</b></li>)}</ul>
+            <dl className="sums">{sums(order).map(([label, amount]) => <Fragment key={label}><dt>{label}</dt><dd>{amount}</dd></Fragment>)}</dl>
+            <p className="pay"><Icon name="money" />{payText(order)}</p>
           </section>
-          <section><h3>Customer</h3><p>{order.name}, {order.city}</p></section>
+          <section className="send-to"><h3>Send to</h3>
+            <address>{addressLines(order).map((line) => <span key={line}>{line}</span>)}</address>
+            {order.to?.address ? <Do className="small" action={() => navigator.clipboard.writeText(addressLines(order).join('\n'))} done="The address is copied."><Icon name="copy" />Copy</Do> : <p className="muted">{order.sample ? 'A made-up sample order has no address.' : 'This order came without an address.'}</p>}
+          </section>
           <section><h3>Notes for the team</h3>
             {order.notes.length > 0 && <ul className="notes">{order.notes.map((note) => <li key={note.at}><Avatar name={note.name} /><p><b>{note.name}</b> {note.text}<small>{when(note.at)}</small></p></li>)}</ul>}
             {mayChange ? <NoteForm id={id} onDone={done} /> : !order.notes.length && <p className="muted">None yet.</p>}
@@ -131,6 +148,7 @@ export function Orders({ argument }: { argument: string }) {
   const close = useCallback(() => go(`orders/${list}`.replace(/\/$/, '')), [list]);
   if (!data) return <Loading error={error} />;
   const picked = data.rows.filter(({ id }) => chosen.has(id));
+  const toPick = picked.length ? picked : data.rows.filter(({ status }) => status === 'new');
   const all = Object.values(data.counts).reduce((sum, n) => sum + n, 0);
   const finish = async () => { setChosen(new Set()); await reload(); };
   const move = async (status: OrderStatus) => {
@@ -141,7 +159,7 @@ export function Orders({ argument }: { argument: string }) {
   return (
     <>
       <PageTitle title={LISTS[list] ?? STATUS[list as OrderStatus] ?? 'All orders'} about="Pack, hand over and follow every order.">
-        <button className="plain" onClick={() => print('pick', picked.length ? picked : data.rows)}><Icon name="print" />Picking list</button>
+        <button className="plain" disabled={!toPick.length} title={toPick.length ? 'What to take from the shelves for the orders on this page' : 'No order on this page waits to be packed'} onClick={() => print('pick', toPick)}><Icon name="print" />Picking list</button>
         <a className="plain" href={`/api/ops/orders.csv?${query}`} download><Icon name="download" />Download</a>
       </PageTitle>
       <div className="workstation">
@@ -162,7 +180,7 @@ export function Orders({ argument }: { argument: string }) {
             { key: 'who', label: 'Done by', cell: (order) => (order.assigned ? <span className="by"><Avatar name={order.assigned.name} />{order.assigned.name}</span> : <small>Nobody yet</small>) },
             { key: 'date', label: 'Placed', cell: (order) => <small>{when(order.at)}</small> },
             { key: 'coupon', label: 'Coupon', extra: true, cell: (order) => order.coupon ?? '–' },
-            { key: 'step', label: 'Next step', stick: true, cell: (order) => (mayChange && order.next[0] && (order.status !== 'failed' || order.rescue?.rescued) ? <StepButton order={order} status={order.next[0]} className="small" onDone={reload} /> : order.status === 'failed' && <small>Open to decide</small>) },
+            { key: 'step', label: 'Next step', stick: true, cell: (order) => { const step = nextStep(order); return mayChange && step ? <StepButton order={order} status={step} className="small" onDone={reload} /> : order.status === 'failed' && <small>Wait for the customer</small>; } },
           ]} />
       </div>
       <div className={`bulk ${picked.length ? 'is-open' : ''}`} inert={!picked.length} role="region" aria-label="Chosen orders">

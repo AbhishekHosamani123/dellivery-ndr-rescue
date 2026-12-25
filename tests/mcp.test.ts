@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { mcpServer, showDelivery } from '../src/mcp.ts';
+import { mcpServer } from '../src/mcp.ts';
 import { SKILLS } from '../src/skills.ts';
+import { showDelivery } from '../src/tools/orders.ts';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
@@ -12,7 +13,7 @@ async function ask(canChange: boolean, method: string, params: object, answer: (
     calls.push({ path, method: init?.method, body: init?.body && JSON.parse(init.body as string) });
     return answer(path);
   };
-  const response = await createMcpHandler(() => mcpServer(call, canChange)).fetch(new Request('https://shop.test/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }));
+  const response = await createMcpHandler(() => mcpServer(call, { change: canChange, contacts: false })).fetch(new Request('https://shop.test/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }));
   const text = await response.text();
   const { result, error } = JSON.parse(text.startsWith('{') ? text : text.match(/^data: (.+)$/m)![1]);
   return { result, error, calls };

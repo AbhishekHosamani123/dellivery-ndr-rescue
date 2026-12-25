@@ -5,15 +5,17 @@ import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
 import { Hono } from 'hono';
 import { html } from 'hono/html';
 import type { Env } from './desk.ts';
-import { OWNER, ROLES, type Actor } from './roles.ts';
 import { sha256 } from './hash.ts';
+import type { Allowed } from './mcp.ts';
+import { may, OWNER, ROLES, type Actor } from './roles.ts';
 
 /** Every connection is kept under this one user. `member` in its data says who made it. */
 export const MERCHANT = 'merchant';
 const VIEW = 'shop:read';
 const CHANGE = 'shop:write';
+const CONTACTS = 'shop:contacts';
 
-interface Connection { name: string; host: string; canChange: boolean; member?: string; person?: string }
+interface Connection { name: string; host: string; canChange: boolean; contacts?: boolean; member?: string; person?: string }
 export interface ConnectedBy { member?: string; app?: string }
 
 const mayTry = async (env: Env, request: Request, what: string) =>
@@ -77,6 +79,10 @@ const askMerchant = (app: ConsentDescription, handle: string, problem: string) =
       <label class="choice"><input type="radio" name="access" value="view" checked><span>Only look<small>Sales, orders, products and customer chats. Names, phone numbers and addresses stay hidden.</small></span></label>
       <label class="choice"><input type="radio" name="access" value="change"><span>Look and make changes<small>Also update orders, prices and stock, start campaigns, and message customers. Your role still limits it.</small></span></label>
     </fieldset>
+    <fieldset>
+      <legend>Contact details of customers</legend>
+      <label class="choice"><input type="checkbox" name="contacts"><span>It may read them<small>Names, phone numbers, email and home addresses, for example for a contact list. Only the owner and managers can allow this. Each time is written in your activity log.</small></span></label>
+    </fieldset>
     <label class="password">Dashboard password or your login code<input type="password" name="password" autocomplete="current-password" autofocus></label>
     ${problem ? html`<p class="problem" role="alert">${problem}</p>` : ''}
     <div class="buttons"><button class="main" name="decision" value="allow">Connect</button><button name="decision" value="deny">Cancel</button></div>
@@ -116,13 +122,14 @@ authorize.post('/', async (c) => {
   if (typeof person === 'string') return show(c.env, new Request(c.req.url, { headers: c.req.raw.headers }), person);
 
   const canChange = form.get('access') === 'change' && person.role !== 'viewer';
-  const { request, headers } = await oauth.approveConsent(c.req.raw, handle, { scope: canChange ? [VIEW, CHANGE] : [VIEW] });
+  const contacts = form.get('contacts') === 'on' && may(person.role, 'GET', '/contacts');
+  const { request, headers } = await oauth.approveConsent(c.req.raw, handle, { scope: [VIEW, ...(canChange ? [CHANGE] : []), ...(contacts ? [CONTACTS] : [])] });
   const app = await oauth.describeConsent(request);
   const { redirectTo } = await oauth.completeAuthorization({
     request,
     userId: MERCHANT,
     scope: request.scope,
-    metadata: { name: app.clientName, host: app.redirectHost, canChange, member: person.id, person: `${person.name}, ${ROLES[person.role].name}` } satisfies Connection,
+    metadata: { name: app.clientName, host: app.redirectHost, canChange, contacts, member: person.id, person: `${person.name}, ${ROLES[person.role].name}` } satisfies Connection,
     props: { member: person.id, app: app.clientName } satisfies ConnectedBy,
   });
   headers.set('Location', redirectTo);
@@ -130,19 +137,22 @@ authorize.post('/', async (c) => {
 });
 
 /** Adds `/mcp` and its login to the site. */
-export function withMcp(site: Hono<{ Bindings: Env }>, build: (env: Env, canChange: boolean, by: ConnectedBy) => McpServer): ExportedHandler<Env> {
+export function withMcp(site: Hono<{ Bindings: Env }>, build: (env: Env, allowed: Allowed, by: ConnectedBy) => McpServer): ExportedHandler<Env> {
   const providerFor = (origin: string) => new OAuthProvider<Env>({
     resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin] },
     apiRoute: '/mcp',
     apiHandler: {
-      fetch: (request, env, ctx) => createMcpHandler(() => build(env, (ctx as OAuthResourceContext<unknown>).auth.scope.includes(CHANGE), (ctx.props ?? {}) as ConnectedBy)).fetch(request),
+      fetch: (request, env, ctx) => {
+        const { scope } = (ctx as OAuthResourceContext<unknown>).auth;
+        return createMcpHandler(() => build(env, { change: scope.includes(CHANGE), contacts: scope.includes(CONTACTS) }, (ctx.props ?? {}) as ConnectedBy)).fetch(request);
+      },
     },
     defaultHandler: { fetch: (request, env, ctx) => site.fetch(request, env, ctx) },
     authorizeEndpoint: '/authorize',
     tokenEndpoint: '/oauth/token',
     clientRegistrationEndpoint: '/oauth/register', // Some apps cannot use a client metadata document yet.
     clientIdMetadataDocumentEnabled: true,
-    scopesSupported: [VIEW, CHANGE],
+    scopesSupported: [VIEW, CHANGE, CONTACTS],
     requiredScopes: [VIEW],
   });
   return {
