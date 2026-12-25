@@ -12,11 +12,13 @@ flowchart LR
         P --- Q[(SQLite)]
         D --- S[(SQLite)]
     end
-    C[Demo shop and customer chat] --> W
+    C[Shop, AI salesperson and customer chat] --> W
     O[Merchant dashboard] --> W
     X[ChatGPT, Claude, Gemini] -->|MCP with OAuth| W
     D -->|saved decisions| TMS
-    P <-->|queue and webhook| E[WhatsApp gateway: Evolution API]
+    P <-->|binding and signed webhook| E[WhatsApp Worker: linked phone]
+    P -->|SMTP| M[Merchant's mail server]
+    P -->|WebSocket: news| O
     D -->|rescue chat| P
 ```
 
@@ -32,23 +34,23 @@ flowchart LR
 | `src/replies.ts` | Every sentence the agent can say, in four languages |
 | `src/tms.ts` | TMS client: retries, rate limit and idempotency |
 | `src/dates.ts` | Which dates and slots can be booked |
-| `src/catalogue.ts` | The demo shop's products and search, shared by the server and the shop |
-| `src/shop.ts` | Orders, prices, stock and sales reports |
-| `src/marketing.ts` | Customers, campaigns, coupons, reviews and the WhatsApp queue |
-| `src/team.ts` | The class that runs as the shop's Durable Object: team, tasks, campaign approvals, notes and the activity log |
+| `src/catalogue.ts` | The products that the shop starts with, and the search |
+| `src/shop.ts` | Orders, prices, stock and the live line to open dashboards. Orders are kept in memory, so a page does not read them all again |
+| `src/owner.ts` | The class that runs as the shop's Durable Object. It is built in layers, one file each: `shop`, `tracking`, `mail`, `marketing`, `inbox`, `stock`, `products`, `cash`, `team`, `alerting`, `festival-plans`, `automations` |
+| `src/growth.ts`, `src/figures.ts`, `src/score.ts`, `src/watch.ts` and similar | Rules without storage, so all of them are tested |
+| `src/assistant.ts`, `src/needs.ts`, `src/talk.ts` | The AI salesperson. The LLM reads the wish, and code finds the products and prices |
+| `src/privacy.ts` | Takes names, numbers, addresses and customer messages out of every answer for people who only look |
+| `src/news.ts` | The short messages that appear in open dashboards |
 | `src/roles.ts` | What each role may do, in one function used by the server and the dashboard |
-| `src/reports.ts` | Groups orders for the report builder |
 | `src/skills.ts` | Step-by-step jobs for AI apps |
-| `src/activity.ts` | Says in simple words what a change was |
-| `src/growth.ts` | The rules for customer groups, safe discounts, ideas and profit. No storage, so all of it is tested |
-| `src/whatsapp.ts` | The client for the WhatsApp gateway, and reading what it sends us |
-| `src/orders.ts` | The steps an order can take |
-| `src/samples.ts` | Made-up orders for the charts |
-| `src/llm.ts` | The one place that calls the LLM |
-| `src/mcp.ts` | The tools for AI apps. Each calls a dashboard route |
+| `src/tools.ts`, `src/tools/` | The tools for AI apps and for the dashboard's own chat. Each calls a dashboard route |
+| `src/mcp.ts` | Offers the tools and jobs over MCP |
 | `src/connect.ts` | Password check, and the OAuth login that connects AI apps |
-| `src/advice.ts` | Product suggestions for shoppers and drafts of campaign messages |
-| `web/shop/` | The demo shop and its chat panel (React) |
+| `src/llm.ts` | The one place that calls the LLM |
+| `src/smtp.ts`, `src/letters.ts`, `src/seal.ts` | Sends letters through the merchant's mail server, and locks the stored password |
+| `src/routes/` | The routes of each area |
+| `whatsapp/` | The Worker that links the shop to a WhatsApp number |
+| `web/shop/` | The shop, the AI salesperson and the voice call (React) |
 | `web/merchant/` | The merchant dashboard at `/console`, with the ops console (React) |
 | `web/chat.*` | The plain customer chat (JavaScript) |
 
@@ -65,8 +67,8 @@ flowchart LR
 1. The shop tells the server what is in a cart, under a random number that the browser made. No name or contact is sent.
 2. `growth.ts` puts each person in one group at most. A cart counts as left after 10 minutes.
 3. The merchant opens a group, changes the offer and approves it. The server checks the discount again: at least 15% of each price must be left after the product's cost.
-4. Each person gets their own text about the product they left. They see it in the shop. Those who joined on WhatsApp get it there too.
-5. Just before each WhatsApp message, the server checks again that the campaign runs, and that the person has not said STOP or bought.
+4. Each person gets their own text about the product they left. They see it in the shop. Those who joined on WhatsApp or confirmed their email get it there too.
+5. Just before each message, the server checks again that the campaign runs, and that the person has not said STOP or bought.
 6. An order with the code counts as a result. Nobody gets a second offer within a week.
 
 ## What happens when a customer writes
@@ -90,7 +92,7 @@ flowchart LR
 | `opted_out` | A hash of the phone number and name of customers who said STOP |
 | `settings` | Brand rules and the feed position |
 
-The shop has its own database with `products` (price, cost, stock, on sale), `orders`, `carts`, `views`, `campaigns`, `offers`, `coupons`, `reviews`, `changes` (for undo), `subscribers` and `outbox` (WhatsApp) and `settings`.
+The shop has its own database with `products` (price, cost, stock, on sale), `orders`, `carts`, `views`, `campaigns`, `offers`, `coupons`, `reviews`, `changes` (for undo), `subscribers` and `outbox` (WhatsApp), `mails` (email), `members`, `tasks` and `settings`, among others.
 
 ## Never booking twice
 
@@ -122,11 +124,13 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 - Shop questions go to the LLM with emails and phone numbers masked.
 - One middleware checks the role on every dashboard and MCP request, and reads it again each time. A route that is not listed is closed for the order team. Login codes have 80 random bits, and only their hash is stored.
 - The activity log keeps who, when, which AI app and what. It never keeps customer names or message texts.
-- AI apps connected through MCP get no customer names, phones or addresses. They look only, unless the person allows changes at login, and never get more than that person's role. Tools that cannot be undone are marked, so an AI app can ask first. The shop itself cannot force the app to ask.
-- WhatsApp numbers are stored only for shoppers who joined. Messages from anyone else, and from groups, are dropped without being saved. The gateway must send a secret key with each message.
+- AI apps connected through MCP get no customer names, phones or addresses, unless the merchant allows contact details at login. Each such reading is logged. They look only, unless the person allows changes at login, and never get more than that person's role. Tools that cannot be undone are marked, so an AI app can ask first. The shop itself cannot force the app to ask.
+- WhatsApp numbers are stored only for shoppers who joined. Messages from anyone else, and from groups, are dropped without being saved. The WhatsApp Worker has no public address, and signs what it sends to the shop.
 - A WhatsApp test goes only to the merchant's own number, so the dashboard cannot be used to write to strangers.
 - Password tries and app registrations are limited per visitor address.
 - Logs contain error types only, never message text.
+- STOP in the rescue chat also ends offers on WhatsApp.
+- The email password is encrypted before it is stored, and never shown again. Links in letters are signed.
 - STOP works even while a person has taken over, and the console then refuses to send messages.
 - An angry "stop wasting my time" ends the chat politely. It is not recorded as a legal opt-out.
 - Test deliveries from the sandbox share one phone number, so an opt-out on one does not block the others.
