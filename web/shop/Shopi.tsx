@@ -209,6 +209,12 @@ export function Shopi({ open, hidden, onClose, onProduct }: { open: boolean; hid
     change(index, { undone: true });
   }
 
+  useEffect(() => { // Other pages of the shop send a question with `dispatchEvent(new CustomEvent('ask-shopi', { detail: question }))`.
+    const asked = (event: Event) => { ask((event as CustomEvent<string>).detail); };
+    addEventListener('ask-shopi', asked);
+    return () => removeEventListener('ask-shopi', asked);
+  });
+
   async function ask(question: string, earlier = talk) {
     if (step || !question.trim()) return;
     const asked: Exchange = { question: question.trim(), page };

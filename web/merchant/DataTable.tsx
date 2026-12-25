@@ -1,6 +1,7 @@
-/** One table for every list: sorting, choosing columns, ticking rows. On a phone each row becomes a card. */
+/** One table for every list: sorting, choosing columns, ticking rows. The first column stays in view. On a phone each row becomes a card. */
 
 import { useState, type ReactNode } from 'react';
+import { useSlides } from './motion';
 import { Icon } from './ui';
 
 export interface Column<Row> {
@@ -29,19 +30,26 @@ interface Props<Row> {
   tools?: ReactNode;
   footer?: ReactNode;
   empty: string;
+  /** Shows the shape of rows until the first ones are here. */
+  loading?: boolean;
+  /** What the list shows now, like its filters and its page. A row that arrives while this stays the same lights up. */
+  view?: string;
 }
+const BONES = [64, 82, 46, 70, 58, 88];
 
 const read = (name: string): string[] | null => {
   try { return JSON.parse(localStorage.getItem(`columns-${name}`) ?? 'null'); } catch { return null; }
 };
 
-export function DataTable<Row>({ name, rows, columns, id, onOpen, chosen, onChosen, sort, tools, footer, empty }: Props<Row>) {
+export function DataTable<Row>({ name, rows, columns, id, onOpen, chosen, onChosen, sort, tools, footer, empty, loading, view }: Props<Row>) {
   const [hidden, setHidden] = useState<string[]>(() => read(name) ?? columns.filter(({ extra }) => extra).map(({ key }) => key));
   const [own, setOwn] = useState<{ key: string; up: boolean } | null>(null);
   const seen = columns.filter(({ key }, index) => !index || !hidden.includes(key));
   const by = sort ?? own;
   const value = !sort && own ? columns.find(({ key }) => key === own.key)?.value : undefined;
   const list = value ? [...rows].sort((a, b) => { const [x, y] = [value(a), value(b)]; return (x < y ? -1 : x > y ? 1 : 0) * (own!.up ? 1 : -1); }) : rows;
+  const body = useSlides<HTMLTableSectionElement>(list.map(id).join(), view);
+  const [moved, setMoved] = useState(false);
   const press = (key: string) => {
     const up = by?.key === key ? !by.up : false;
     if (sort) sort.onSort(key, up);
@@ -52,12 +60,14 @@ export function DataTable<Row>({ name, rows, columns, id, onOpen, chosen, onChos
     setHidden(next);
     localStorage.setItem(`columns-${name}`, JSON.stringify(next));
   };
-  const all = rows.length > 0 && rows.every((row) => chosen?.has(id(row)));
+  const ticked = rows.filter((row) => chosen?.has(id(row))).length;
+  const all = ticked > 0 && ticked === rows.length;
   const tick = (ids: string[], on: boolean) => {
     const next = new Set(chosen);
     ids.forEach((one) => (on ? next.add(one) : next.delete(one)));
     onChosen!(next);
   };
+  const kind = (index: number, { right, stick }: Column<Row>) => `${index ? '' : 'first'} ${right ? 'right' : ''} ${stick ? 'stick' : ''}`;
   return (
     <section className="panel table-panel">
       <div className="tools">{tools}
@@ -65,30 +75,31 @@ export function DataTable<Row>({ name, rows, columns, id, onOpen, chosen, onChos
           <div>{columns.slice(1).map(({ key, label }) => <label key={key}><input type="checkbox" checked={!hidden.includes(key)} onChange={() => change(key)} />{label}</label>)}</div>
         </details>
       </div>
-      <div className="table-scroll">
+      <div className={`table-scroll ${moved ? 'is-moved' : ''}`} onScroll={(event) => setMoved(event.currentTarget.scrollLeft > 0)}>
         <table className="table">
           <thead><tr>
-            {onChosen && <th className="tick"><input type="checkbox" aria-label="Choose all on this page" checked={all} onChange={() => tick(rows.map(id), !all)} /></th>}
-            {seen.map(({ key, label, right, stick, value: sortable }) => (
-              <th key={key} className={`${right ? 'right' : ''} ${stick ? 'stick' : ''}`} aria-sort={by?.key === key ? (by.up ? 'ascending' : 'descending') : undefined}>
-                {(sort ? sort.keys.includes(key) : sortable) ? <button onClick={() => press(key)}>{label}<span aria-hidden="true">{by?.key === key ? (by.up ? ' ↑' : ' ↓') : ''}</span></button> : label}
+            {onChosen && <th className="tick"><input type="checkbox" aria-label="Choose all on this page" checked={all} ref={(box) => { if (box) box.indeterminate = ticked > 0 && !all; }} onChange={() => tick(rows.map(id), !all)} /></th>}
+            {seen.map((column, index) => (
+              <th key={column.key} className={kind(index, column)} aria-sort={by?.key === column.key ? (by.up ? 'ascending' : 'descending') : undefined}>
+                {(sort ? sort.keys.includes(column.key) : column.value) ? <button onClick={() => press(column.key)}>{column.label}<Icon name="down" /></button> : column.label}
               </th>
             ))}
           </tr></thead>
-          <tbody>
+          <tbody ref={body} aria-busy={loading}>
+            {loading && BONES.map((size) => <tr key={size} aria-hidden="true">{onChosen && <td className="tick" />}{seen.map((column, index) => <td key={column.key} className={kind(index, column)}><i className="bone" style={{ width: `${index ? size : 90}%` }} /></td>)}</tr>)}
             {list.map((row) => {
               const key = id(row);
               return (
-                <tr key={key} className={`${onOpen ? 'opens' : ''} ${chosen?.has(key) ? 'is-chosen' : ''}`} onClick={onOpen && (() => onOpen(row))}>
+                <tr key={key} data-slide={key} className={`${onOpen ? 'opens' : ''} ${chosen?.has(key) ? 'is-chosen' : ''}`} onClick={onOpen && (() => onOpen(row))}>
                   {onChosen && <td className="tick" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Choose ${key}`} checked={!!chosen?.has(key)} onChange={(event) => tick([key], event.target.checked)} /></td>}
-                  {seen.map((column, index) => <td key={column.key} data-label={index ? column.label : undefined} className={`${column.right ? 'right' : ''} ${column.stick ? 'stick' : ''}`}>{column.cell(row)}</td>)}
+                  {seen.map((column, index) => <td key={column.key} data-label={index ? column.label : undefined} className={kind(index, column)}>{column.cell(row)}</td>)}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      {!rows.length && <p className="empty">{empty}</p>}
+      {!rows.length && !loading && <p className="empty">{empty}</p>}
       {footer && <footer>{footer}</footer>}
     </section>
   );

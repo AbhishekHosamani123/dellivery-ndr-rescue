@@ -18,7 +18,7 @@ function start() {
     const rows = /;\s*\S/.test(query) ? (db.exec(query), []) : db.prepare(query).all(...values);
     return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
   };
-  shop = new Shop({ storage: { sql: { exec }, transactionSync: (run: () => void) => run() } } as never, {} as never);
+  shop = new Shop({ storage: { sql: { exec }, transactionSync: (run: () => void) => run() }, blockConcurrencyWhile: () => {} } as never, {} as never);
 }
 const stored = () => db.prepare('SELECT size FROM steps ORDER BY pack').all().map(({ size }) => size);
 

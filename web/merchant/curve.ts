@@ -38,9 +38,12 @@ export function cut(points: Dot[], count: number): number[] {
   });
 }
 
-/** The first round number that is not below `value`, for the top of a chart. */
-export function roundTop(value: number): number {
-  if (value <= 4) return 4;
-  const size = 10 ** Math.floor(Math.log10(value));
-  return [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].find((step) => step * size >= value)! * size;
+/** Round numbers from below `low` to above `high`, for the lines of a chart. Zero is always one of them. */
+export function ticks(low: number, high: number): number[] {
+  const [least, most] = [Math.min(0, low), Math.max(4, high)];
+  const rough = (most - least) / 4;
+  const size = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((part) => part * size).find((one) => one >= rough && Number.isInteger(one))!;
+  const first = Math.floor(least / step);
+  return Array.from({ length: Math.ceil(most / step) - first + 1 }, (_, index) => (first + index) * step);
 }

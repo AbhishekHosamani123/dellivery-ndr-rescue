@@ -236,8 +236,9 @@ export class Desk extends DurableObject<Env> {
       const awb = row.awb as string;
       const before = c.status;
       const replies = await respond(c, text, this.toolsFor(id, awb));
+      // First stop, then answer: stopping drops every message that still waits, and our answer must not be one of them.
+      if (c.status === 'opted_out' && before !== 'opted_out') await this.rememberOptOut(id, awb);
       for (const reply of replies) this.say(id, 'agent', reply);
-      if (c.status === 'opted_out' && before !== 'opted_out') await this.rememberOptOut(awb);
       this.saveState(id, c);
       if (c.status !== before) this.log(awb, `CONVERSATION_${c.status.toUpperCase()}`);
       this.report(awb, before, c);
@@ -351,6 +352,15 @@ export class Desk extends DurableObject<Env> {
       brands: pick('brand'),
       reasons: pick('reason'),
     };
+  }
+
+  /** The chats that started since a time, by reason, the most common one first. `saved` also counts older chats that were rescued since then. */
+  work(since: number): { reason: string; chats: number; rescued: number; waiting: number; saved: number }[] {
+    return this.sql.exec(
+      `SELECT s.reason, SUM(c.started_at >= ?1) AS chats, SUM(c.started_at >= ?1 AND c.rescued) AS rescued, SUM(c.started_at >= ?1 AND c.status = 'needs_ops') AS waiting, SUM(c.rescued AND c.resolved_at >= ?1) AS saved
+       FROM conversations c JOIN shipments s ON s.conversation_id = c.id
+       WHERE (c.started_at >= ?1 OR c.resolved_at >= ?1) AND EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id) GROUP BY s.reason ORDER BY chats DESC`, since,
+    ).toArray().map((row) => ({ reason: row.reason as string, chats: Number(row.chats ?? 0), rescued: Number(row.rescued ?? 0), waiting: Number(row.waiting ?? 0), saved: Number(row.saved ?? 0) }));
   }
 
   /** A person takes the chat, or hands it back to the agent. */
@@ -688,8 +698,13 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT INTO events (awb, at, kind, detail) VALUES (?, ?, ?, ?)', awb, Date.now(), kind, detail);
   }
 
-  private async rememberOptOut(awb: string): Promise<void> {
-    this.sql.exec('INSERT OR IGNORE INTO opted_out (customer) VALUES (?)', await customerId(this.savedEvent(awb)!));
+  /** One STOP is enough: it also ends the shop's offers on WhatsApp. */
+  private async rememberOptOut(id: string, awb: string): Promise<void> {
+    const event = this.savedEvent(awb)!;
+    this.sql.exec('INSERT OR IGNORE INTO opted_out (customer) VALUES (?)', await customerId(event));
+    const linked = this.first('SELECT phone FROM phones WHERE conversation_id = ?', id)?.phone as string | undefined;
+    const phones = new Set([event.customer.phone, linked].filter((phone) => phone && /^\+?[\d ()-]{10,}$/.test(phone)) as string[]);
+    await Promise.all([...phones].map((phone) => this.shop.stopFor(phone))).catch((problem) => console.error('Could not tell the shop about a STOP', problem));
   }
 }
 

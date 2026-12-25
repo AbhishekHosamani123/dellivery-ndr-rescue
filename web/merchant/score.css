@@ -1,0 +1,54 @@
+/* The shop score: the ring, its seven parts, the goals and the line of the last 30 days. */
+.score-top { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 330px); gap: 28px; align-items: center; padding: 24px; background: radial-gradient(620px 260px at 0% 0%, rgb(111 92 230 / 0.11), transparent 70%), #fff; }
+.score-top .dial b { font-size: 40px; }
+.score-top .dial small { font-size: 13px; }
+.score-top h2 { font-size: 22px; letter-spacing: -0.025em; }
+.score-top > div:nth-child(2) p { max-width: 46ch; margin-top: 6px; color: var(--ink-2); font-size: 15px; text-wrap: pretty; }
+.score-next { padding: 16px 18px; border: 1px solid var(--edge); border-radius: 14px; background: rgb(255 255 255 / 0.8); }
+.score-next b { display: block; margin-top: 2px; font: 600 16px/1.35 var(--head); letter-spacing: -0.015em; }
+.score-next p { margin: 4px 0 12px; color: var(--ink-2); }
+
+.score-parts li { display: grid; grid-template-columns: minmax(0, 1.05fr) 130px minmax(0, 1.25fr) minmax(0, 1.15fr); gap: 6px 26px; align-items: start; padding: 15px 0; border-top: 1px solid var(--edge); }
+.score-parts li:first-child { border-top: 0; padding-top: 4px; }
+.score-parts li > div:first-child p { color: var(--soft); }
+.score-parts li > div:first-child .badge { margin-left: 8px; padding-block: 0; }
+.score-meter { display: grid; gap: 7px; padding-top: 1px; }
+.score-meter > span:first-child { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.score-meter b { color: var(--ink); font: 600 16px/1.2 var(--head); }
+.score-meter .meter i { transform-origin: left; animation: grow 700ms var(--smooth); }
+.score-parts summary { font-size: 13px; font-weight: 500; color: var(--soft); }
+.score-parts summary:hover { color: var(--accent); }
+.score-parts details p { margin-top: 4px; color: var(--ink-2); font-size: 13px; }
+.score-step { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px 9px 13px; border: 1px solid var(--edge); border-radius: 10px; font-weight: 600; line-height: 1.35; transition: border-color var(--quick), background-color var(--quick); }
+.score-step:hover { border-color: var(--accent); background: var(--accent-wash); }
+.score-step .icon { flex: none; width: 16px; transition: transform var(--fast) var(--smooth); }
+.score-step:hover .icon { transform: translateX(2px); }
+.score-full { display: flex; align-items: center; gap: 7px; padding: 9px 0; color: var(--green); font-weight: 600; }
+.score-empty { color: var(--soft); }
+
+.score-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.score-goals li { padding: 14px 16px 16px; border: 1px solid var(--edge); border-radius: 12px; }
+.score-goals header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0; color: var(--ink-2); font-weight: 500; line-height: 1.35; }
+.score-now { margin-top: 6px; color: var(--soft); }
+.score-now b { color: var(--ink); font: 600 22px/1.3 var(--head); letter-spacing: -0.03em; }
+.score-bar { position: relative; margin: 8px 0 12px; }
+.score-bar > i { position: absolute; top: -3px; height: 13px; border-left: 2px solid var(--ink); font-style: normal; }
+.score-bar > i small { position: absolute; top: 14px; left: 0; transform: translateX(-50%); font-size: 11.5px; line-height: 1.2; }
+.score-bar > i small.end { transform: translateX(-100%); }
+.score-bar:has(> i) { margin-bottom: 26px; }
+.score-goals li > p:last-child { color: var(--ink-2); font-size: 13.5px; text-wrap: pretty; }
+.score-suggest { display: grid; gap: 14px; }
+.score-form { display: grid; gap: 16px; }
+.score-form .link { font-weight: 600; }
+
+@media (max-width: 1080px) {
+  .score-top { grid-template-columns: auto minmax(0, 1fr); }
+  .score-next { grid-column: 1 / -1; }
+  .score-parts li { grid-template-columns: minmax(0, 1fr) 130px; }
+}
+@media (max-width: 700px) {
+  .score-top { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 16px; padding: 20px 16px 16px; text-align: center; }
+  .score-next { width: 100%; text-align: left; }
+  .score-parts li { grid-template-columns: minmax(0, 1fr) 104px; gap: 8px 14px; }
+  .score-parts li > :nth-child(n + 3) { grid-column: 1 / -1; }
+}
