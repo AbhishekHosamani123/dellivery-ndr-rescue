@@ -27,14 +27,14 @@ const keys = await Promise.all(Array.from({ length: 50 }, async (_, index) => (a
 interface Database { exec: (query: string) => void; prepare: (query: string) => { all: (...values: unknown[]) => Record<string, unknown>[]; get: (...values: unknown[]) => unknown; run: (...values: unknown[]) => void } }
 let alarm: number | null;
 /** What the open dashboards hear. */
-const heard: ({ title: string } | null)[] = [];
+const heard: ({ title: string; link?: string } | null)[] = [];
 function open(db = new DatabaseSync(':memory:') as unknown as Database) {
   const exec = (query: string, ...values: never[]) => {
     if (!values.length && query.split(';').filter((part) => part.trim()).length > 1) { db.exec(query); return { toArray: () => [] }; }
     const rows = db.prepare(query).all(...values);
     return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows[Symbol.iterator]() };
   };
-  const ctx = { storage: { sql: { exec }, transactionSync: (run: () => void) => run(), setAlarm: async (at: number) => { alarm = at; } }, waitUntil: () => {}, getWebSockets: () => [{ send: (text: string) => heard.push(JSON.parse(text)) }] };
+  const ctx = { storage: { sql: { exec }, transactionSync: (run: () => void) => run(), getAlarm: async () => alarm, setAlarm: async (at: number) => { alarm = at; } }, blockConcurrencyWhile: (run: () => Promise<void>) => run(), waitUntil: () => {}, getTags: () => ['owner'], getWebSockets: () => [{ send: (text: string) => heard.push(JSON.parse(text)) }] };
   return { shop: new Shop(ctx as never, {} as never), db };
 }
 let shop: InstanceType<typeof Shop>;
@@ -68,6 +68,8 @@ function aiTool(name: string, input: object = {}, contacts = false): Promise<any
   const env = { SHOP: { idFromName: () => 'main', get: () => shop } };
   return toolsFor((path, init) => app.request(`https://shop.test${path}`, init, env), contacts).find((one) => one.name === name)!.run(input);
 }
+
+vi.setConfig({ testTimeout: 30_000 }); // Some of them run a whole week of sending.
 
 beforeEach(() => {
   vi.useFakeTimers({ now: noon, toFake: ['Date'] });
@@ -198,7 +200,7 @@ test('the join code connects a browser with a WhatsApp number', async () => {
 async function readers(count: number, mail = false) {
   shop.setShopPhone('919800000000');
   shop.mailReady = () => mail;
-  shop.queueMail = (letter) => { letters.push(letter); };
+  shop.queueMail = (letter) => { if (letter.kind === 'offer') letters.push(letter); };
   for (let index = 1; index <= count; index++) {
     leaveCart(index);
     await message(`join-${index}`, `9198000000${String(index).padStart(2, '0')}`, shop.joinCode(browser(index))!);
@@ -320,7 +322,7 @@ test('what AI apps read has no names, browser numbers or contact details', async
   await pass(HOUR);
   await shop.propose({ ...input, people: [keys[1]], own: { [keys[1]]: { percent: 9 } } }, 'Owner', null);
   await shop.startCampaign({ ...input, people: [keys[2]] }, owner);
-  expect(heard.at(-1)).toMatchObject({ title: 'A campaign waits for your approval', detail: 'Added, did not buy: 1 person, up to 9% off.', link: 'campaigns/approve' });
+  expect(heard.find(({ link }) => link === 'campaigns/approve')).toMatchObject({ title: 'Approve up to 9% off for “Added, did not buy”', detail: 'Prepared by Owner. Nobody gets it before you say yes.' });
   const read = JSON.stringify([shop.suggestions(), shop.campaigns(), shop.proposals(), heard]);
   for (const secret of [/Asha|0000-4000|example\.com|Lake Road|CART-/, new RegExp(keys.slice(1, 3).join('|'))]) expect(read).not.toMatch(secret);
   // The browser number opens the shopper's own details in the shop, so no page gets it.

@@ -67,7 +67,7 @@ function readCampaign({ group, percent, message, whatsapp, email, starts, days =
 
 marketing.get('/campaigns', async (c) => {
   const store = shop(c.env);
-  const [suggestions, campaigns, proposals, phone, mail, rules] = await Promise.all([store.suggestions(), store.campaigns(), store.proposals(), store.shopPhone(), store.mailReady(), store.rules()]);
+  const [suggestions, campaigns, proposals, phone, mail, rules] = await Promise.all([store.suggestions(), store.campaigns(), store.proposals(), store.shopPhone(), store.mailReady(), store.offerRules()]);
   return c.json({ suggestions, campaigns, proposals, whatsapp: !!phone, email: mail, rules });
 });
 
@@ -101,7 +101,7 @@ marketing.post('/campaigns/proposals/:id', async (c) => {
   return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made);
 });
 
-marketing.get('/campaigns/rules', async (c) => c.json(await shop(c.env).rules()));
+marketing.get('/campaigns/rules', async (c) => c.json(await shop(c.env).offerRules()));
 
 marketing.put('/campaigns/rules', async (c) => {
   const rules = await shop(c.env).setRules(await body(c));

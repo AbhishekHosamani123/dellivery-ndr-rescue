@@ -1,9 +1,15 @@
 /** Bigger building blocks that many pages share, so that every page looks like one dashboard. */
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, type IconName } from './ui';
+import { quietly } from './api';
+import { calm } from './motion';
+import { Icon, toast, type IconName } from './ui';
 import './kit.css';
+
+export { celebrate } from './celebrate';
+export { LineChart } from './LineChart';
+export { RangePicker } from './RangePicker';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'calm';
 export interface Tile { label: string; value: ReactNode; note?: ReactNode; tone?: Tone; href?: string }
@@ -24,6 +30,47 @@ export const Switch = ({ on, onChange, label, disabled }: { on: boolean; onChang
   <button type="button" className="switch" role="switch" aria-checked={on} aria-label={label} title={label} disabled={disabled} onClick={() => onChange(!on)}><i /></button>
 );
 
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * For what is sent or approved: the button folds into a paper plane, which waits for the work, flies off and leaves `done` behind.
+ * After a problem it offers to try again. The page loads its new data once the plane is gone, `onDone` is for everything else.
+ */
+export function SendButton({ action, label, done, onDone, className = 'main', disabled }: { action: () => Promise<unknown>; label: string; done: string; onDone?: () => unknown; className?: string; disabled?: boolean }) {
+  const [step, setStep] = useState<'ready' | 'fold' | 'fly' | 'done' | 'failed'>('ready');
+  async function send(event: MouseEvent) {
+    event.stopPropagation(); // The button may stand in a row that opens something.
+    if (step !== 'ready' && step !== 'failed') return;
+    setStep('fold');
+    try {
+      await quietly(async () => {
+        await Promise.all([action(), wait(calm.matches ? 0 : 480)]);
+        setStep('fly');
+        await wait(calm.matches ? 0 : 570);
+        setStep('done');
+        await wait(1000);
+      });
+    } catch (problem) {
+      setStep('failed');
+      return toast((problem as Error).message, true);
+    }
+    await onDone?.();
+    await wait(1200);
+    setStep('ready');
+  }
+  return (
+    <span className="send" data-step={step}>
+      <button type="button" className={className} disabled={disabled} aria-busy={step === 'fold'} aria-label={step === 'failed' ? `${label}: try again` : step === 'done' ? done : label} onClick={send}>
+        <span>{label}</span>
+        <span><Icon name="retry" />Try again</span>
+        <span><svg className="icon draws" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" /></svg>{done}</span>
+      </button>
+      <span className="plane" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.5 2.5 2.5 10l7.5 3.5z" /><path d="M21.5 2.5 10 13.5l3.5 8z" /></svg><i /><i /></span>
+      <span className="hidden-text" role="status">{step === 'done' && done}</span>
+    </span>
+  );
+}
+
 /** A score from 0 to 100 on a ring. */
 export function Dial({ value, label, size = 120 }: { value: number; label?: string; size?: number }) {
   const tone = value >= 75 ? 'good' : value >= 50 ? 'warn' : 'bad';
@@ -35,13 +82,13 @@ export function Dial({ value, label, size = 120 }: { value: number; label?: stri
   );
 }
 
-/** Lines of bars, longest first or in any order you give them. */
-export function Bars({ rows, format = String }: { rows: { id: string; label: ReactNode; value: number; note?: ReactNode; tone?: Tone; href?: string }[]; format?: (value: number) => string }) {
-  const most = Math.max(1, ...rows.map(({ value }) => value));
+/** Lines of bars, longest first or in any order you give them. The longest bar fills the line, or `of` does. A loss is a bar too, so give it the tone "bad". */
+export function Bars({ rows, format = String, of }: { rows: { id: string; label: ReactNode; value: number; note?: ReactNode; tone?: Tone; href?: string }[]; format?: (value: number) => string; of?: number }) {
+  const most = of ?? Math.max(...rows.map(({ value }) => Math.abs(value)), 0.001);
   return (
     <ul className="bar-list">
       {rows.map(({ id, label, value, note, tone = 'calm', href }) => (
-        <li key={id} className={tone}><span className="bar-label">{href ? <a href={href}>{label}</a> : label}</span><span className="bar-track"><i style={{ width: `${(value / most) * 100}%` }} /></span><b>{format(value)}</b>{note !== undefined && <small>{note}</small>}</li>
+        <li key={id} className={tone}><span className="bar-label">{href ? <a href={href}>{label}</a> : label}</span><span className="bar-track"><i style={{ width: `${(Math.abs(value) / most) * 100}%` }} /></span><b>{format(value)}</b>{note !== undefined && <small>{note}</small>}</li>
       ))}
     </ul>
   );

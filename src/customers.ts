@@ -149,7 +149,7 @@ export class Customers extends Mail {
   }
 
   /** Gives a function that says how an offer reaches a person. A STOP on WhatsApp counts for every channel. */
-  protected reach(): (person: Person, steps: Step[]) => { channels: Channel[]; out: boolean } {
+  protected waysTo(): (person: Person, steps: Step[]) => { channels: Channel[]; out: boolean } {
     const now = Date.now();
     const phones = this.shopPhone() ? this.subscribers() : new Map<string, string>();
     const mails = new Set(this.mailReady() ? this.contacts().filter(({ offers, confirmed, email }) => offers && confirmed && email).map(({ who }) => who) : []);
@@ -180,7 +180,7 @@ export class Customers extends Mail {
     const now = Date.now();
     const everyone = await this.withKeys();
     const steps = this.steps();
-    const reach = this.reach();
+    const reach = this.waysTo();
     const wanted = q.trim().toLowerCase();
     const rows = everyone.filter((person) => (!group || person.group === group) && `${person.name} ${person.city}`.toLowerCase().includes(wanted)).map((person) => {
       const mine = stepsOf(person, steps.get(person.id) ?? []);

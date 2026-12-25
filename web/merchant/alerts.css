@@ -1,0 +1,34 @@
+/* Alerts.tsx */
+.al-tabs { margin-bottom: 12px; }
+.al-note { margin-bottom: 12px; }
+
+.al-list h3 { margin: 0; padding: 6px 0; color: var(--soft); }
+.al-list div + div h3 { padding-top: 18px; }
+.al-list li { display: flex; align-items: center; gap: 6px; margin: 0 -8px; border-radius: 10px; transition: background-color var(--quick); }
+.al-list li:hover { background: var(--wash); }
+.al-list a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; padding: 10px 8px; color: var(--ink); }
+.al-list i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); }
+.al-list i.good { background: var(--green-wash); color: var(--green); }
+.al-list i.warn { background: var(--amber-wash); color: var(--amber); }
+.al-list i.bad { background: var(--red-wash); color: var(--red); }
+.al-list a > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.al-list small { display: block; }
+.al-read b { font-weight: 500; color: var(--ink-2); }
+.al-read i { opacity: 0.6; }
+.al-when { flex: none; display: grid; justify-items: end; gap: 3px; }
+
+.al-settings > header h2:last-child { font: 600 13px/1.5 Figtree, sans-serif; color: var(--soft); }
+.al-settings li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 13px; padding: 12px 0; border-top: 1px solid var(--edge); }
+.al-settings li > .icon { color: var(--accent); }
+.al-settings li > div { transition: opacity var(--fast); }
+.al-off > :is(div, .icon) { opacity: 0.6; }
+.al-settings .au-sentence { font-size: 14px; }
+.al-settings .au-then { font-weight: 400; }
+.al-settings > .muted { padding-top: 14px; border-top: 1px solid var(--edge); }
+
+@media (max-width: 700px) {
+  .al-list a { align-items: flex-start; flex-wrap: wrap; }
+  .al-when { width: 100%; grid-auto-flow: column; justify-content: space-between; padding-left: 49px; }
+  .al-settings li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .al-settings li > .icon { display: none; }
+}

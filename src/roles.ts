@@ -15,7 +15,7 @@ export const OWNER: Actor = { id: 'owner', name: 'Owner', role: 'owner' };
 export const GUEST: Actor = { id: 'guest', name: 'Guest', role: 'viewer' };
 
 /** The first part of each route that the order team uses. */
-const ORDER_TEAM = ['me', 'live', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox'];
+const ORDER_TEAM = ['me', 'live', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox', 'alerts'];
 const ORDER_TEAM_CHANGES = ['orders', 'shipments', 'conversations', 'contact-next', 'tasks', 'connections', 'inbox', 'ask'];
 /** The owner's own accounts. */
 const OWNER_ONLY = ['whatsapp', 'email'];
@@ -27,6 +27,7 @@ export function may(role: Role, method: string, path: string): boolean {
   const area = path.split('/')[1] ?? '';
   const looks = method === 'GET';
   if (role === 'owner') return true;
+  if (path === '/alerts/read') return role !== 'viewer'; // Each person marks their own.
   if (area === 'team') return looks && role === 'manager';
   if (area.startsWith('contacts')) return role === 'manager'; // Phone numbers, email and home addresses.
   if (role === 'manager') return looks || !OWNER_ONLY.includes(area);

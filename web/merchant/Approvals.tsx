@@ -5,12 +5,12 @@ import { DAY, fill, GROUPS } from '../../src/growth';
 import { languageOf, lastDay } from '../../src/messages';
 import { afterOffer, WHYS, type Why } from '../../src/offers';
 import { api, useLive } from './api';
-import { Chips, Empty, Field, Modal, Note } from './kit';
+import { Chips, Empty, Field, Modal, Note, SendButton } from './kit';
 import { useMe } from './me';
 import { GroupSign, offers, persons, type Data, type Proposal } from './offers';
 import { Preview } from './Preview';
 import type { Idea } from './Studio';
-import { Avatar, Badge, Do, go, Icon, Loading, PageTitle, rupees, Thumb, toast, when } from './ui';
+import { Avatar, Badge, Do, go, Icon, Loading, PageTitle, rupees, Thumb, when } from './ui';
 
 const FIRST = 5;
 const STATE: Record<string, [string, string]> = { approved: ['Approved', 'delivered'], rejected: ['Said no', 'failed'], replaced: ['Changed', 'none'] };
@@ -45,12 +45,8 @@ function Waiting({ one, reload }: { one: Proposal; reload: () => Promise<unknown
   const sums = list.map(({ product, percent }) => afterOffer(product, percent));
   const shown = rows.find(({ id }) => id === seen) ?? rows[0];
   const percents = rows.map(({ percent }) => percent);
-  const approve = async () => {
-    await api(`ops/campaigns/proposals/${one.id}`, 'POST', { yes: true, people: list.map(({ id }) => id) });
-    await reload();
-    toast('The campaign has started.');
-    go('campaigns/results');
-  };
+  const approve = () => api(`ops/campaigns/proposals/${one.id}`, 'POST', { yes: true, people: list.map(({ id }) => id) });
+  const showResults = async () => { await reload(); go('campaigns/results'); };
   return (
     <section className="panel cam-idea">
       <header>
@@ -82,7 +78,7 @@ function Waiting({ one, reload }: { one: Proposal; reload: () => Promise<unknown
       <footer>
         <span>{one.starts && one.starts > Date.now() ? `Starts ${when(one.starts)}, for ${one.days} days.` : `Starts at once, for ${one.days} ${one.days === 1 ? 'day' : 'days'}.`} {['In the shop', one.whatsapp && 'WhatsApp', one.email && 'email'].filter(Boolean).join(', ')}.</span>
         {mayDecide && <><button className="plain" onClick={() => setSaysNo(true)}>Say no</button>
-          {!data?.problem && <><a className="plain" href={`#/campaigns/${one.group}/idea-${one.id}`}><Icon name="edit" />Change it</a><fieldset disabled={!list.length}><Do className="main" action={approve}>Approve for {persons(list.length)}</Do></fieldset></>}</>}
+          {!data?.problem && <><a className="plain" href={`#/campaigns/${one.group}/idea-${one.id}`}><Icon name="edit" />Change it</a><SendButton disabled={!list.length} label={`Approve for ${persons(list.length)}`} done="Started" action={approve} onDone={showResults} /></>}</>}
       </footer>
       {saysNo && <SayNo one={one} onClose={close} reload={reload} />}
     </section>

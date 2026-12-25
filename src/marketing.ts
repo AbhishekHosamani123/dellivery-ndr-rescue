@@ -92,7 +92,7 @@ export class Marketing extends Customers {
 
   /** The offer this browser should see in the shop, or null. */
   offer(who: string): { text: string; product: string; code: string; percent: number } | null {
-    if (this.rules().stopped) return null;
+    if (this.offerRules().stopped) return null;
     const row = this.rows(`SELECT o.*, COALESCE(o.code, c.code) AS code, COALESCE(o.percent, c.percent) AS percent, o.code IS NULL AS shared FROM offers o JOIN campaigns c ON c.id = o.campaign
       WHERE o.who = ? AND o.held IS NOT 1 AND c.status = 'running' AND c.ends > ? ORDER BY o.at DESC LIMIT 1`, who, Date.now())[0];
     if (!row || this.used(row.code as string, row.shared ? { who } : undefined) || this.boughtSince(row.at as number, who)) return null;
@@ -197,7 +197,7 @@ export class Marketing extends Customers {
     const products = this.products();
     const sold = this.sold();
     const steps = this.steps();
-    const reach = this.reach();
+    const reach = this.waysTo();
     const resting = new Set(this.rows(`SELECT o.who FROM offers o JOIN campaigns c ON c.id = o.campaign WHERE c.status IN ('planned', 'running')
       OR (o.at > ? AND (o.seen_at IS NOT NULL OR EXISTS (SELECT 1 FROM outbox m WHERE m.campaign = o.campaign AND m.who = o.who AND m.status = 'sent')))`, now - REST_BETWEEN_OFFERS).map(({ who }) => who as string));
     const list = everyone.flatMap((person): Known[] => {
@@ -280,7 +280,6 @@ export class Marketing extends Customers {
     const rests = app && ideaRests(this.lastNo(input.group), top, Date.now());
     if (rests) return rests;
     this.sql.exec(`UPDATE proposals SET state = 'replaced' WHERE state = 'waiting' AND grp = ?`, input.group);
-    this.tell({ title: 'A campaign waits for your approval', detail: `${GROUPS[input.group].name}: ${list.length} ${list.length === 1 ? 'person' : 'people'}, up to ${top}% off.`, link: 'campaigns/approve' });
     return { id: this.rows(`INSERT INTO proposals (grp, input, by, app, at, state) VALUES (?, ?, ?, ?, ?, 'waiting') RETURNING id`, input.group, JSON.stringify({ ...input, top, count: list.length }), by, app, Date.now())[0].id as number };
   }
 
@@ -340,7 +339,7 @@ export class Marketing extends Customers {
 
   private start(input: CampaignInput, { by, app = null, approved = by }: { by: string; app?: string | null; approved?: string }, everyone: Person[]): { id: number } | string {
     const { group, percent, message, whatsapp, email, starts, days } = input;
-    const rules = this.rules();
+    const rules = this.offerRules();
     if (rules.stopped) return 'You have stopped all offers. Allow them again first.';
     if (whatsapp && !this.shopPhone()) return 'Connect WhatsApp first, or send the offer in the shop only.';
     if (email && !this.mailReady()) return 'Connect your email first, or switch email off for this offer.';
@@ -439,12 +438,12 @@ export class Marketing extends Customers {
     return people.map((one) => ({ id: this.keyOf(one.who), ...withoutNumber(one) }));
   }
 
-  rules(): Rules {
+  offerRules(): Rules {
     return { ...RULES, ...(JSON.parse(this.get('offer_rules') ?? '{}') as Partial<Rules>) };
   }
   /** Returns the new rules, or the problem as text. */
   async setRules(change: Record<string, unknown>): Promise<Rules | string> {
-    const rules = readRules(change, this.rules());
+    const rules = readRules(change, this.offerRules());
     if (typeof rules === 'string') return rules;
     this.set('offer_rules', JSON.stringify(rules));
     await this.wake();
@@ -494,7 +493,7 @@ export class Marketing extends Customers {
     for (const { kind, product } of steps) if (kind === 'view' || kind === 'cart') like(product, kind === 'view' ? 'views' : 'cart');
     for (const { lines } of orders) for (const { id: product } of lines) like(product, 'bought');
     const prices = new Map(this.products().map(({ id: product, price }) => [product, price]));
-    const { channels, out } = this.reach()(person, steps);
+    const { channels, out } = this.waysTo()(person, steps);
     const { name, city, sample, group, orders: count, spent, last } = person;
     return {
       id: this.keyOf(id), name, city, sample, group, orders: count, spent, last, channels, out, intent: intent(person, steps, now), reason: offer?.reason ?? null,
@@ -615,7 +614,7 @@ export class Marketing extends Customers {
   /** When the next message or planned campaign is due. */
   private nextMessage(): number | null {
     const at = (query: string) => this.rows(query)[0].at as number | null;
-    const rules = this.rules();
+    const rules = this.offerRules();
     const times = [at(`SELECT MIN(due) AS at FROM outbox WHERE status = 'queued' AND campaign IS NULL`)];
     if (!rules.stopped) {
       times.push(at(`SELECT MIN(starts) AS at FROM campaigns WHERE status = 'planned'`));
@@ -630,7 +629,7 @@ export class Marketing extends Customers {
 
   /** Sends one message at a time. */
   private async sendNext(now: number): Promise<void> {
-    const rules = this.rules();
+    const rules = this.offerRules();
     if (!rules.stopped) for (const { id } of this.rows(`SELECT id FROM campaigns WHERE status = 'planned' AND starts <= ?`, now)) this.begin(id as number, now);
     // A message that was being sent when the server stopped may have arrived. It is not sent again.
     this.sql.exec(`UPDATE outbox SET status = 'failed' WHERE status = 'sending'`);

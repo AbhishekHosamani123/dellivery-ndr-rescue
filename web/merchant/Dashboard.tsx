@@ -9,11 +9,11 @@ import { AskPanel } from './Ask';
 import { Bell } from './Bell';
 import { GuestBar, Login, Logo } from './Login';
 import { MeContext, useMe, type Me } from './me';
-import { calm, usePill } from './motion';
+import { calm, ringOnClick, usePill } from './motion';
 import { pageFor, type Section } from './nav';
 import { News } from './News';
 import { loadAll, VIEWS } from './pages';
-import { Palette } from './Palette';
+import { keep, Palette } from './Palette';
 import { Side } from './Side';
 import { askAi, Avatar, Drawer, Icon, Loading, Toast } from './ui';
 
@@ -87,6 +87,7 @@ function Frame({ error }: { error: string }) {
   const first = page.section.pages.find(({ needs }) => can('GET', needs))!;
 
   useEffect(() => { scrollTo(0, 0); document.title = `${page.label} | Shopi`; }, [page.path]);
+  useEffect(() => keep(open), [open]);
   useEffect(() => {
     const soon = setTimeout(loadAll, 1200);
     const press = (event: KeyboardEvent) => {
@@ -97,7 +98,8 @@ function Frame({ error }: { error: string }) {
     const closeMenus = ({ type, target }: Event) => document.querySelectorAll<HTMLDetailsElement>('details.menu[open]').forEach((one) => { if (type === 'keydown' || !one.contains(target as Node) || (target as Element).closest('a')) one.open = false; });
     addEventListener('keydown', press);
     addEventListener('click', closeMenus);
-    return () => { clearTimeout(soon); removeEventListener('keydown', press); removeEventListener('click', closeMenus); };
+    addEventListener('click', ringOnClick, true);
+    return () => { clearTimeout(soon); removeEventListener('keydown', press); removeEventListener('click', closeMenus); removeEventListener('click', ringOnClick, true); };
   }, []);
   useEffect(() => {
     if (!menu) return;
@@ -134,7 +136,7 @@ function Frame({ error }: { error: string }) {
         </header>
         <div className="subnav">
           <SectionTabs key={page.section.id} section={page.section} current={page.path} />
-          <span className={`live ${error ? 'behind' : ''}`}>{error ? 'Not connected' : 'Live'}</span>
+          <span className={`live ${error ? 'behind' : ''}`} title="New every minute, and at once after a change">{error ? 'Not connected' : 'Live'}</span>
           <i className={`sweep ${waiting ? 'on' : ''}`} />
         </div>
         <GuestBar />

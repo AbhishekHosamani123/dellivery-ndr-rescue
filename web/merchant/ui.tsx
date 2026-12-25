@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { OrderStatus } from '../../src/orders';
 import { smooth } from './curve';
+import { roll } from './digits';
 import { calm, usePill } from './motion';
 
 export * from './format';
@@ -26,6 +27,9 @@ const ICONS = {
   close: 'M6 6l12 12M18 6 6 18',
   search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21',
   right: 'M10 6l6 6-6 6',
+  left: 'M14 6l-6 6 6 6',
+  retry: 'M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4h-4',
+  calendar: 'M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
   check: 'M5 12.500l4.5 4.500L19 7.5',
   shop: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6',
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
@@ -58,7 +62,7 @@ const ICONS = {
   gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-3.500-5.500-1S12 7 12 7zM12 7c2-4 6-3.500 5.500-1S12 7 12 7z',
   bolt: 'M13 3 5 14h6l-1 7 8-11h-6z',
   phone: 'M7 3h10v18H7zM11 18h2',
-  call: 'M8.500 4.500 6 4C4.500 4 4 5 4 6c0 7.500 6.500 14 14 14 1 0 2-.5 2-2l-.5-2.500-4-1-1.500 1.700a13 13 0 0 1-5.200-5.200L10 9.500z',
+  call: 'M8.5 4.5 6 4C4.5 4 4 5 4 6c0 7.5 6.5 14 14 14 1 0 2-.5 2-2l-.5-2.5-4-1-1.5 1.7a13 13 0 0 1-5.2-5.2L10 9.5z',
   edit: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3',
   back: 'M10 6l-6 6 6 6M4 12h16',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2',
@@ -105,25 +109,34 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
-/** A figure that counts up to its new value. */
+/** A figure in which only the changed digits roll to their new value. */
+export function Digits({ text }: { text: string }) {
+  const [shown, setShown] = useState(() => ({ text, turn: 0, digits: roll([], text, 0) }));
+  if (shown.text !== text) setShown({ text, turn: shown.turn + 1, digits: roll(shown.digits, text, shown.turn + 1) });
+  const { digits } = shown;
+  return (
+    <span className="digits"><span className="hidden-text">{text}</span>
+      <span aria-hidden="true">{digits.map(({ char, old, up, turn }, at) => (
+        <span key={digits.length - at} className={turn ? (up ? 'up' : 'down') : ''} style={{ animationDelay: `${at * 18}ms` }}>{turn > 0 && <s key={`old ${turn}`}>{old}</s>}<i key={turn}>{char}</i></span>
+      ))}</span>
+    </span>
+  );
+}
+
+/** A figure that counts up when it appears. After that only the digits that change roll. */
 export function Count({ value, format }: { value: number; format: (value: number) => string }) {
-  const [shown, setShown] = useState(calm.matches ? value : 0);
-  const from = useRef(shown);
+  const [part, setPart] = useState(calm.matches || document.hidden ? 1 : 0);
   useEffect(() => {
-    if (calm.matches || document.hidden) { from.current = value; setShown(value); return; }
+    if (part === 1) return;
     const start = performance.now();
-    const first = from.current;
-    let frame = 0;
-    const step = (now: number) => {
-      const part = Math.min(1, (now - start) / 600);
-      from.current = first + (value - first) * (1 - (1 - part) ** 3);
-      setShown(from.current);
-      if (part < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
+    let frame = requestAnimationFrame(function step(now) {
+      const time = Math.min(1, Math.max(0, now - start) / 700);
+      setPart(1 - (1 - time) ** 3);
+      if (time < 1) frame = requestAnimationFrame(step);
+    });
     return () => cancelAnimationFrame(frame);
-  }, [value]);
-  return <>{format(shown)}</>;
+  }, []);
+  return part === 1 ? <Digits text={format(value)} /> : <>{format(value * part)}</>;
 }
 
 /** `points` compares percentages, which are never shown as a change in per cent. `good` says which way is good news. */
@@ -145,9 +158,10 @@ export function Spark({ values }: { values: number[] }) {
 }
 
 export const Avatar = ({ name }: { name: string }) => <span className="avatar" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>;
-/** One figure with its change and a small chart. */
-export function Kpi({ label, children, change, spark, href }: { label: string; children: ReactNode; change?: ReactNode; spark?: number[]; href?: string }) {
+/** One figure with its change and a small chart. With `onPress` it is a button, for example to show the figure in the big chart. */
+export function Kpi({ label, children, change, spark, href, onPress, pressed }: { label: string; children: ReactNode; change?: ReactNode; spark?: number[]; href?: string; onPress?: () => void; pressed?: boolean }) {
   const inside = <><span>{label}</span><b>{children}</b>{change}{spark && <Spark values={spark} />}</>;
+  if (onPress) return <button className="kpi" aria-pressed={pressed} onClick={onPress}>{inside}</button>;
   return href ? <a className="kpi" href={href}>{inside}</a> : <div className="kpi">{inside}</div>;
 }
 
@@ -156,6 +170,7 @@ export const PageTitle = ({ title, about, children }: { title: string; about: st
 );
 
 export const DAYS: [string, string][] = [['7', '7 days'], ['30', '30 days'], ['90', '90 days']];
+export const DaySwitch = ({ value, onChange }: { value: string; onChange: (days: string) => void }) => <Tabs label="Time" options={DAYS} chosen={value} onChoose={onChange} />;
 
 export interface ViewGroup { title: string; items: { id: string; label: string; count?: number; dot?: string }[] }
 /** Ready lists beside a table. */
@@ -194,10 +209,10 @@ export function Toast() {
 }
 
 /** A button that waits for its action and shows the result. */
-export function Do({ action, done, className = '', children }: { action: () => Promise<unknown>; done?: string; className?: string; children: ReactNode }) {
+export function Do({ action, done, className = '', disabled, children }: { action: () => Promise<unknown>; done?: string; className?: string; disabled?: boolean; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   return (
-    <button type="button" className={className} disabled={busy} onClick={async (event) => {
+    <button type="button" className={className} disabled={busy || disabled} onClick={async (event) => {
       event.stopPropagation();
       setBusy(true);
       try {

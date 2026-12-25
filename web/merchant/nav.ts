@@ -24,8 +24,8 @@ export const SECTIONS: Section[] = [
     page('', 'Overview', '/overview', 'money', 'How the shop is doing, and what to fix now.', ['Move over the big chart, or use the arrow keys, to read each day.', 'Every figure is compared with the same number of days before.', '“Fix now” shows the most urgent tasks.']),
     page('briefing', 'Briefing', '/briefing', 'money', 'Your shop in one short read, new every morning.', ['It names what changed, why, and what to do first.']),
     page('tasks', 'Tasks', '/tasks', 'orders', 'Everything that waits for a person, in one list.', ['Red tasks are urgent.', 'Some tasks have a button that does the work at once.', 'Skip hides a suggestion for a week.']),
-    page('watchlist', 'Watchlist', '/watchlist', 'products', 'The products, customers and cities you want to keep an eye on.', ['Press the star on a product, customer or city to follow it.']),
-    page('alerts', 'Alerts', '/alerts', 'money', 'Tells you when something needs you, here, by email or on WhatsApp.', ['Choose which alerts you want, and from which number on.']),
+    page('watchlist', 'Watchlist', '/watchlist', 'products', 'The products and cities you want to keep an eye on.', ['Search a product or city to follow it, and choose when you want an alert.']),
+    page('alerts', 'Alerts', '/alerts', 'money', 'Tells you when something needs you, here and by email.', ['Choose which alerts you want, and from which number on.']),
     page('activity', 'Activity', '/activity', 'team', 'Who changed what, and which AI app did it.', ['Use “AI apps” to check what ChatGPT, Claude or Gemini did for you.', 'Customer names and messages are never written here.']),
   ] },
   { id: 'orders', group: 'Business', label: 'Orders', icon: 'orders', pages: [
@@ -36,12 +36,12 @@ export const SECTIONS: Section[] = [
     page('cities', 'Orders by city', '/cities', 'orders', 'Where your orders go, and where they come back from.', ['A city with many returns may be better without cash on delivery.']),
   ] },
   { id: 'stock', group: 'Business', label: 'Stock', icon: 'box', pages: [
-    page('stock', 'Stock overview', '/stock', 'products', 'How long your stock lasts, and what it is worth.', ['“Days left” counts with the sales of the last 30 days.']),
+    page('stock', 'Stock overview', '/stock', 'products', 'How long your stock lasts, and what it is worth.', ['How long a product lasts is an estimate from the sales of the last 8 weeks.']),
     page('stock/plan', 'Restock planner', '/stock/plan', 'products', 'What to order, how much, and by which day.', ['Type how many days your supplier needs, and the last day to order moves with it.']),
     page('stock/history', 'Stock history', '/stock/history', 'products', 'When each product ran out, and the sales it cost.', ['Red days had no stock.']),
   ] },
   { id: 'money', group: 'Business', label: 'Profit', icon: 'money', pages: [
-    page('money', 'Profit', '/money', 'money', 'What is left after product costs and returned parcels.', ['Type your real costs on the Products page.']),
+    page('money', 'Profit', '/money', 'money', 'What is left after all costs, and where the money goes.', ['Type what your courier and packing cost under “Your costs”.']),
     page('cash', 'Cash from courier', '/cash', 'money', 'What customers paid at the door and the courier still owes you.', ['Write down each payment when it arrives.', 'If something is missing, it names the parcels that fit the amount.']),
     page('returns', 'Returns', '/returns', 'money', 'Which products and cities send parcels back, and what that costs.', ['Each returned parcel costs you about ₹175.']),
   ] },
@@ -84,7 +84,7 @@ export const SECTIONS: Section[] = [
     page('dip', 'Why sales changed', '/dip', 'money', 'Finds what moved your sales up or down.', ['It compares two periods, product by product.']),
   ] },
   { id: 'workspace', group: 'Workspace', label: 'Workspace', icon: 'team', pages: [
-    page('ai', 'Ask AI', '/connections', 'orders', 'Run your shop from ChatGPT, Claude or Gemini.', ['Connect your app once. After that, just ask.', 'The app works with your role, so it can never do more than you.']),
+    page('ai', 'AI apps', '/connections', 'orders', 'Run your shop from ChatGPT, Claude or Gemini.', ['Connect your app once. After that, just ask.', 'The app works with your role, so it can never do more than you.']),
     page('memory', 'Shop memory', '/memory', 'team', 'Goals and rules that every AI app follows.', ['Write “never discount watches”, and no AI app will.']),
     page('team', 'Team', '/team', 'team', 'Who works here, and what each person may do.', ['Each person gets their own login code.', 'Removing someone stops their login and their AI apps at once.']),
   ] },

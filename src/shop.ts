@@ -28,7 +28,7 @@ const MOST_PIECES = 20;
 /** Change this when the samples change, so that old ones are made again. */
 const SAMPLES = '3';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
-const COST_SHARE = 0.55;
+export const COST_SHARE = 0.55;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, price INTEGER, was INTEGER, stock INTEGER, hidden INTEGER DEFAULT 0);
@@ -52,7 +52,7 @@ const VIEWS: Record<string, (order: ShopOrder, assigned: Map<string, string>) =>
 };
 
 /** `key` is made by the checkout page. The same key gives the same order, so a repeated request cannot order twice. */
-export type Checkout = Details & { key?: string };
+export type Checkout = Details & { key?: string; paid?: 'test' };
 
 export interface ProductChange { price?: number; stock?: number; cost?: number; hidden?: boolean }
 export interface Discount { code: string; percent: number }
@@ -117,7 +117,7 @@ export class Store extends DurableObject<Env> {
    */
   placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Checkout, visitor?: string): ShopOrder | string {
     const products = this.products().filter((product) => !product.hidden);
-    const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0));
+    const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0), !!details?.paid);
     if (!items.length) return 'The order has no products that are on sale.';
     if (items.reduce((sum, { qty }) => sum + qty, 0) > MOST_PIECES) return `One order can have up to ${MOST_PIECES} pieces.`;
     const wanted = new Map<string, number>();
@@ -130,7 +130,7 @@ export class Store extends DurableObject<Env> {
     const order: ShopOrder = {
       id: `SH-${newCode()}`, at: now, name: details?.name ?? 'Demo Customer', city: details?.city ?? 'Mumbai', customer: who,
       to: details && { phone: details.phone, email: details.email, address: details.address, pincode: details.pincode },
-      lines: items.map(({ product, qty, size }) => ({ id: product.id, name: product.name, qty, size, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
+      lines: items.map(({ product, qty, size }) => ({ id: product.id, name: product.name, qty, size, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined, paid: details?.paid,
       status: 'new', chat: null, awb: null, history: [{ status: 'new', at: now }], sample: false,
     };
     this.save(order);
@@ -283,9 +283,9 @@ export class Store extends DurableObject<Env> {
   // News for the open dashboards
 
   /** A dashboard keeps this line open. It hears that something changed, and then loads what it shows. */
-  override fetch(): Response {
+  override fetch(request: Request): Response {
     const { 0: client, 1: server } = new WebSocketPair();
-    this.ctx.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server, [request.headers.get('role')!]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -293,9 +293,9 @@ export class Store extends DurableObject<Env> {
     line.close();
   }
 
-  /** `news` is also shown as a short message. */
-  tell(news: News | null = null): void {
-    for (const line of this.ctx.getWebSockets()) line.send(JSON.stringify(news));
+  /** `news` is also shown as a short message. Without `team`, the order team only hears that something changed. */
+  tell(news: News | null = null, team = true): void {
+    for (const line of this.ctx.getWebSockets()) line.send(JSON.stringify(team || !this.ctx.getTags(line).includes('orders') ? news : null));
   }
 
   // Contact details of shoppers
