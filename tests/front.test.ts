@@ -55,7 +55,7 @@ describe('filters', () => {
     expect(coloursOf({ name: 'Black and White Striped Tee' })).toEqual(['Black', 'White']);
     expect(coloursOf({ name: 'Red Chain Bag', colour: 'Olive green' })).toEqual(['Green']);
     expect(coloursOf({ name: 'Textured Shirt' })).toEqual([]);
-    expect(ids(filtered(products, filter({ colours: ['Pink'] })))).toEqual(['pink-bag']);
+    expect(ids(filtered(products, filter({ colours: ['Pink'] })))).toEqual(['floral-dress', 'pink-bag']);
   });
   it('sorts by price, sales and stars', () => {
     const prices = filtered(products, filter({ sort: 'low', stock: true })).map(({ price }) => price);
