@@ -137,14 +137,14 @@ authorize.post('/', async (c) => {
 });
 
 /** Adds `/mcp` and its login to the site. */
-export function withMcp(site: Hono<{ Bindings: Env }>, build: (env: Env, allowed: Allowed, by: ConnectedBy) => McpServer): ExportedHandler<Env> {
+export function withMcp(site: Hono<{ Bindings: Env }>, build: (env: Env, origin: string, allowed: Allowed, by: ConnectedBy) => McpServer): ExportedHandler<Env> {
   const providerFor = (origin: string) => new OAuthProvider<Env>({
     resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin] },
     apiRoute: '/mcp',
     apiHandler: {
       fetch: (request, env, ctx) => {
         const { scope } = (ctx as OAuthResourceContext<unknown>).auth;
-        return createMcpHandler(() => build(env, { change: scope.includes(CHANGE), contacts: scope.includes(CONTACTS) }, (ctx.props ?? {}) as ConnectedBy)).fetch(request);
+        return createMcpHandler(() => build(env, new URL(request.url).origin, { change: scope.includes(CHANGE), contacts: scope.includes(CONTACTS) }, (ctx.props ?? {}) as ConnectedBy)).fetch(request);
       },
     },
     defaultHandler: { fetch: (request, env, ctx) => site.fetch(request, env, ctx) },

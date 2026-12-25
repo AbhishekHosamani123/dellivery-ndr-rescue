@@ -1,17 +1,18 @@
 /** HTTP routes: test hooks, customer chat, ops console and the TMS webhook. */
 
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import type { Policy } from './agent.ts';
 import { describe } from './activity.ts';
-import { productById } from './catalogue.ts';
 import { authorize, checkPassword, connections, MERCHANT, withMcp } from './connect.ts';
 import type { Env } from './desk.ts';
 import { body, daysIn, deskForKey, deskOf, loadProducts, mainDesk, readText, shop, whole, type App, type Ops, type Words } from './http.ts';
 import { mcpServer } from './mcp.ts';
-import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
+import { lineName, NEXT, type Agreed, type OrderStatus, type ShopOrder } from './orders.ts';
+import { withoutContacts } from './privacy.ts';
 import { isGrouping } from './reports.ts';
-import { may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
+import { GUEST, may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
 import { askRoutes } from './routes/ask.ts';
 import { automation, automationWords } from './routes/automation.ts';
 import { cash, cashWords } from './routes/cash.ts';
@@ -32,12 +33,17 @@ export { Shop } from './owner.ts';
 const app = new Hono<App>();
 
 const SESSION_HOURS = 12;
+const TOO_BIG = { onError: (c: Context) => c.json({ error: 'This is too much text at once.' }, 413) };
+/** The team also sends photos of products. */
+const limits = { team: bodyLimit({ maxSize: 12_000_000, ...TOO_BIG }), everybody: bodyLimit({ maxSize: 32_000, ...TOO_BIG }) };
 const WORDS: Words = { ...automationWords, ...cashWords, ...emailWords, ...inboxWords, ...insightsWords, ...marketingWords, ...ownerWords, ...productsWords, ...stockWords, ...whatsappWords };
 
 app.onError((error, c) => {
   console.error(error.name, c.req.method); // No path: it can hold a chat id.
   return c.json({ error: 'Something went wrong. Please try again.' }, 500);
 });
+
+app.use('/api/*', (c, next) => limits[c.req.path.startsWith('/api/ops/') ? 'team' : 'everybody'](c, next));
 
 // Test hooks for the contest's automated tests
 
@@ -92,8 +98,8 @@ app.post('/api/chat/:id/call', async (c) => {
 // Ops console
 
 app.post('/api/login', async (c) => {
-  const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: '' }));
-  const actor = await checkPassword(c.env, c.req.raw, password);
+  const { password, guest } = await body(c);
+  const actor = guest === true ? ((await shop(c.env).guests()) ? GUEST : 'The shop has no guest view now.') : await checkPassword(c.env, c.req.raw, password);
   if (typeof actor === 'string') return c.json({ error: actor }, 401);
   const expires = Date.now() + SESSION_HOURS * 3_600_000;
   await setSignedCookie(c, 'session', `${expires}.${actor.id}`, c.env.SESSION_SECRET, {
@@ -101,6 +107,9 @@ app.post('/api/login', async (c) => {
   });
   return c.json({ ok: true });
 });
+
+/** The login page asks if it may offer the guest view. */
+app.get('/api/guests', async (c) => c.json({ on: await shop(c.env).guests() }));
 
 app.post('/api/logout', (c) => {
   deleteCookie(c, 'session', { path: '/' });
@@ -127,6 +136,7 @@ ops.use('*', async (c, next) => {
   c.set('actor', actor);
   await next();
   if (!c.res.ok) return;
+  if (actor.role === 'viewer' && c.res.headers.get('Content-Type')?.includes('application/json')) c.res = c.json(withoutContacts(await c.res.json()));
   if (c.req.method === 'GET') {
     if (actor.app && path.startsWith('/contacts')) await shop(c.env).log(actor, 'Read contact details of customers', 'customers');
     return;
@@ -206,7 +216,7 @@ ops.put('/brands/:brand', async (c) => {
 async function withRescue(env: Env, orders: ShopOrder[]) {
   const chats = orders.flatMap((order) => order.chat ?? []);
   const extras = await shop(env).extras(orders.map(({ id }) => id));
-  const outcomes: Record<string, { status: string; rescued: boolean }> = chats.length ? await (await mainDesk(env)).outcomes(chats) : {};
+  const outcomes: Record<string, { status: string; rescued: boolean; agreed: Agreed }> = chats.length ? await (await mainDesk(env)).outcomes(chats) : {};
   return orders.map((order) => ({ ...order, ...extras[order.id], rescue: (order.chat && outcomes[order.chat]) || null, next: NEXT[order.status] }));
 }
 
@@ -245,7 +255,7 @@ ops.get('/orders.csv', async (c) => {
   await loadProducts(c.env);
   const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
   const table = rows.map((order) => [order.id, new Date(order.at).toISOString(), order.name, order.city,
-    order.lines.map((line) => `${productById(line.id)?.name} x ${line.qty}`).join('; '), order.total, order.status, order.sample ? 'yes' : 'no']);
+    order.lines.map((line) => `${lineName(line)} x ${line.qty}`).join('; '), order.total, order.status, order.sample ? 'yes' : 'no']);
   const text = [['Order', 'Placed', 'Customer', 'City', 'Items', 'Total', 'Status', 'Sample'], ...table].map((row) => row.map(cell).join(',')).join('\r\n');
   return c.body(`\uFEFF${text}`, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="orders.csv"' });
 });
@@ -326,6 +336,13 @@ ops.post('/team', async (c) => {
   return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made, 201);
 });
 
+/** Lets anybody look at the dashboard, without customer data and without changing anything. */
+ops.put('/team/guests', async (c) => {
+  const { on } = await body(c);
+  await shop(c.env).letGuestsIn(on === true);
+  return c.json({ ok: true });
+});
+
 ops.put('/team/:id', async (c) => {
   const { role } = await body(c);
   if (!isRole(role)) return c.json({ error: 'Choose a role.' }, 400);
@@ -358,9 +375,9 @@ ops.delete('/connections/:id', async (c) => {
 });
 
 /** The dashboard's own chat and the connected AI apps call the same routes as the dashboard, as this person. */
-const callAs = (env: Env, id: string, app: string): Call => {
+const callAs = (env: Env, origin: string, id: string, app: string): Call => {
   const asPerson = Object.assign(Object.create(env) as Ops['Bindings'], { ACTOR: { id, app } });
-  return (path, init) => ops.request(path, init, asPerson);
+  return (path, init) => ops.request(origin + path, init, asPerson); // Links in offers lead to the address that was used here.
 };
 
 for (const part of [askRoutes(callAs), automation, cash, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
@@ -377,4 +394,4 @@ app.post('/api/webhooks/tms', async (c) => {
 });
 
 /** An AI app works with the role of the person who connected it. The role is read again on every call. */
-export default withMcp(app, (env, allowed, { member = OWNER.id, app: name = 'an AI app' }) => mcpServer(callAs(env, member, name), allowed));
+export default withMcp(app, (env, origin, allowed, { member = OWNER.id, app: name = 'an AI app' }) => mcpServer(callAs(env, origin, member, name), allowed));
