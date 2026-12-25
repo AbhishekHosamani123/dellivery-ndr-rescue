@@ -116,11 +116,12 @@ export class Store extends DurableObject<Env> {
     const order: ShopOrder = {
       id: `SH-${newCode()}`, at: now, name: details?.name ?? 'Demo Customer', city: details?.city ?? 'Mumbai', customer: who,
       to: details && { phone: details.phone, email: details.email, address: details.address, pincode: details.pincode },
-      lines: items.map(({ product, qty }) => ({ id: product.id, qty, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
+      lines: items.map(({ product, qty, size }) => ({ id: product.id, qty, size, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
       status: 'new', chat: null, awb: null, history: [{ status: 'new', at: now }], sample: false,
     };
     this.save(order);
     this.moveStock(order, -1);
+    this.placed(order);
     return order;
   }
 
@@ -342,6 +343,9 @@ export class Store extends DurableObject<Env> {
     this.save(order);
     this.moved(order);
   }
+
+  /** Called after someone ordered. Sample orders do not come here. */
+  protected placed(_order: ShopOrder): void {}
 
   /** Called after each step of an order. */
   protected moved(_order: ShopOrder): void {}

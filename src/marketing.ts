@@ -66,14 +66,19 @@ export class Marketing extends Mail {
   // What shoppers do
 
   /** Remembers the cart or a product view of one browser. No name or contact is known here. */
-  visit(who: string, visit: { lines?: CartLine[]; checkout?: boolean; product?: string }): void {
+  visit(who: string, visit: { lines?: CartLine[]; checkout?: boolean; product?: string; /** The words of a search, and how many products it found. */ search?: string; found?: number; /** They opened the shop. */ opened?: boolean }): void {
     if (!this.allow('visit')) return;
     const now = Date.now();
+    if (visit.opened) this.track(who, 'visit');
+    if (visit.search) this.track(who, 'search', { text: visit.search, found: visit.found });
     if (visit.product && productById(visit.product)) {
+      this.track(who, 'view', { product: visit.product });
       this.sql.exec(`INSERT INTO views VALUES (?, ?, 1, ?, 0, 'Demo Customer', 'Mumbai') ON CONFLICT DO UPDATE SET times = times + 1, at = excluded.at`, who, visit.product, now);
     }
     if (!visit.lines) return;
-    const lines = visit.lines.filter((line) => line && productById(line.id) && Number.isInteger(line.qty) && line.qty > 0).slice(0, 20).map(({ id, qty }) => ({ id, qty }));
+    const lines = visit.lines.filter((line) => line && productById(line.id) && Number.isInteger(line.qty) && line.qty > 0).slice(0, 20).map(({ id, qty, size }) => ({ id, qty, size }));
+    if (visit.checkout) this.track(who, 'checkout');
+    else if (lines.length) this.track(who, 'cart', { product: lines.at(-1)!.id });
     if (lines.length) this.sql.exec(`INSERT OR REPLACE INTO carts VALUES (?, ?, ?, ?, 0, 'Demo Customer', 'Mumbai')`, who, JSON.stringify(lines), now, visit.checkout ? 1 : 0);
     else this.sql.exec('DELETE FROM carts WHERE who = ?', who);
   }
@@ -117,6 +122,7 @@ export class Marketing extends Mail {
     if (typeof order === 'string') return order;
     if (order.coupon) this.sql.exec('INSERT OR IGNORE INTO coupon_uses VALUES (?, ?, ?)', order.coupon, who, order.id);
     this.sql.exec('DELETE FROM carts WHERE who = ?', who);
+    for (const { id } of order.lines) this.track(who, 'order', { product: id });
     return order;
   }
 
@@ -321,6 +327,7 @@ export class Marketing extends Mail {
   }
 
   protected override moved(order: ShopOrder): void {
+    super.moved(order);
     if (order.sample || !NEWS[order.status]) return;
     const phone = this.subscribers().get(order.customer ?? order.id);
     if (!phone) return;

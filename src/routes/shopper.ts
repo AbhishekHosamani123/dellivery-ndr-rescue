@@ -8,7 +8,7 @@ import { mainDesk, readText, shop, type App } from '../http.ts';
 export const shopper = new Hono<App>();
 const pick = (value: string | undefined, allowed: string[]) => (value && allowed.includes(value) ? value : allowed[0]);
 
-shopper.get('/products', async (c) => c.json((await shop(c.env).products()).map(({ id, price, was, stock, hidden }) => ({ id, price, was, stock, hidden }))));
+shopper.get('/products', async (c) => c.json((await shop(c.env).products()).map(({ cost, own, ...open }) => open)));
 
 interface Shopper { lines: CartLine[]; who: string; code?: string; product?: string; checkout: boolean }
 /** `who` is a random number that the browser made for itself. It joins a cart to an order, and is not a login. */

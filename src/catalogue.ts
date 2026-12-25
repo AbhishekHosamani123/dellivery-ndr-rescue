@@ -86,9 +86,10 @@ const SHIPPING = 99;
 
 /** Adds up a cart. Unknown products are ignored. */
 export function priceCart(lines: CartLine[], products: Product[] = PRODUCTS, discountFor: (items: { product: Product; qty: number }[]) => number = () => 0) {
-  const items = lines.flatMap(({ id, qty }) => {
+  const items = lines.flatMap(({ id, qty, size }) => {
     const product = products.find((one) => one.id === id);
-    return product && Number.isInteger(qty) && qty > 0 ? [{ product, qty: Math.min(qty, MAX_QTY) }] : [];
+    if (!product || !Number.isInteger(qty) || qty < 1) return [];
+    return [{ product, qty: Math.min(qty, MAX_QTY), size: size && sizesOf(product).includes(size) ? size : undefined }];
   });
   const subtotal = items.reduce((sum, { product, qty }) => sum + product.price * qty, 0);
   const shipping = !subtotal || subtotal >= FREE_SHIPPING_FROM ? 0 : SHIPPING;
