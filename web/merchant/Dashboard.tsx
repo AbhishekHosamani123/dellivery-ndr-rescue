@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { ROLES } from '../../src/roles';
 import { skillsFor } from '../../src/skills';
 import { api, LOGGED_OUT, useLive, useWaiting } from './api';
+import { AskPanel } from './Ask';
 import { Bell } from './Bell';
 import { GuestBar, Login, Logo } from './Login';
 import { MeContext, useMe, type Me } from './me';
@@ -144,6 +145,7 @@ function Frame({ error }: { error: string }) {
       {searching && <Palette onClose={closeSearch} />}
       {guiding && <Guide address={open} onClose={closeGuide} />}
       <News />
+      <AskPanel />
       <Toast />
     </div>
   );

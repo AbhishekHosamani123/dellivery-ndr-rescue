@@ -1,6 +1,8 @@
 /* `--depth` is 0 for the newest card. All cards have the same height, so they can stack and fan out without measuring. */
 .news { --high: 66px; position: fixed; right: 20px; bottom: 20px; z-index: 19; width: min(350px, calc(100vw - 32px)); height: var(--high); margin: 0; padding: 0; list-style: none; }
 .news:empty { display: none; }
+/* Beside the AI chat, not on it. */
+@media (min-width: 900px) { body:has(.helper) .news { right: 446px; } }
 .news li {
   position: absolute; inset: 0; z-index: calc(3 - var(--depth)); display: grid; grid-template-columns: 1fr auto; align-items: center; padding-right: 8px;
   border: 1px solid var(--edge); border-radius: 13px; background: #fff; box-shadow: var(--lift); opacity: calc(1 - var(--depth) * 0.12);
