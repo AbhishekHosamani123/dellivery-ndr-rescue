@@ -42,6 +42,12 @@ export const SKILLS: Skill[] = [
     steps: ['Call list_ideas and list_products.', 'Show a table: product, stock now, sold in 30 days, days left, pieces to add. Days left is stock divided by sold per day.', APPROVE, 'Use use_idea for the suggested amounts, or change_product for other amounts. Say that this changes the number in the shop, and does not order from a supplier.'],
   },
   {
+    id: 'better-texts', area: 'products', changes: true, title: 'Write better product texts', about: 'New names and texts for the products that need them most.',
+    ask: 'Which of my product texts are weak? Write better ones.',
+    plain: ['Finds the products whose text says too little, or whose parcels come back.', 'Writes a new name and text from the facts you gave, and never invents any.', 'Shows the old and the new text side by side.', 'After your yes, puts the new text in the shop. You can take it back.'],
+    steps: ['Call get_product_health. Take the products whose next step is to write a better text, five at most, the first ones first.', 'Ask once which tone and language the merchant wants. If they do not mind, use simple and English.', 'Call suggest_product_text for each product.', 'Show the old and the new text of each product side by side, and say in one line what is better. If the merchant does not like one, call suggest_product_text again.', APPROVE, 'Call use_product_text for each text they approved. Say that use_product_text with undo brings the old one back.'],
+  },
+  {
     id: 'price-check', area: 'products', changes: true, title: 'Check my prices', about: 'Finds products that earn too little or do not sell.',
     ask: 'Check my prices and tell me what to change.',
     plain: ['Compares prices, costs and sales.', 'Suggests new prices that still leave you a profit.', 'After your yes, changes them.'],
