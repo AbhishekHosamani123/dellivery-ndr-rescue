@@ -25,6 +25,8 @@ export interface Policy {
   languages: Language[];
   allowPrepaid: boolean;
   allowCancel: boolean;
+  /** Rings the customer when the first message stays without an answer. */
+  calls?: boolean;
 }
 
 export const DEFAULT_POLICY: Policy = {
@@ -76,6 +78,16 @@ export function open(c: Conversation): string[] {
   const wave = c.policy.tone === 'friendly' ? '👋 ' : '';
   return [`${wave}${p.hello(c.order)} ${p.opener[reason]}\n${question}\n${p.stopHint}`];
 }
+
+/** The first words of a voice call. Hinglish is a way of writing, so a call speaks Hindi. The customer may choose another language. */
+export function greeting(c: Conversation, now: number, wanted: Language = c.language === 'hinglish' ? 'hi' : c.language): string {
+  if (c.policy.languages.includes(wanted)) c.language = wanted;
+  const p = PHRASES[c.language];
+  return `${p.hello(c.order)} ${p.opener[reasonOf(c.reason)]} ${pendingQuestion(c, now)}`;
+}
+
+/** Nothing more to ask, or a person takes over. */
+export const isOver = ({ status, asked }: Conversation): boolean => asked === 'nothing' || status === 'needs_ops' || status === 'opted_out' || status === 'closed';
 
 export function reminder(c: Conversation, now: number): string[] {
   return [`${PHRASES[c.language].reminder} ${pendingQuestion(c, now)}`];
@@ -324,7 +336,7 @@ async function commit(c: Conversation, tools: Tools): Promise<string[]> {
     if (address) steps.push({ outcome: 'address', action: 'address', body: address as Record<string, string> });
     if (prepaid) steps.push({ outcome: 'prepaid', action: 'payment-mode', body: { mode: 'prepaid' } });
     if (date && slot) {
-      const body = { date, slot, note: 'Agreed with customer on chat' };
+      const body = { date, slot, note: 'Agreed with the customer' };
       steps.push({ outcome: 'reattempt', action: 'reattempt', body });
     }
   }

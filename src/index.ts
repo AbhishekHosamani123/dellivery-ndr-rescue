@@ -77,6 +77,18 @@ app.post('/api/chat/:id/messages', async (c) => {
   return replies ? c.json({ messages: replies }) : c.json({ error: 'No such chat.' }, 404);
 });
 
+app.post('/api/chat/:id/call', async (c) => {
+  const id = c.req.param('id');
+  const { step, language } = await body(c);
+  const desk = deskOf(c.env, id);
+  if (step !== 'answer') {
+    await desk.endCall(id);
+    return c.json({ ok: true });
+  }
+  const call = await desk.answerCall(id, language === 'en' || language === 'hi' || language === 'ta' ? language : undefined);
+  return call ? c.json(call) : c.json({ error: 'There is nothing left to talk about.' }, 409);
+});
+
 // Ops console
 
 app.post('/api/login', async (c) => {
@@ -144,6 +156,11 @@ ops.post('/shipments/:awb/contact', async (c) => {
 
 ops.post('/contact-next', async (c) => c.json({ contacted: await (await mainDesk(c.env)).contactNext(20) }));
 
+ops.post('/conversations/:id/call', async (c) => {
+  const problem = await (await mainDesk(c.env)).ring(c.req.param('id'));
+  return problem ? c.json({ error: problem }, 409) : c.json({ ok: true });
+});
+
 ops.post('/conversations/:id/takeover', async (c) => {
   await (await mainDesk(c.env)).control(c.req.param('id'), 'human');
   return c.json({ ok: true });
@@ -177,6 +194,7 @@ ops.put('/brands/:brand', async (c) => {
     languages,
     allowPrepaid: body.allowPrepaid !== false,
     allowCancel: body.allowCancel !== false,
+    calls: body.calls === true,
   });
   return c.json({ ok: true });
 });
