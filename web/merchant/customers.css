@@ -1,0 +1,28 @@
+/* The lists of customers, and the page of one customer */
+.cus-group { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.cus-number { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cus-address { display: block; min-width: 190px; max-width: 290px; font-size: 13.5px; line-height: 1.4; }
+
+.cus-top { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(280px, 400px); align-items: center; gap: 18px; padding: 20px; background: radial-gradient(620px 220px at 0 0, rgb(111 92 230 / 0.13), transparent 70%), #fff; }
+.cus-top > .avatar { width: 58px; height: 58px; font-size: 20px; }
+.cus-top p { color: var(--soft); }
+.cus-top .cus-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.cus-next { display: grid; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--accent-wash); }
+.cus-next p { color: var(--ink); font-weight: 600; }
+.cus-next .main { justify-self: start; margin-top: 6px; }
+.cus-cols { display: grid; grid-template-columns: minmax(0, 1.500fr) minmax(300px, 1fr); gap: 12px; align-items: start; }
+.cus-cols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.cus-interest { display: flex; align-items: center; gap: 22px; }
+.cus-interest ul { display: grid; gap: 5px; }
+.cus-interest b { display: inline-block; min-width: 38px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.cus-interest + .muted { margin-top: 14px; }
+
+@media (max-width: 1080px) {
+  .cus-top { grid-template-columns: auto minmax(0, 1fr); }
+  .cus-next { grid-column: 1 / -1; }
+  .cus-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .cus-top { gap: 14px; padding: 16px; }
+  .cus-address { max-width: none; }
+}

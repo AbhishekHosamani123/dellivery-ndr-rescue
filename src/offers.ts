@@ -2,9 +2,9 @@
 
 import { istDate } from './dates.ts';
 import { CART_OLD_AFTER, DAY, GROUPS, LEFT_AFTER, safePercent, type Costed, type Group, type Person } from './growth.ts';
-import type { ShopEvent } from './tracking.ts';
 
-export type Step = Pick<ShopEvent, 'at' | 'kind' | 'product'>;
+/** One thing that a shopper did. */
+export interface Step { at: number; kind: 'visit' | 'search' | 'view' | 'cart' | 'checkout' | 'order'; product: string | null }
 export type Channel = 'shop' | 'whatsapp' | 'email';
 
 const HOUR = 3_600_000;

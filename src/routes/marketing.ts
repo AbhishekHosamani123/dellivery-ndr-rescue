@@ -5,7 +5,8 @@ import { istDate } from '../dates.ts';
 import { GROUPS, type Group } from '../growth.ts';
 import { body, shop, whole, type App, type Ops, type Words } from '../http.ts';
 import type { CampaignInput } from '../marketing.ts';
-import { LANGUAGES, writeMessage } from '../messages.ts';
+import { LANGUAGES } from '../messages.ts';
+import { writeMessage } from '../offer-writer.ts';
 import { WHYS, type Why } from '../offers.ts';
 import type { Language } from '../understand.ts';
 
@@ -77,7 +78,7 @@ marketing.post('/campaigns', async (c) => {
   const store = shop(c.env);
   await store.setSite(new URL(c.req.url).origin);
   const { name, app } = c.get('actor');
-  const made = sent.propose === true ? await store.propose(input, name, app ?? null) : await store.startCampaign(input, { by: name, app });
+  const made = sent.propose === true ? await store.propose(input, name, app ?? null) : await store.startCampaign(input, { by: name, app, idea: whole(sent.idea, 1, Number.MAX_SAFE_INTEGER) ? sent.idea : undefined });
   return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made, 201);
 });
 

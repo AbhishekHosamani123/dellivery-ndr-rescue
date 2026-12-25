@@ -15,15 +15,15 @@ export const LEFT_AFTER = 10 * 60_000;
 export const CART_OLD_AFTER = 7 * DAY;
 
 export type Group = 'checkout' | 'cart' | 'interested' | 'best' | 'sleeping' | 'repeat' | 'once';
-/** `offer` is the usual discount, before it is fitted to the person and the product. People who only looked get the least. */
-export const GROUPS: Record<Group, { name: string; about: string; offer: number; message: string }> = {
-  checkout: { name: 'Left at checkout', about: 'Reached the last step, but did not order.', offer: 10, message: 'Hi {name}, your {product} is still waiting. Finish your order with {offer} off. Use code {code}, until {until}.' },
-  cart: { name: 'Added, did not buy', about: 'Put a product in the cart, then went away.', offer: 8, message: 'Hi {name}, we saved your cart. Take {offer} off your {product} with code {code}, until {until}.' },
-  interested: { name: 'Looked, did not add', about: 'Opened the same product twice or more, but never put it in the cart.', offer: 5, message: 'Hi {name}, still thinking about the {product}? Here is {offer} off with code {code}, until {until}.' },
-  best: { name: 'Best customers', about: 'Ordered 3 times or more and spent the most.', offer: 10, message: 'Hi {name}, thank you for shopping with us so often. Here is {offer} off the {product} with code {code}, until {until}.' },
-  sleeping: { name: 'Gone quiet', about: 'No order for more than 60 days.', offer: 12, message: 'Hi {name}, it has been a while. Come back for {offer} off the {product} with code {code}, until {until}.' },
-  repeat: { name: 'Coming back', about: 'Ordered more than once.', offer: 5, message: 'Hi {name}, we think you will like the {product}. Take {offer} off with code {code}, until {until}.' },
-  once: { name: 'Bought once', about: 'Ordered one time so far.', offer: 8, message: 'Hi {name}, thank you for your first order. Take {offer} off the {product} with code {code}, until {until}.' },
+/** `offer` is the usual discount, before it is fitted to the person and the product. People who only looked get the least. Every code starts with `code`. */
+export const GROUPS: Record<Group, { name: string; about: string; offer: number; code: string; message: string }> = {
+  checkout: { name: 'Left at checkout', about: 'Reached the last step, but did not order.', offer: 10, code: 'FINISH', message: 'Hi {name}, your {product} is still waiting. Finish your order with {offer} off. Use code {code}, until {until}.' },
+  cart: { name: 'Added, did not buy', about: 'Put a product in the cart, then went away.', offer: 8, code: 'CART', message: 'Hi {name}, we saved your cart. Take {offer} off your {product} with code {code}, until {until}.' },
+  interested: { name: 'Looked, did not add', about: 'Opened the same product twice or more, but never put it in the cart.', offer: 5, code: 'YOURS', message: 'Hi {name}, still thinking about the {product}? Here is {offer} off with code {code}, until {until}.' },
+  best: { name: 'Best customers', about: 'Ordered 3 times or more and spent the most.', offer: 10, code: 'THANKS', message: 'Hi {name}, thank you for shopping with us so often. Here is {offer} off the {product} with code {code}, until {until}.' },
+  sleeping: { name: 'Gone quiet', about: 'No order for more than 60 days.', offer: 12, code: 'MISSYOU', message: 'Hi {name}, it has been a while. Come back for {offer} off the {product} with code {code}, until {until}.' },
+  repeat: { name: 'Coming back', about: 'Ordered more than once.', offer: 5, code: 'AGAIN', message: 'Hi {name}, we think you will like the {product}. Take {offer} off with code {code}, until {until}.' },
+  once: { name: 'Bought once', about: 'Ordered one time so far.', offer: 8, code: 'WELCOME', message: 'Hi {name}, thank you for your first order. Take {offer} off the {product} with code {code}, until {until}.' },
 };
 
 export interface Cart { lines: CartLine[]; at: number; checkout: boolean }

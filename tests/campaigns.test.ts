@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { couponOff, fill, GROUPS, messageProblem, people, safePercent, type Group, type Person } from '../src/growth.ts';
-import { aiProblem, EXTRAS, languageOf, LANGUAGES, standardText, writeMessage } from '../src/messages.ts';
+import { emailWords, languageOf, LANGUAGES, standardText, whatsappText } from '../src/messages.ts';
+import { aiProblem, writeMessage } from '../src/offer-writer.ts';
 import { afterQuiet, ago, boughtFrom, cameBack, controlGroup, fitPercent, ideaRests, intent, leftOut, mayWrite, readRules, reason, RULES, stepsOf, verdict, type Step } from '../src/offers.ts';
 import type { Language } from '../src/understand.ts';
 
@@ -152,7 +153,8 @@ test('every standard text is complete, in its own language, and reads well witho
   expect(fill(GROUPS.cart.message, { name: 'Asha Rao', product: 'Linen Shirt', offer: '10%', code: 'CART-ABCD', until: '28 December' })).toBe('Hi Asha, we saved your cart. Take 10% off your Linen Shirt with code CART-ABCD, until 28 December.');
   expect(fill(GROUPS.cart.message, { name: 'Demo Customer', product: '$& Shirt', offer: '10%', code: 'C', until: 'D' })).toMatch('Hi there, we saved your cart. Take 10% off your $& Shirt');
   expect(languageOf(standardText('cart', 'ta'))).toBe('ta');
-  expect(EXTRAS.hi.stop).toMatch('STOP');
+  expect(whatsappText(standardText('cart', 'hi'), 'https://shop.example/o/CART-ABCDEF')).toMatch(/\n\nhttps:\/\/shop\.example\/o\/CART-ABCDEF\n\n.*STOP/);
+  expect(emailWords(standardText('cart', 'hinglish'), 'White Linen Shirt', 8)).toEqual({ subject: 'White Linen Shirt par 8% off', button: 'Offer dekhein' });
 });
 
 test('the AI text is used only when it keeps the holes and promises nothing', async () => {

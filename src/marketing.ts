@@ -11,7 +11,7 @@ import type { Details } from './contacts.ts';
 import { Customers, randomLetters, type Visit } from './customers.ts';
 import type { Env } from './desk.ts';
 import { couponOff, fill, GROUPS, messageProblem, money, productFor, safePercent, type Group, type Person } from './growth.ts';
-import { EXTRAS, languageOf, lastDay } from './messages.ts';
+import { emailWords, languageOf, lastDay, whatsappText } from './messages.ts';
 import { afterQuiet, boughtFrom, cameBack, controlGroup, fitPercent, ideaRests, intent, LEFT_OUT, leftOut, mayWrite, nextStep, readRules, reason, RULES, stepsOf, verdict, type LeftOut, type PersonOffer, type Rules, type Step, type Why } from './offers.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
 import { DAY, type Discount, type Row } from './shop.ts';
@@ -43,8 +43,6 @@ const NEW_COLUMNS: Record<string, string[]> = {
   outbox: [`channel TEXT DEFAULT 'whatsapp'`],
   proposals: ['why TEXT', 'note TEXT', 'decided_at INTEGER'],
 };
-
-const newCode = (group: Group) => `${{ checkout: 'FINISH', cart: 'CART', interested: 'YOURS', best: 'THANKS', sleeping: 'MISSYOU', repeat: 'AGAIN', once: 'WELCOME' }[group]}-${randomLetters(6)}`;
 
 /** What a subscriber hears when their order moves. */
 const NEWS: Partial<Record<OrderStatus, string>> = {
@@ -295,7 +293,7 @@ export class Marketing extends Customers {
     const found = this.proposals().find((one) => one.id === id);
     if (!found) return null;
     const list = found.state === 'waiting' ? this.plan(this.proposalInput(id), await this.known()) : [];
-    return { ...found, rows: typeof list === 'string' ? [] : list.map(withoutNumber), problem: typeof list === 'string' ? list : null };
+    return { ...found, own: this.proposalInput(id).own ?? {}, rows: typeof list === 'string' ? [] : list.map(withoutNumber), problem: typeof list === 'string' ? list : null };
   }
 
   /** The last time someone said no to a group. */
@@ -322,9 +320,10 @@ export class Marketing extends Customers {
 
   // Campaigns
 
-  /** A person has read and approved it. It starts now, or at the chosen time. */
-  async startCampaign(input: CampaignInput, made: { by: string; app?: string | null }): Promise<{ id: number } | string> {
+  /** A person has read and approved it. It starts now, or at the chosen time. `idea` is the waiting campaign that they changed first. */
+  async startCampaign(input: CampaignInput, { idea, ...made }: { by: string; app?: string | null; idea?: number }): Promise<{ id: number } | string> {
     const started = this.start(input, made, await this.known());
+    if (idea && typeof started !== 'string') this.sql.exec(`UPDATE proposals SET state = 'replaced' WHERE id = ? AND state = 'waiting'`, idea);
     await this.wake();
     return started;
   }
@@ -344,7 +343,7 @@ export class Marketing extends Customers {
       group, percent ?? null, message, whatsapp ? 1 : 0, email ? 1 : 0, begins, ends, now, by, app, approved)[0].id as number;
     const held = rules.control ? controlGroup(id, list.filter(({ sample }) => !sample).map(({ who }) => who)) : new Set<string>();
     for (const one of list) {
-      const code = newCode(group);
+      const code = `${GROUPS[group].code}-${randomLetters(6)}`;
       const text = fill(one.message, { name: one.name, product: one.product.name, offer: `${one.percent}%`, code, until: lastDay(ends, languageOf(one.message)) });
       this.sql.exec('INSERT INTO offers (campaign, who, name, product, text, sample, at, code, percent, reason, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         id, one.who, one.name, one.product.id, text, one.sample ? 1 : 0, begins, code, one.percent, one.reason, held.has(one.who) ? 1 : 0);
@@ -361,7 +360,7 @@ export class Marketing extends Customers {
     const phones = this.subscribers();
     for (const { who, text, product, code } of this.rows('SELECT * FROM offers WHERE campaign = ? AND sample = 0 AND held = 0', id)) {
       const phone = campaign.whatsapp ? phones.get(who as string) : undefined;
-      if (phone) this.queue(phone, `${text}\n\n${this.site()}/o/${code}\n\n${EXTRAS[languageOf(text as string)].stop}`, { campaign: id, who: who as string, image: `${this.site()}/photos/${product}-800.webp` });
+      if (phone) this.queue(phone, whatsappText(text as string, `${this.site()}/o/${code}`), { campaign: id, who: who as string, image: `${this.site()}/photos/${product}-800.webp` });
       if (campaign.email && this.mailFor(who as string)) this.sql.exec(`INSERT INTO outbox (campaign, who, text, status, due, channel) VALUES (?, ?, ?, 'queued', ?, 'email')`, id, who, text, phone ? now + DAY : now);
     }
   }
@@ -641,12 +640,13 @@ export class Marketing extends Customers {
       if (may === 'later') return;
     }
     if (channel === 'email') {
-      const { code, product, percent } = this.rows('SELECT * FROM offers WHERE campaign = ? AND who = ?', message.campaign, message.who)[0];
-      const { subject, button } = EXTRAS[languageOf(message.text as string)];
-      this.queueMail({
-        to: this.mailFor(message.who as string)!, who: message.who as string, kind: 'offer', campaign: message.campaign as number, text: message.text as string, product: product as string,
-        subject: fill(subject, { name: '', product: productById(product as string)!.name, offer: `${percent}%`, code: '', until: '' }), button: { label: button, url: `${this.site()}/o/${code}` },
-      });
+      const { code, product, percent, ends } = this.rows('SELECT o.*, c.ends FROM offers o JOIN campaigns c ON c.id = o.campaign WHERE o.campaign = ? AND o.who = ?', message.campaign, message.who)[0] as { code: string; product: string; percent: number; ends: number };
+      const { subject, button } = emailWords(message.text as string, productById(product)!.name, percent);
+      const letter = {
+        to: this.mailFor(message.who as string)!, who: message.who as string, kind: 'offer' as const, campaign: message.campaign as number, subject, text: message.text as string, product,
+        coupon: { code, percent, until: lastDay(ends, 'en') }, button: { label: button, url: `${this.site()}/o/${code}` },
+      };
+      this.queueMail(letter);
       return finish('sent', ', sent_at = ?', now);
     }
     finish('sending');

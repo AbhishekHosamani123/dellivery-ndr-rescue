@@ -196,16 +196,17 @@ export class Customers extends Mail {
     };
   }
 
-  /** Phone numbers, email and home addresses. Only the owner and managers may read them. Made-up customers have made-up details. */
+  /** Phone numbers, email and home addresses. Only the owner and managers may read them. `whatsapp` says that they wrote to the shop first. Made-up customers have made-up details. */
   async contactList({ group, q = '', page = 1, all = false }: Search & { all?: boolean }) {
     const wanted = q.trim().toLowerCase();
     const contacts = new Map(this.contacts().map((contact) => [contact.who, contact]));
+    const phones = this.subscribers();
     const rows = (await this.known()).flatMap((person) => {
-      const { id, name, city, sample, orders } = person;
+      const { id, name, city, sample, orders, last } = person;
       const details: Omit<Contact, 'who' | 'at'> | undefined = sample ? { ...sampleDetails(name, city, id), confirmed: null } : contacts.get(id);
       if (!details || (group && person.group !== group)) return [];
       const { email, phone, address, pincode, offers, confirmed } = details;
-      return `${name} ${city} ${email} ${phone} ${pincode}`.toLowerCase().includes(wanted) ? [{ id: this.keyOf(id), name, email, phone, address, city, pincode, offers, confirmed, sample, orders, group: person.group }] : [];
+      return `${name} ${city} ${email} ${phone} ${pincode}`.toLowerCase().includes(wanted) ? [{ id: this.keyOf(id), name, email, phone, address, city, pincode, offers, confirmed, whatsapp: phones.has(id), sample, orders, last, group: person.group }] : [];
     }).sort((a, b) => Number(a.sample) - Number(b.sample) || a.name.localeCompare(b.name));
     return { total: rows.length, pageSize: PAGE_SIZE, rows: all ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
   }
