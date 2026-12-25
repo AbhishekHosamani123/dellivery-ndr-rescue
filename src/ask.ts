@@ -125,6 +125,16 @@ export function readReply(answer: string): Reply | null {
 }
 
 /** `doing` hears what is being read, so the merchant sees that something happens. */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** The model mixes up "last month" and this month, so it is told both. `today` reads like "Friday 25 December 2026". */
+export function monthsOf(today: string) {
+  const [, name, year] = /(\p{L}+) (\d{4})$/u.exec(today) ?? [];
+  const at = MONTHS.indexOf(name ?? '');
+  if (at < 0) return '';
+  const last = at ? `${MONTHS[at - 1]} ${year}` : `December ${Number(year) - 1}`;
+  return ` "This month" is ${name} ${year}, which is not over yet. "Last month" is ${last}.`;
+}
+
 export async function answer(question: Question, think: (system: string, user: string) => Promise<string>, doing: (title: string) => unknown): Promise<Answer> {
   const { tools, said, pages } = question;
   const system = instructions(question);
@@ -136,7 +146,7 @@ export async function answer(question: Question, think: (system: string, user: s
 
   for (let turn = 1; turn <= TURNS; turn++) {
     const user = [
-      `Today is ${question.today}. The merchant has this page open: ${pages[question.page] ?? 'Overview'}.`,
+      `Today is ${question.today}.${monthsOf(question.today)} The merchant has this page open: ${pages[question.page] ?? 'Overview'}.`,
       said.length ? `Said before:\n${said.slice(-8).map(({ by, text }) => `${by === 'ai' ? 'You' : 'Merchant'}: ${text.slice(0, 500)}`).join('\n')}` : '',
       `The merchant says:\n"""${question.text}"""`,
       tongue ? `Write "text", "next" and the table in ${tongue}, also when the data or the notes are in another language.` : '',

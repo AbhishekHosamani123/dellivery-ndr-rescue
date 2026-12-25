@@ -24,6 +24,11 @@ describe('the chat in the dashboard', () => {
     expect(describeTool(profit)).toBe('get_profit(days?: 7|30): Sales and profit');
     expect(describeTool(price)).toBe('change_product*(product_id: string, price?: number): Changes the price.');
   });
+  it('says which month was the last one', async () => {
+    const done = [{ text: 'Fine.' }];
+    expect((await talk(done, { text: 'How were my sales last month?' })).asked[0]).toContain('"Last month" is November 2026.');
+    expect((await talk(done, { today: 'Friday 1 January 2027' })).asked[0]).toContain('"Last month" is December 2026.');
+  });
   it('answers in the language of the question', async () => {
     const done = [{ text: 'Fine.' }];
     expect((await talk(done, { text: 'What should I do first today?' })).asked[0]).toContain('table in English');
