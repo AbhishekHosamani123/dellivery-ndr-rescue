@@ -14,6 +14,8 @@ import {
 import { askModel, USD_PER_TOKEN } from './llm.ts';
 import { savedText } from './replies.ts';
 import { sha256 } from './hash.ts';
+import { daytime } from './dates.ts';
+import type { Agreed } from './orders.ts';
 import type { Shop } from './owner.ts';
 import { RateLimiter, TmsClient, TmsRefused, TmsUnavailable, type NdrEvent, type Write } from './tms.ts';
 import { readWithRules, type Language, type Llm } from './understand.ts';
@@ -64,6 +66,9 @@ const RING_FOR = 45_000;
 const MAX_RETRIES = 15;
 const PAGE_SIZE = 50;
 
+/** Demo chats per hour. One visitor gets at most a quarter of them. */
+const DEMOS = 60;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS phones (conversation_id TEXT PRIMARY KEY, phone TEXT);
 CREATE TABLE IF NOT EXISTS shipments (
@@ -74,6 +79,7 @@ CREATE TABLE IF NOT EXISTS conversations (
   started_at INTEGER, resolved_at INTEGER, updated_at INTEGER, due_at INTEGER, due TEXT,
   tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS conversations_due ON conversations (due_at);
+CREATE INDEX IF NOT EXISTS conversations_status ON conversations (status);
 CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, conversation_id TEXT, sender TEXT, text TEXT, at INTEGER);
 CREATE INDEX IF NOT EXISTS messages_conversation ON messages (conversation_id);
 CREATE TABLE IF NOT EXISTS decisions (
@@ -85,11 +91,13 @@ CREATE TABLE IF NOT EXISTS opted_out (customer TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 `;
 
+type Metrics = ReturnType<Desk['count']>;
+
 export class Desk extends DurableObject<Env> {
   private sql: SqlStorage;
   private limiter = new RateLimiter();
   /** One stub, so that messages keep their order. */
-  private whatsapp = this.env.SHOP.get(this.env.SHOP.idFromName('main'));
+  private shop = this.env.SHOP.get(this.env.SHOP.idFromName('main'));
   private locks = new Map<string, Promise<unknown>>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -161,7 +169,7 @@ export class Desk extends DurableObject<Env> {
     if (!row) return null;
     const c = JSON.parse(row.state as string) as Conversation;
     const ringing = !!this.first(`SELECT 1 AS x FROM calls WHERE conversation_id = ? AND state = 'ringing' AND at > ?`, id, Date.now() - RING_FOR);
-    return { messages: this.messages(id), brand: row.brand as string, status: row.status as string, language: c.language, over: isOver(c), ringing };
+    return { messages: this.messages(id), brand: row.brand as string, status: row.status as string, language: c.language, over: isOver(c), ringing, agreed: this.agreed(id, c) };
   }
 
   // Voice calls. The customer's browser rings, speaks and listens. What it hears goes to `receive`, like a typed message.
@@ -211,7 +219,7 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO phones VALUES (?, ?)', id, phone);
     const messages = this.messages(id);
     const unanswered = messages.slice(messages.findLastIndex(({ sender }) => sender === 'customer') + 1);
-    for (const { text } of unanswered) this.ctx.waitUntil(this.whatsapp.say(phone, text));
+    for (const { text } of unanswered) this.ctx.waitUntil(this.shop.say(phone, text));
   }
 
   /** Handles one customer message. Returns our replies once every TMS write has finished. */
@@ -232,10 +240,19 @@ export class Desk extends DurableObject<Env> {
       if (c.status === 'opted_out' && before !== 'opted_out') await this.rememberOptOut(awb);
       this.saveState(id, c);
       if (c.status !== before) this.log(awb, `CONVERSATION_${c.status.toUpperCase()}`);
+      this.report(awb, before, c);
       if (c.status === 'needs_ops') this.sql.exec(`UPDATE conversations SET controller = 'human' WHERE id = ?`, id);
       if (c.status === 'open') await this.setDue(id, 'remind');
       return this.messages(id, last);
     });
+  }
+
+  /** Tells the open dashboards how this chat goes on. */
+  private report(awb: string, before: string, c: Conversation): void {
+    const link = `deliveries/${awb}`;
+    this.ctx.waitUntil(this.shop.tell(c.status === before ? null
+      : c.status === 'needs_ops' ? { title: 'A customer needs a person', detail: `${c.order.brand}: ${c.order.item}`, link, tone: 'warn' }
+        : c.status === 'resolved' && !c.outcomes.includes('rto') ? { title: 'The agent saved a delivery', detail: `${c.order.brand}: ${c.order.item}`, link, tone: 'good' } : null));
   }
 
   // Ops console
@@ -266,11 +283,28 @@ export class Desk extends DurableObject<Env> {
   }
 
   /** How the given rescue chats are going, by chat id. */
-  outcomes(ids: string[]): Record<string, { status: string; rescued: boolean }> {
+  outcomes(ids: string[]): Record<string, { status: string; rescued: boolean; agreed: Agreed }> {
     return Object.fromEntries(ids.flatMap((id) => {
-      const row = this.first('SELECT status, rescued FROM conversations WHERE id = ?', id);
-      return row ? [[id, { status: row.status as string, rescued: !!row.rescued }]] : [];
+      const row = this.first('SELECT status, rescued, state FROM conversations WHERE id = ?', id);
+      return row ? [[id, { status: row.status as string, rescued: !!row.rescued, agreed: this.agreed(id, JSON.parse(row.state as string) as Conversation) }]] : [];
     }));
+  }
+
+  private agreed(id: string, { outcomes }: Conversation): Agreed {
+    const saved = (action: Write['action']): Write['body'] | null => {
+      const row = this.first(`SELECT body FROM decisions WHERE conversation_id = ? AND action = ? AND status IN ('saved', 'pending') ORDER BY at DESC LIMIT 1`, id, action);
+      return row && JSON.parse(row.body as string);
+    };
+    const [again, address] = [saved('reattempt'), saved('address')];
+    return {
+      result: outcomes.includes('rto') ? 'return' : outcomes.length ? 'again' : null, day: again?.date ?? null, slot: again?.slot ?? null,
+      online: outcomes.includes('prepaid'), address: address && [address.line1, address.landmark, address.city, address.pincode].filter(Boolean).join(', '),
+    };
+  }
+
+  /** How many chats wait for a person. */
+  waiting(): number {
+    return this.first(`SELECT COUNT(*) AS n FROM conversations WHERE status = 'needs_ops'`)!.n as number;
   }
 
   detail(awb: string) {
@@ -286,7 +320,16 @@ export class Desk extends DurableObject<Env> {
     };
   }
 
-  metrics() {
+  /** These figures read thousands of rows, so they are kept until something changes. */
+  metrics(): Metrics {
+    const kept = this.setting('metrics');
+    if (kept) return JSON.parse(kept);
+    const fresh = this.count();
+    this.setSetting('metrics', JSON.stringify(fresh));
+    return fresh;
+  }
+
+  private count() {
     const m = this.first(`SELECT COUNT(*) AS contacted, SUM(resolved_at IS NOT NULL) AS resolved, SUM(rescued) AS rescued,
       SUM(status = 'needs_ops') AS needs_ops, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out
       FROM conversations WHERE id IN (SELECT conversation_id FROM shipments) AND EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id)`)!;
@@ -360,14 +403,17 @@ export class Desk extends DurableObject<Env> {
   }
 
   /** Counts public demo chats, so one visitor cannot use up the TMS limit. */
-  allowDemo(): boolean {
+  allowDemo(visitor = ''): boolean {
     const hour = String(Math.floor(Date.now() / (60 * MINUTE)));
     const [savedHour, count] = (this.setting('demos') ?? '').split(':');
     const used = savedHour === hour ? Number(count) : 0;
-    if (used >= 40) return false;
+    const mine = this.visitors.get(hour + visitor) ?? 0;
+    if (used >= DEMOS || mine >= DEMOS / 4) return false;
+    this.visitors.set(hour + visitor, mine + 1);
     this.setSetting('demos', `${hour}:${used + 1}`);
     return true;
   }
+  private visitors = new Map<string, number>();
 
   brands(): Record<string, Policy> {
     return JSON.parse(this.setting('brands') ?? '{}');
@@ -485,9 +531,11 @@ export class Desk extends DurableObject<Env> {
 
   private async setDue(id: string, step: 'remind' | 'hand_over'): Promise<void> {
     const reminded = this.first(`SELECT due FROM conversations WHERE id = ?`, id)?.due === 'hand_over';
-    const at = Date.now() + Number(this.env.REMINDER_MINUTES) * MINUTE;
+    const soon = Date.now() + Number(this.env.REMINDER_MINUTES) * MINUTE;
     // A customer who was already reminded once is not reminded again.
-    this.sql.exec('UPDATE conversations SET due = ?, due_at = ? WHERE id = ?', reminded ? 'hand_over' : step, at, id);
+    const due = reminded ? 'hand_over' : step;
+    const at = due === 'remind' ? daytime(soon) : soon;
+    this.sql.exec('UPDATE conversations SET due = ?, due_at = ? WHERE id = ?', due, at, id);
     await this.wakeAt(at);
   }
 
@@ -605,10 +653,12 @@ export class Desk extends DurableObject<Env> {
       event.awb, event.ndr_id, event.brand, event.reason_code, event.attempted_at, event.customer.name, event.address.city, JSON.stringify(event),
     );
     this.sql.exec('INSERT INTO events (awb, at, kind, detail) VALUES (?, ?, ?, ?)', event.awb, Date.parse(event.attempted_at), 'DELIVERY_FAILED', event.courier_remark);
+    this.changed();
     return true;
   }
 
   private saveState(id: string, c: Conversation): void {
+    this.changed();
     const rescued = c.outcomes.some((outcome) => outcome !== 'rto') && !c.outcomes.includes('rto') ? 1 : 0;
     this.sql.exec(
       `UPDATE conversations SET state = ?, status = ?, language = ?, rescued = ?,
@@ -622,7 +672,7 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT INTO messages (conversation_id, sender, text, at) VALUES (?, ?, ?, ?)', id, sender, text, now);
     this.sql.exec('UPDATE conversations SET updated_at = ? WHERE id = ?', now, id);
     const phone = sender !== 'customer' && (this.first('SELECT phone FROM phones WHERE conversation_id = ?', id)?.phone as string | undefined);
-    if (phone) this.ctx.waitUntil(this.whatsapp.say(phone, text));
+    if (phone) this.ctx.waitUntil(this.shop.say(phone, text));
     return this.first('SELECT MAX(id) AS id FROM messages WHERE conversation_id = ?', id)!.id as number;
   }
 
@@ -631,7 +681,10 @@ export class Desk extends DurableObject<Env> {
       .toArray() as unknown as Message[];
   }
 
+  private changed = () => this.sql.exec(`DELETE FROM settings WHERE key = 'metrics'`);
+
   private log(awb: string, kind: string, detail = ''): void {
+    this.changed();
     this.sql.exec('INSERT INTO events (awb, at, kind, detail) VALUES (?, ?, ?, ?)', awb, Date.now(), kind, detail);
   }
 

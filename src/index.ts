@@ -275,20 +275,23 @@ ops.put('/samples', async (c) => {
 
 // The team, tasks, activity and reports
 
+/** A line that stays open. The shop says on it that something has changed. */
+ops.get('/live', (c) => (c.req.header('Upgrade') === 'websocket' ? shop(c.env).fetch(c.req.raw) : c.json({ error: 'Open this address as a WebSocket.' }, 426)));
+
 /** What every page of the dashboard needs: who is logged in, and what waits. */
 ops.get('/me', async (c) => {
   const actor = c.get('actor');
   const business = may(actor.role, 'GET', '/campaigns');
   const store = shop(c.env);
-  const [{ counts }, rescue, proposals, apps] = await Promise.all([store.orders({}), mainDesk(c.env).then((desk) => desk.metrics()), business ? store.proposals() : [], connectionsOf(c.env, actor)]);
-  return c.json({ actor, counts, needsOps: rescue.needsOps, proposals: proposals.filter(({ state }) => state === 'waiting').length, apps: apps.map(({ name, canChange }) => ({ name, canChange })) });
+  const [counts, needsOps, proposals] = await Promise.all([store.orderCounts(), mainDesk(c.env).then((desk) => desk.waiting()), business ? store.proposals() : []]);
+  return c.json({ actor, counts, needsOps, proposals: proposals.filter(({ state }) => state === 'waiting').length });
 });
 
 ops.get('/tasks', async (c) => {
   const store = shop(c.env);
-  const [rescue, failed] = await Promise.all([mainDesk(c.env).then((desk) => desk.metrics()), store.orders({ status: 'failed', all: true })]);
+  const [chats, failed] = await Promise.all([mainDesk(c.env).then((desk) => desk.waiting()), store.orders({ status: 'failed', all: true })]);
   const again = (await withRescue(c.env, failed.rows.filter(({ chat }) => chat).slice(0, 100))).filter((order) => order.rescue?.rescued).map(({ id }) => id);
-  return c.json(await store.tasks({ chats: rescue.needsOps, again, business: may(c.get('actor').role, 'GET', '/campaigns') }));
+  return c.json(await store.tasks({ chats, again, business: may(c.get('actor').role, 'GET', '/campaigns') }));
 });
 
 ops.post('/tasks', async (c) => {

@@ -7,6 +7,7 @@
 
 import { maskPersonalData, parseAddress } from './address.ts';
 import { openDates, openSlots } from './dates.ts';
+import { cityOf } from './places.ts';
 import { PHRASES, confirmText, reasonOf, savedText, text as say, type AddressDraft, type Draft, type OrderInfo } from './replies.ts';
 import type { Write } from './tms.ts';
 import { combine, readWithLlm, readWithRules, type Facts, type Language, type Llm, type Usage } from './understand.ts';
@@ -281,10 +282,15 @@ async function updateDraft(c: Conversation, message: string, facts: MessageFacts
         return [p.notServed(parts.pincode)];
       }
       address.pincode = parts.pincode;
+      // The customer may have moved to another city, and often writes it behind the street.
+      address.city = cityOf(parts.pincode) || address.city;
+      if (address.line1) address.line1 = withoutCity(address.line1, address.city ?? '');
     }
     return null;
   }
 }
+
+const withoutCity = (line: string, city: string) => (line.toLowerCase().endsWith(city.toLowerCase()) && line.slice(0, line.length - city.length).replace(/[\s,]+$/, '')) || line;
 
 /** Asks for the next missing detail, or asks the customer to confirm. */
 function nextStep(c: Conversation, now: number): string[] {
