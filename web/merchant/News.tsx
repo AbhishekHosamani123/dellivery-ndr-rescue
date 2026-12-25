@@ -43,6 +43,9 @@ function useNews(onNews: (news: Item) => void) {
   }, []);
 }
 
+/** The page itself shows this news already, and a card could cover a button there. */
+const isOpen = ({ link }: Item) => pageFor(link) === pageFor(decodeURIComponent(location.hash.replace(/^#\/?/, '')));
+
 type Card = Item & { id: number; leaves?: boolean };
 let lastId = 0;
 
@@ -56,8 +59,14 @@ export function News() {
     setTimeout(() => setCards((all) => all.filter((card) => card.id !== id)), LEAVES);
   };
   const show = useRef<(news: Item) => void>(null!);
-  show.current = (news) => can('GET', pageFor(news.link).needs) && setCards((all) => [...all, { ...news, id: ++lastId }].slice(-MOST));
+  show.current = (news) => can('GET', pageFor(news.link).needs) && !isOpen(news) && setCards((all) => [...all, { ...news, id: ++lastId }].slice(-MOST));
   useNews((news) => show.current(news));
+
+  useEffect(() => {
+    const change = () => setCards((all) => all.filter((card) => !isOpen(card)));
+    addEventListener('hashchange', change);
+    return () => removeEventListener('hashchange', change);
+  }, []);
 
   const oldest = cards.find(({ leaves }) => !leaves)?.id;
   useEffect(() => {
