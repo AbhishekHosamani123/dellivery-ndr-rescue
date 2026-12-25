@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { productById } from '../../src/catalogue';
 import type { OrderStatus, ShopOrder } from '../../src/orders';
 import type { OrderExtras } from '../../src/tasks';
-import { useSlider } from '../shop/motion';
+import { calm, usePill } from './motion';
 
 export type Order = ShopOrder & OrderExtras & { next: OrderStatus[]; rescue: { status: string; rescued: boolean } | null };
 
@@ -13,7 +13,14 @@ export const rupees = (amount: number) => `₹${Math.round(amount).toLocaleStrin
 export const shortRupees = (amount: number) =>
   amount >= 100_000 ? `₹${+(amount / 100_000).toFixed(1)}L` : amount >= 1000 ? `₹${+(amount / 1000).toFixed(1)}k` : `₹${amount}`;
 export const when = (at: number | string) => new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** How long ago something happened, in words. */
+export function ago(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60_000);
+  return minutes < 1 ? 'Just now' : minutes < 60 ? `${minutes} min ago` : minutes < 1440 ? `${Math.floor(minutes / 60)} h ago` : when(at);
+}
 export const go = (path: string) => { location.hash = `/${path}`; };
+/** Opens the AI chat beside the page. With a text it asks at once, with a skill it follows the steps of that job. */
+export const askAi = (text = '', skill = '') => dispatchEvent(new CustomEvent('ask-ai', { detail: { text, skill } }));
 
 const ICONS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
@@ -84,9 +91,9 @@ export const Thumb = ({ id }: { id: string }) => <img className="thumb" src={`/p
 export const itemNames = (order: ShopOrder) => order.lines.map(({ id, qty }) => `${productById(id)?.name}${qty > 1 ? ` × ${qty}` : ''}`).join(', ');
 
 export function Tabs({ options, chosen, onChoose, label }: { options: [string, string, number?][]; chosen: string; onChoose: (value: string) => void; label: string }) {
-  const box = useSlider<HTMLDivElement>(chosen);
+  const track = usePill<HTMLDivElement>(chosen);
   return (
-    <div className="tabs" role="group" aria-label={label} ref={box}>
+    <div className="tabs" role="group" aria-label={label} ref={track}>
       {options.map(([value, text, count]) => (
         <button key={value} aria-pressed={value === chosen} onClick={() => onChoose(value)}>{text}{count !== undefined && <small>{count}</small>}</button>
       ))}
@@ -112,8 +119,6 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     document.body,
   );
 }
-
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** A figure that counts up to its new value. */
 export function Count({ value, format }: { value: number; format: (value: number) => string }) {
@@ -235,4 +240,4 @@ export function Do({ action, done, className = '', children }: { action: () => P
     }}>{children}</button>
   );
 }
-export const Loading = ({ error }: { error?: string }) => (error ? <p className="empty" role="alert">{error}</p> : <div className="loading" aria-label="Loading"><i /><i /><i /></div>);
+export const Loading = ({ error }: { error?: string }) => (error ? <p className="empty" role="alert">{error}</p> : <div className="loading" role="status" aria-label="Loading"><i /><i /><i /><i /><i /><i /></div>);

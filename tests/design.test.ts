@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { cut, roundTop, smooth, type Dot } from '../web/merchant/curve.ts';
+import { roll } from '../web/merchant/digits.ts';
+import { landing, MOVE, pillAt, resist } from '../web/merchant/pill.ts';
+import { addDays, addMonths, daysIn, monthDays, pick, quickRanges, rangeText } from '../web/merchant/ranges.ts';
+import { rowsOf, shared, wayTo, wholeTree } from '../web/merchant/tree.ts';
+
+describe('menu tree', () => {
+  const page = (path: string, under?: string) => ({ path, under });
+  const trunk = { x: 19.5, end: 31 };
+
+  it('hangs pages with the same group on one row, at the place of the first', () => {
+    const rows = rowsOf([page('orders'), page('deliveries', 'Failed'), page('cities'), page('rules', 'Failed')]);
+    expect(rows.map((row) => row.map(({ path }) => path))).toEqual([['orders'], ['deliveries', 'rules'], ['cities']]);
+  });
+  it('makes a group with one page a plain row', () => {
+    expect(rowsOf([page('orders'), page('deliveries', 'Failed')])).toEqual([[page('orders')], [page('deliveries', 'Failed')]]);
+  });
+  it('draws the trunk down to the last branch, and a round corner to every row', () => {
+    expect(wayTo(trunk, 47.5)).toBe('M19.5 0V39.5a8 8 0 0 0 8 8H31');
+    expect(wholeTree(trunk, [15.5, 47.5])).toBe('M19.5 0V39.5M19.5 7.5a8 8 0 0 0 8 8H31M19.5 39.5a8 8 0 0 0 8 8H31');
+    expect(wholeTree(trunk, [])).toBe('');
+  });
+  it('lets the lit line travel from the place where two ways part', () => {
+    const length = (y: number) => y - 8 + 4 * Math.PI + 3.5;
+    for (const [a, b] of [[15.5, 79.5], [79.5, 15.5], [47.5, 47.5]]) {
+      expect(shared(trunk, a, b) * length(a)).toBeCloseTo(Math.min(a, b) - 8);
+      expect(shared(trunk, a, b)).toBeLessThan(1);
+    }
+  });
+});
+
+describe('the pill under the tabs', () => {
+  const [from, to] = [{ left: 0, right: 80 }, { left: 200, right: 300 }];
+
+  it('starts at the old option and ends exactly at the new one', () => {
+    expect(pillAt(from, to, 0)).toEqual(from);
+    expect(pillAt(from, to, MOVE)).toEqual(to);
+    expect(pillAt(to, from, MOVE + 50)).toEqual(from);
+  });
+  it('moves the front edge first, in both directions', () => {
+    const [right, left] = [pillAt(from, to, 100), pillAt(to, from, 100)];
+    expect(right.right - from.right).toBeGreaterThan(right.left - from.left);
+    expect(to.left - left.left).toBeGreaterThan(to.right - left.right);
+  });
+  it('lets the back edge go 3 px too far before it settles', () => {
+    expect(pillAt(from, to, 300)).toEqual({ left: 203, right: 300 });
+    expect(pillAt(to, from, 300)).toEqual({ left: 0, right: 77 });
+  });
+  it('resists at the ends', () => {
+    expect(resist(10, 300)).toBeLessThan(6);
+    expect(resist(1000, 300)).toBeLessThan(300);
+  });
+  it('lands on the nearest option, and one further after a flick', () => {
+    const centres = [40, 120, 200];
+    expect(landing(centres, 0, 90, 0)).toBe(1);
+    expect(landing(centres, 1, 122, 0)).toBe(1);
+    expect(landing(centres, 1, 122, 200)).toBe(2);
+    expect(landing(centres, 1, 118, -200)).toBe(0);
+    expect(landing(centres, 2, 205, 900)).toBe(2);
+  });
+});
+
+describe('rolling digits', () => {
+  const moved = (...texts: string[]) => texts.reduce((digits, text, turn) => roll(digits, text, turn), [] as ReturnType<typeof roll>);
+
+  it('moves only what changed, counted from the right', () => {
+    expect(moved('₹1,240', '₹1,250').map(({ turn }) => turn)).toEqual([0, 0, 0, 0, 1, 0]);
+    expect(moved('₹980', '₹1,020').map(({ char, old, turn }) => `${old}${turn ? '>' : '='}${char}`)).toEqual(['>₹', '>1', '₹>,', '9>0', '8>2', '=0']);
+    expect(moved('12', '7')).toEqual([{ char: '7', old: '2', up: false, turn: 1 }]);
+  });
+  it('lets a digit finish its own move when another one changes', () => {
+    expect(moved('10', '20', '21')).toMatchObject([{ char: '2', old: '1', turn: 1, up: true }, { char: '1', old: '0', turn: 2, up: true }]);
+  });
+  it('rolls down when the figure fell, also when it lost a digit', () => {
+    expect(moved('₹1,00,000', '₹99,999').at(-1)).toMatchObject({ up: false, old: '0' });
+  });
+});
+
+describe('chart curves', () => {
+  const points: Dot[] = [[0, 50], [10, 50], [20, 10], [30, 40], [40, 45]];
+
+  it('never shows a value that is not there', () => {
+    const heights = cut(points, 400);
+    expect(Math.min(...heights)).toBeCloseTo(10, 1);
+    expect(Math.max(...heights)).toBeCloseTo(50, 5);
+    expect(heights.slice(0, 95).every((y) => Math.abs(y - 50) < 1e-9)).toBe(true);
+  });
+  it('goes through every point, however many there are', () => {
+    for (const [index, [, y]] of points.entries()) expect(cut(points, 41)[index * 10]).toBeCloseTo(y);
+    expect(cut([[0, 7]], 3)).toEqual([7, 7, 7]);
+    expect(smooth(points).match(/C/g)).toHaveLength(4);
+    expect(smooth([])).toBe('');
+  });
+  it('ends a chart at a round number', () => {
+    expect([0, 3, 7, 41, 1190, 25_300, 100_000].map(roundTop)).toEqual([4, 4, 8, 50, 1200, 30_000, 100_000]);
+  });
+});
+
+describe('date ranges', () => {
+  const today = '2026-03-02';
+  const quick = Object.fromEntries(quickRanges(today));
+
+  it('counts both ends, also over a month and a leap year', () => {
+    expect(quick['Last 7 days']).toEqual({ from: '2026-02-24', to: today });
+    expect(daysIn(quick['Last 90 days'])).toBe(90);
+    expect(quick['This month']).toEqual({ from: '2026-03-01', to: today });
+    expect(quick['Last month']).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+  });
+  it('puts the first day under its weekday', () => {
+    const days = monthDays('2026-12'); // The first of December 2026 is a Tuesday.
+    expect(days.slice(0, 2)).toEqual([null, '2026-12-01']);
+    expect(days).toHaveLength(32);
+  });
+  it('lets you click the two ends in any order', () => {
+    const first = pick({ from: '2026-01-01', to: '2026-01-05' }, '2026-02-10');
+    expect(first).toEqual({ from: '2026-02-10', to: null });
+    expect(pick(first, '2026-02-20')).toEqual({ from: '2026-02-10', to: '2026-02-20' });
+    expect(pick(first, '2026-02-01')).toEqual({ from: '2026-02-01', to: '2026-02-10' });
+    expect(pick(first, '2026-02-10')).toEqual({ from: '2026-02-10', to: '2026-02-10' });
+  });
+  it('names a range in few words', () => {
+    expect(rangeText(quick['Last 30 days'], today)).toBe('Last 30 days');
+    expect(rangeText({ from: '2026-01-03', to: '2026-01-17' }, today)).toBe('3 Jan to 17 Jan');
+    expect(rangeText({ from: '2025-12-30', to: '2026-01-02' }, today)).toContain('25');
+  });
+});
