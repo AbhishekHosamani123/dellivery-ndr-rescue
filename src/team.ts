@@ -1,14 +1,14 @@
-/** The people who work in the shop: logins, tasks, notes, campaign proposals and the activity log. This is the class that runs. */
+/** The people who work in the shop: logins, tasks, notes, campaign proposals and the activity log. */
 
+import { Cash } from './cash.ts';
 import { productById } from './catalogue.ts';
 import { daysStart } from './dates.ts';
 import type { Env } from './desk.ts';
 import { GROUPS, messageProblem, money, type Group } from './growth.ts';
 import { sha256 } from './hash.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
-import { Owner } from './owner.ts';
 import { report, type Grouping } from './reports.ts';
-import { OWNER, type Actor, type Role } from './roles.ts';
+import { GUEST, OWNER, type Actor, type Role } from './roles.ts';
 import { DAY } from './shop.ts';
 import type { OrderExtras, Task, TaskList } from './tasks.ts';
 
@@ -27,7 +27,8 @@ const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newId = (length: number) => [...crypto.getRandomValues(new Uint8Array(length))].map((byte) => LETTERS[byte % 32]).join('');
 
 export interface CampaignInput { group: Group; percent: number; message: string; whatsapp: boolean; days: number; starts?: number }
-export class Shop extends Owner {
+
+export class Team extends Cash {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql.exec(SCHEMA);
@@ -68,6 +69,14 @@ export class Shop extends Owner {
     return row ? this.member(row.id as string) : null;
   }
 
+  /** Whether anybody may look around without a login. It is off until the owner allows it. */
+  guests(): boolean {
+    return this.get('guests') === 'on';
+  }
+  letGuestsIn(on: boolean): void {
+    this.set('guests', on ? 'on' : 'off');
+  }
+
   /** Reads the role again each time, so a removed or changed login never works on. */
   member(id: string): Actor | null {
     const now = Date.now();
@@ -75,6 +84,7 @@ export class Shop extends Owner {
       if (now - Number(this.get('owner_seen') ?? 0) > 60_000) this.set('owner_seen', String(now));
       return OWNER;
     }
+    if (id === GUEST.id) return this.guests() ? GUEST : null;
     const row = this.rows('SELECT * FROM members WHERE id = ?', id)[0];
     if (!row) return null;
     if (now - Number(row.seen ?? 0) > 60_000) this.sql.exec('UPDATE members SET seen = ? WHERE id = ?', now, id);

@@ -10,7 +10,7 @@ import { Icon, Photo } from './media';
 import { flyToCart } from './motion';
 import { Head, linkTo, onPhone, Sign } from './panel';
 import { addToCart, clearCart, onSale, setCode, setQty, useShop } from './store';
-import { canListen, listen } from './voice';
+import { canListen, listen } from '../speech';
 
 const MAX_MESSAGE = 500;
 /** After an Add button was pressed, Undo stays this long. */
@@ -134,16 +134,17 @@ function Compared({ table: { ids, rows }, say, onView }: { table: Table; say: Ph
 
 function Microphone({ tongue, onWords, onSaid, onProblem }: { tongue: Language; onWords: (text: string) => void; onSaid: () => void; onProblem: (text: string) => void }) {
   const [stop, setStop] = useState<(() => void) | null>(null);
-  function start() {
+  async function start() {
     onProblem('');
-    const end = listen(tongue, onWords, (problem) => {
-      setStop(null);
-      if (problem === 'not-allowed') onProblem('The microphone is blocked. Allow it in your browser, then try again.');
-      else if (problem === 'no-speech') onProblem('I heard nothing. Please try again.');
-      else if (problem && problem !== 'aborted') onProblem('Voice does not work right now. Please type your question.');
-      else onSaid();
-    });
+    const { heard, stop: end } = listen(tongue, onWords);
     setStop(() => end);
+    try {
+      if (await heard) onSaid();
+      else onProblem('I heard nothing. Please try again.');
+    } catch (error) {
+      onProblem((error as Error).message === 'not-allowed' ? 'The microphone is blocked. Allow it in your browser, then try again.' : 'Voice does not work right now. Please type your question.');
+    }
+    setStop(null);
   }
   return <button type="button" className={`sa-mic ${stop ? 'is-on' : ''}`} onClick={stop ?? start} aria-pressed={!!stop} aria-label={stop ? 'Stop listening' : 'Speak your question'}><Sign name="mic" /></button>;
 }
@@ -221,9 +222,9 @@ export function Shopi({ open, hidden, onClose, onProduct }: { open: boolean; hid
     } catch { /* The question stays without an answer, with a button to send it again. */ }
     setStep(null);
   }
-  const send = (event?: FormEvent) => {
-    event?.preventDefault();
-    ask(input.current!.value);
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    ask(text);
   };
   const add = (product: Product, size: string | undefined, card: Element | null) => {
     if (!put(product.id, size)) return false;
@@ -284,7 +285,7 @@ export function Shopi({ open, hidden, onClose, onProduct }: { open: boolean; hid
       <form className="sa-ask" onSubmit={send}>
         {about && <p className="sa-about"><Photo product={about} sizes="24px" eager key={about.id} /><span>{about.name}</span></p>}
         <input ref={input} value={text} onChange={(event) => setText(event.target.value)} placeholder={say.panel.placeholder} aria-label="Your question" maxLength={MAX_MESSAGE} autoComplete="off" enterKeyHint="send" />
-        {canListen && <Microphone tongue={language} onWords={setText} onSaid={send} onProblem={setProblem} />}
+        {canListen && <Microphone tongue={language} onWords={setText} onSaid={() => ask(input.current!.value)} onProblem={setProblem} />}
         <button className="sa-send" disabled={!!step || !text.trim()} aria-label="Send"><Sign name="send" /></button>
       </form>
 

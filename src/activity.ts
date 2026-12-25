@@ -36,11 +36,11 @@ export function describe(method: string, path: string, body: Record<string, unkn
     case 'coupons': return [what === 'end' ? `Ended coupon ${id}` : `Added coupon ${String(body.code ?? '').toUpperCase()}, ${body.percent}% off`, 'campaigns/coupons'];
     case 'ideas': return [what === 'undo' ? 'Undid an idea' : `Used an idea: ${body.kind === 'stock' ? 'restocked' : 'lowered the price of'} ${product(body.product)}`, 'ideas'];
     case 'reviews': return [body.hidden ? 'Hid a review' : 'Showed a review again', 'reviews'];
-    case 'conversations': return [{ takeover: 'Took over a rescue chat', release: 'Gave a rescue chat back to the agent', remind: 'Sent a reminder to a customer', messages: 'Wrote to a customer' }[what] ?? 'Changed a chat', 'deliveries'];
+    case 'conversations': return [{ call: 'Rang a customer', takeover: 'Took over a rescue chat', release: 'Gave a rescue chat back to the agent', remind: 'Sent a reminder to a customer', messages: 'Wrote to a customer' }[what] ?? 'Changed a chat', 'deliveries'];
     case 'shipments': return [`Started a rescue chat: ${id}`, `deliveries/${id}`];
     case 'contact-next': return ['Started the next 20 rescue chats', 'deliveries'];
     case 'brands': return [`Changed the agent rules of ${id}`, 'rules'];
-    case 'team': return [method === 'DELETE' ? 'Removed someone from the team' : method === 'PUT' ? `Changed a role to ${ROLES[body.role as Role]?.name}` : `Added ${String(body.name ?? '').trim()} to the team`, 'team'];
+    case 'team': return [id === 'guests' ? (body.on === true ? 'Let guests look around' : 'Stopped letting guests in') : method === 'DELETE' ? 'Removed someone from the team' : method === 'PUT' ? `Changed a role to ${ROLES[body.role as Role]?.name}` : `Added ${String(body.name ?? '').trim()} to the team`, 'team'];
     case 'tasks': return [what === 'done' ? 'Finished a task' : what === 'skip' ? (body.skip === false ? 'Brought back a task' : 'Skipped a task') : `Added a task: ${String(body.title ?? '').trim()}`, 'tasks'];
     case 'whatsapp': return id === 'connect' ? null : [id === 'test' ? 'Sent a WhatsApp test' : 'Disconnected WhatsApp', 'whatsapp'];
     case 'connections': return ['Disconnected an AI app', 'ai'];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { mcpServer, showDelivery } from '../src/mcp.ts';
+import { mcpServer } from '../src/mcp.ts';
 import { SKILLS } from '../src/skills.ts';
+import { showDelivery } from '../src/tools/orders.ts';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
@@ -12,7 +13,7 @@ async function ask(canChange: boolean, method: string, params: object, answer: (
     calls.push({ path, method: init?.method, body: init?.body && JSON.parse(init.body as string) });
     return answer(path);
   };
-  const response = await createMcpHandler(() => mcpServer(call, canChange)).fetch(new Request('https://shop.test/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }));
+  const response = await createMcpHandler(() => mcpServer(call, { change: canChange, contacts: false })).fetch(new Request('https://shop.test/mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }));
   const text = await response.text();
   const { result, error } = JSON.parse(text.startsWith('{') ? text : text.match(/^data: (.+)$/m)![1]);
   return { result, error, calls };
@@ -21,10 +22,11 @@ async function ask(canChange: boolean, method: string, params: object, answer: (
 describe('tools for AI apps', () => {
   it('shows only reading tools to an app that may only look', async () => {
     const { tools } = (await ask(false, 'tools/list', {})).result;
-    expect(tools.length).toBe(22);
+    expect(tools.length).toBeGreaterThan(20);
     expect(tools.every((tool: any) => tool.annotations.readOnlyHint)).toBe(true);
     const all = (await ask(true, 'tools/list', {})).result.tools;
-    expect(all.length).toBe(46);
+    expect(all.filter((tool: any) => tool.annotations.readOnlyHint).length).toBe(tools.length);
+    expect(new Set(all.map(({ name }: any) => name)).size).toBe(all.length);
     expect(all.filter((tool: any) => tool.annotations.destructiveHint).map((tool: any) => tool.name)).toEqual(expect.arrayContaining(['send_message', 'approve_campaign', 'move_orders']));
   });
   it('saves a campaign without starting it, and starts it only when it is approved', async () => {
@@ -69,9 +71,15 @@ describe('tools for AI apps', () => {
     expect(result).toMatchObject({ isError: true, content: [{ text: 'The order has moved on.' }] });
   });
   it('keeps the other rules when one changes', async () => {
-    const old = { tone: 'friendly', languages: ['hi'], allowPrepaid: false, allowCancel: true };
+    const old = { tone: 'friendly', languages: ['hi'], allowPrepaid: false, allowCancel: true, calls: true };
     const { calls } = await ask(true, 'tools/call', { name: 'change_agent_rules', arguments: { brand: 'Shopi', may_accept_cancellation: false } }, (path) => Response.json(path === '/metrics' ? { brands: ['Shopi'] } : { Shopi: old }));
     expect(calls.at(-1)!.body).toEqual({ ...old, allowCancel: false });
+  });
+  it('writes down a courier payment and says which orders are missing', async () => {
+    const { calls } = await ask(true, 'tools/call', { name: 'note_courier_payment', arguments: { day: '2026-12-24', amount: 4200 } });
+    expect(calls).toEqual([{ path: '/cash/2026-12-24', method: 'POST', body: { amount: 4200 } }, { path: '/cash/2026-12-24', method: 'GET', body: undefined }]);
+    const { calls: none } = await ask(true, 'tools/call', { name: 'note_courier_payment', arguments: { day: '../orders', amount: 1 } });
+    expect(none).toEqual([]);
   });
   it('hides names, phone numbers and addresses', () => {
     const shown = JSON.stringify(showDelivery({

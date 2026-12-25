@@ -4,7 +4,7 @@ import { Hono, type Context } from 'hono';
 import { stream } from 'hono/streaming';
 import { reply } from '../assistant.ts';
 import { MAX_QTY } from '../catalogue.ts';
-import { body, shop, whole, type App } from '../http.ts';
+import { body, shop, visitor, whole, type App } from '../http.ts';
 import { askModel } from '../llm.ts';
 import type { Question, Turn } from '../talk.ts';
 
@@ -44,7 +44,7 @@ async function ask(c: Context<App>, system: string, user: string, maxTokens: num
   const key = `${system}\n${user}`;
   const before = remembered.get(key);
   if (before) return before;
-  if (!(await shop(c.env).allow('search'))) return null;
+  if (!(await shop(c.env).allow('search', visitor(c)))) return null;
   const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), MODEL_SECONDS * 1000));
   const text = await Promise.race([askModel(c.env, system, user, maxTokens, TRY_SECONDS).then((said) => said.text), late]).catch(() => null);
   if (text) {

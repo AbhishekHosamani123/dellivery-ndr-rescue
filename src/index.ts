@@ -1,19 +1,22 @@
 /** HTTP routes: test hooks, customer chat, ops console and the TMS webhook. */
 
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
 import type { Policy } from './agent.ts';
 import { describe } from './activity.ts';
-import { productById } from './catalogue.ts';
 import { authorize, checkPassword, connections, MERCHANT, withMcp } from './connect.ts';
 import type { Env } from './desk.ts';
-import { body, daysIn, deskForKey, deskOf, mainDesk, readText, shop, whole, type App, type Ops, type Words } from './http.ts';
+import { body, daysIn, deskForKey, deskOf, loadProducts, mainDesk, readText, shop, whole, type App, type Ops, type Words } from './http.ts';
 import { mcpServer } from './mcp.ts';
-import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
+import { lineName, NEXT, type Agreed, type OrderStatus, type ShopOrder } from './orders.ts';
+import { withoutContacts } from './privacy.ts';
 import { isGrouping } from './reports.ts';
-import { may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
+import { GUEST, may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
+import { askRoutes } from './routes/ask.ts';
 import { assistant } from './routes/assistant.ts';
 import { automation, automationWords } from './routes/automation.ts';
+import { cash, cashWords } from './routes/cash.ts';
 import { email, emailPublic, emailWords } from './routes/email.ts';
 import { inbox, inboxWords } from './routes/inbox.ts';
 import { insights, insightsWords } from './routes/insights.ts';
@@ -23,19 +26,25 @@ import { products, productsPublic, productsWords } from './routes/products.ts';
 import { failDelivery, shopper } from './routes/shopper.ts';
 import { stock, stockWords } from './routes/stock.ts';
 import { whatsapp, whatsappPublic, whatsappWords } from './routes/whatsapp.ts';
+import type { Call } from './tools.ts';
 
 export { Desk } from './desk.ts';
-export { Shop } from './team.ts';
+export { Shop } from './owner.ts';
 
 const app = new Hono<App>();
 
 const SESSION_HOURS = 12;
-const WORDS: Words = { ...automationWords, ...emailWords, ...inboxWords, ...insightsWords, ...marketingWords, ...ownerWords, ...productsWords, ...stockWords, ...whatsappWords };
+const TOO_BIG = { onError: (c: Context) => c.json({ error: 'This is too much text at once.' }, 413) };
+/** The team also sends photos of products. */
+const limits = { team: bodyLimit({ maxSize: 12_000_000, ...TOO_BIG }), everybody: bodyLimit({ maxSize: 32_000, ...TOO_BIG }) };
+const WORDS: Words = { ...automationWords, ...cashWords, ...emailWords, ...inboxWords, ...insightsWords, ...marketingWords, ...ownerWords, ...productsWords, ...stockWords, ...whatsappWords };
 
 app.onError((error, c) => {
   console.error(error.name, c.req.method); // No path: it can hold a chat id.
   return c.json({ error: 'Something went wrong. Please try again.' }, 500);
 });
+
+app.use('/api/*', (c, next) => limits[c.req.path.startsWith('/api/ops/') ? 'team' : 'everybody'](c, next));
 
 // Test hooks for the contest's automated tests
 
@@ -75,11 +84,23 @@ app.post('/api/chat/:id/messages', async (c) => {
   return replies ? c.json({ messages: replies }) : c.json({ error: 'No such chat.' }, 404);
 });
 
+app.post('/api/chat/:id/call', async (c) => {
+  const id = c.req.param('id');
+  const { step, language } = await body(c);
+  const desk = deskOf(c.env, id);
+  if (step !== 'answer') {
+    await desk.endCall(id);
+    return c.json({ ok: true });
+  }
+  const call = await desk.answerCall(id, language === 'en' || language === 'hi' || language === 'ta' ? language : undefined);
+  return call ? c.json(call) : c.json({ error: 'There is nothing left to talk about.' }, 409);
+});
+
 // Ops console
 
 app.post('/api/login', async (c) => {
-  const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: '' }));
-  const actor = await checkPassword(c.env, c.req.raw, password);
+  const { password, guest } = await body(c);
+  const actor = guest === true ? ((await shop(c.env).guests()) ? GUEST : 'The shop has no guest view now.') : await checkPassword(c.env, c.req.raw, password);
   if (typeof actor === 'string') return c.json({ error: actor }, 401);
   const expires = Date.now() + SESSION_HOURS * 3_600_000;
   await setSignedCookie(c, 'session', `${expires}.${actor.id}`, c.env.SESSION_SECRET, {
@@ -87,6 +108,9 @@ app.post('/api/login', async (c) => {
   });
   return c.json({ ok: true });
 });
+
+/** The login page asks if it may offer the guest view. */
+app.get('/api/guests', async (c) => c.json({ on: await shop(c.env).guests() }));
 
 app.post('/api/logout', (c) => {
   deleteCookie(c, 'session', { path: '/' });
@@ -112,9 +136,15 @@ ops.use('*', async (c, next) => {
   if (!may(actor.role, c.req.method, path)) return c.json({ error: `Your role (${ROLES[actor.role].name}) cannot do this.` }, 403);
   c.set('actor', actor);
   await next();
-  if (c.req.method === 'GET' || !c.res.ok) return;
+  if (!c.res.ok) return;
+  if (actor.role === 'viewer' && c.res.headers.get('Content-Type')?.includes('application/json')) c.res = c.json(withoutContacts(await c.res.json()));
+  if (c.req.method === 'GET') {
+    if (actor.app && path.startsWith('/contacts')) await shop(c.env).log(actor, 'Read contact details of customers', 'customers');
+    return;
+  }
   const sent = (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
   if (path === '/orders/bulk') sent.ids = ((await c.res.clone().json()) as { moved: string[] }).moved; // Some may have been refused.
+  await loadProducts(c.env);
   const done = describe(c.req.method, path, sent, WORDS);
   if (done) await shop(c.env).log(actor, ...done);
 });
@@ -137,6 +167,11 @@ ops.post('/shipments/:awb/contact', async (c) => {
 });
 
 ops.post('/contact-next', async (c) => c.json({ contacted: await (await mainDesk(c.env)).contactNext(20) }));
+
+ops.post('/conversations/:id/call', async (c) => {
+  const problem = await (await mainDesk(c.env)).ring(c.req.param('id'));
+  return problem ? c.json({ error: problem }, 409) : c.json({ ok: true });
+});
 
 ops.post('/conversations/:id/takeover', async (c) => {
   await (await mainDesk(c.env)).control(c.req.param('id'), 'human');
@@ -171,6 +206,7 @@ ops.put('/brands/:brand', async (c) => {
     languages,
     allowPrepaid: body.allowPrepaid !== false,
     allowCancel: body.allowCancel !== false,
+    calls: body.calls === true,
   });
   return c.json({ ok: true });
 });
@@ -181,7 +217,7 @@ ops.put('/brands/:brand', async (c) => {
 async function withRescue(env: Env, orders: ShopOrder[]) {
   const chats = orders.flatMap((order) => order.chat ?? []);
   const extras = await shop(env).extras(orders.map(({ id }) => id));
-  const outcomes: Record<string, { status: string; rescued: boolean }> = chats.length ? await (await mainDesk(env)).outcomes(chats) : {};
+  const outcomes: Record<string, { status: string; rescued: boolean; agreed: Agreed }> = chats.length ? await (await mainDesk(env)).outcomes(chats) : {};
   return orders.map((order) => ({ ...order, ...extras[order.id], rescue: (order.chat && outcomes[order.chat]) || null, next: NEXT[order.status] }));
 }
 
@@ -217,9 +253,10 @@ ops.post('/orders/bulk', async (c) => {
 
 ops.get('/orders.csv', async (c) => {
   const { rows } = await shop(c.env).orders({ ...orderFilter(c), all: true });
+  await loadProducts(c.env);
   const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
   const table = rows.map((order) => [order.id, new Date(order.at).toISOString(), order.name, order.city,
-    order.lines.map((line) => `${productById(line.id)?.name} x ${line.qty}`).join('; '), order.total, order.status, order.sample ? 'yes' : 'no']);
+    order.lines.map((line) => `${lineName(line)} x ${line.qty}`).join('; '), order.total, order.status, order.sample ? 'yes' : 'no']);
   const text = [['Order', 'Placed', 'Customer', 'City', 'Items', 'Total', 'Status', 'Sample'], ...table].map((row) => row.map(cell).join(',')).join('\r\n');
   return c.body(`\uFEFF${text}`, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="orders.csv"' });
 });
@@ -251,20 +288,23 @@ ops.put('/samples', async (c) => {
 
 // The team, tasks, activity and reports
 
+/** A line that stays open. The shop says on it that something has changed. */
+ops.get('/live', (c) => (c.req.header('Upgrade') === 'websocket' ? shop(c.env).fetch(c.req.raw) : c.json({ error: 'Open this address as a WebSocket.' }, 426)));
+
 /** What every page of the dashboard needs: who is logged in, and what waits. */
 ops.get('/me', async (c) => {
   const actor = c.get('actor');
   const business = may(actor.role, 'GET', '/campaigns');
   const store = shop(c.env);
-  const [{ counts }, rescue, proposals, apps] = await Promise.all([store.orders({}), mainDesk(c.env).then((desk) => desk.metrics()), business ? store.proposals() : [], connectionsOf(c.env, actor)]);
-  return c.json({ actor, counts, needsOps: rescue.needsOps, proposals: proposals.filter(({ state }) => state === 'waiting').length, apps: apps.map(({ name, canChange }) => ({ name, canChange })) });
+  const [counts, needsOps, proposals] = await Promise.all([store.orderCounts(), mainDesk(c.env).then((desk) => desk.waiting()), business ? store.proposals() : []]);
+  return c.json({ actor, counts, needsOps, proposals: proposals.filter(({ state }) => state === 'waiting').length });
 });
 
 ops.get('/tasks', async (c) => {
   const store = shop(c.env);
-  const [rescue, failed] = await Promise.all([mainDesk(c.env).then((desk) => desk.metrics()), store.orders({ status: 'failed', all: true })]);
+  const [chats, failed] = await Promise.all([mainDesk(c.env).then((desk) => desk.waiting()), store.orders({ status: 'failed', all: true })]);
   const again = (await withRescue(c.env, failed.rows.filter(({ chat }) => chat).slice(0, 100))).filter((order) => order.rescue?.rescued).map(({ id }) => id);
-  return c.json(await store.tasks({ chats: rescue.needsOps, again, business: may(c.get('actor').role, 'GET', '/campaigns') }));
+  return c.json(await store.tasks({ chats, again, business: may(c.get('actor').role, 'GET', '/campaigns') }));
 });
 
 ops.post('/tasks', async (c) => {
@@ -295,6 +335,13 @@ ops.post('/team', async (c) => {
   if (!clean || clean.length > 40 || !isRole(role)) return c.json({ error: 'Type a name of 40 letters at most, and choose a role.' }, 400);
   const made = await shop(c.env).addMember(clean, role);
   return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made, 201);
+});
+
+/** Lets anybody look at the dashboard, without customer data and without changing anything. */
+ops.put('/team/guests', async (c) => {
+  const { on } = await body(c);
+  await shop(c.env).letGuestsIn(on === true);
+  return c.json({ ok: true });
 });
 
 ops.put('/team/:id', async (c) => {
@@ -328,7 +375,13 @@ ops.delete('/connections/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-for (const part of [automation, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
+/** The dashboard's own chat and the connected AI apps call the same routes as the dashboard, as this person. */
+const callAs = (env: Env, origin: string, id: string, app: string): Call => {
+  const asPerson = Object.assign(Object.create(env) as Ops['Bindings'], { ACTOR: { id, app } });
+  return (path, init) => ops.request(origin + path, init, asPerson); // Links in offers lead to the address that was used here.
+};
+
+for (const part of [askRoutes(callAs), automation, cash, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
 app.route('/api/shop', assistant);
@@ -343,7 +396,4 @@ app.post('/api/webhooks/tms', async (c) => {
 });
 
 /** An AI app works with the role of the person who connected it. The role is read again on every call. */
-export default withMcp(app, (env, canChange, { member = OWNER.id, app: name = 'an AI app' }) => {
-  const asPerson = Object.assign(Object.create(env) as Ops['Bindings'], { ACTOR: { id: member, app: name } });
-  return mcpServer((path, init) => ops.request(path, init, asPerson), canChange);
-});
+export default withMcp(app, (env, origin, allowed, { member = OWNER.id, app: name = 'an AI app' }) => mcpServer(callAs(env, origin, member, name), allowed));

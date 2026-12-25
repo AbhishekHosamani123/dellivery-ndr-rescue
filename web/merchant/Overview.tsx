@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import type { Kind } from '../../src/catalogue';
 import type { OrderStatus } from '../../src/orders';
-import type { TaskList } from '../../src/tasks';
 import { api, useLive } from './api';
 import { DataTable, saveCsv } from './DataTable';
 import { useMe } from './me';
 import { dayName, SalesChart } from './SalesChart';
-import { TaskRow } from './Tasks';
+import { TaskRow, useTasks } from './Tasks';
 import { Change, Count, DAYS, Do, Icon, Kpi, Loading, PageTitle, rupees, shortRupees, Tabs, Thumb } from './ui';
 
 interface Totals { sales: number; orders: number; delivered: number; ended: number }
@@ -31,7 +30,7 @@ const money = (value: number) => (value < 0 ? `−${rupees(-value)}` : rupees(va
 const shortMoney = (value: number) => (value < 0 ? `−${shortRupees(-value)}` : shortRupees(value));
 
 function FixNow() {
-  const { data, error, reload } = useLive<TaskList>('ops/tasks');
+  const { data, error, reload } = useTasks();
   return (
     <section className="panel fix-now">
       <header><h2>Fix now {data && <span className="count">{data.open.length}</span>}</h2><a href="#/tasks">All tasks</a></header>
@@ -63,7 +62,7 @@ export function Overview() {
         <Kpi label="Orders" href="#/orders" change={<Change now={now.orders} before={before.orders} />} spark={rows.map(({ orders }) => orders)}><Count value={now.orders} format={whole} /></Kpi>
         <Kpi label="Average order" change={<Change now={average(now)} before={average(before)} />} spark={rows.map((day) => day.average)}><Count value={average(now)} format={rupees} /></Kpi>
         <Kpi label="Profit" href="#/money" change={<span className="change">{now.sales ? `${Math.round((profit / now.sales) * 100)}% of sales` : 'No sales yet'}</span>} spark={rows.map((day) => day.profit)}><Count value={profit} format={money} /></Kpi>
-        <Kpi label="Delivered" change={<Change points now={success(now)} before={success(before)} />} spark={rows.map(({ delivered }) => delivered)}>{now.ended ? <Count value={success(now)} format={(value) => `${Math.round(value)}%`} /> : '–'}</Kpi>
+        <Kpi label="Delivered" change={<Change points now={success(now)} before={success(before)} />} spark={rows.filter(({ ended }) => ended).map(({ delivered, ended }) => (delivered / ended) * 100)}>{now.ended ? <Count value={success(now)} format={(value) => `${Math.round(value)}%`} /> : '–'}</Kpi>
         <Kpi label="Parcels rescued by AI" href="#/deliveries" change={<span className="change">{data.contacted ? `${Math.round((data.rescued / data.contacted) * 100)}% of ${whole(data.contacted)} contacted` : 'No chats yet'}</span>}><Count value={data.rescued} format={whole} /></Kpi>
       </section>
 
