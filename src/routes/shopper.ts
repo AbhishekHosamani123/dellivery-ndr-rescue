@@ -6,24 +6,19 @@ import { chooseProducts } from '../advice.ts';
 import { productById, sizesOf, type CartLine } from '../catalogue.ts';
 import { readDetails, type Contact } from '../contacts.ts';
 import type { Env } from '../desk.ts';
-import { body, mainDesk, readText, shop, whole, type App } from '../http.ts';
+import { body, loadProducts, mainDesk, readText, shop, visitor, whole, type App } from '../http.ts';
 import type { ShopOrder } from '../orders.ts';
 import { mayReturn, RETURN_DAYS, RETURN_REASONS, type ReturnReason } from '../returns.ts';
 
 export const shopper = new Hono<App>();
 const pick = (value: string | undefined, allowed: string[]) => (value && allowed.includes(value) ? value : allowed[0]);
-/** One visitor gets only a part of what the whole shop may do in an hour. */
-const visitor = (c: Context) => c.req.header('CF-Connecting-IP');
 
 /** The products without their cost, but with their stars and their place among the best sellers. */
 shopper.get('/products', async (c) => {
   const store = shop(c.env);
-  const [list, sold, reviews] = await Promise.all([store.products(), store.sold(), store.allReviews()]);
+  const [list, sold, ratings] = await Promise.all([store.products(), store.sold(), store.ratings()]);
   const best = Object.keys(sold).sort((a, b) => sold[b] - sold[a]);
-  return c.json(list.map(({ cost, own, ...open }) => {
-    const stars = reviews.filter(({ product, hidden }) => product === open.id && !hidden).map((review) => review.stars);
-    return { ...open, rank: best.indexOf(open.id) + 1 || undefined, reviews: stars.length, rating: stars.length ? stars.reduce((sum, one) => sum + one, 0) / stars.length : undefined };
-  }));
+  return c.json(list.map(({ cost, own, ...open }) => ({ ...open, rank: best.indexOf(open.id) + 1 || undefined, rating: ratings[open.id]?.average, reviews: ratings[open.id]?.count ?? 0 })));
 });
 
 type Sent = Record<string, unknown>;
@@ -126,11 +121,11 @@ shopper.post('/orders', async (c) => {
   const details = sent.details ? readDetails(sent.details as Sent) : undefined;
   if (typeof details === 'string') return c.json({ error: details }, 400);
   if (details && !(details.phone && details.address && details.pincode)) return c.json({ error: 'The courier needs your mobile number, address and pincode.' }, 400);
-  const extra = { key: randomIn(sent.key), paid: sent.paid === true ? 'test' : undefined }; // An order with a known key is not made again.
+  const extra = { key: randomIn(sent.key), paid: sent.paid === true ? 'test' as const : undefined }; // An order with a known key is not made again.
   const store = shop(c.env);
   const noSize = (await store.products()).find((product) => sizesOf(product).length && lines.some(({ id, size }) => id === product.id && !size));
   if (noSize) return c.json({ error: `Please choose a size for the ${noSize.name}.` }, 400);
-  const order = await store.checkout(lines, who, code, details && { ...details, ...extra });
+  const order = await store.checkout(lines, who, code, details && { ...details, ...extra }, visitor(c));
   if (typeof order === 'string') return c.json({ error: order }, 409);
   return c.json(await forShopper(c.env, order), 201);
 });
@@ -181,7 +176,8 @@ export async function failDelivery(c: Context<App>) {
   if (!order) return c.json({ error: 'This order cannot be marked as failed now.' }, 409);
   let chat: { id: string; awb: string } | null = null;
   try {
-    if (await desk.allowDemo()) {
+    if (await desk.allowDemo(visitor(c))) {
+      await loadProducts(c.env);
       chat = await desk.createTest(
         pick(reason, ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
         pick(language, ['en', 'hinglish', 'hi', 'ta']),

@@ -34,7 +34,7 @@ const WAYS = [
   { way: 'online', icon: 'lock', title: 'Pay now (test mode)', text: 'Nothing to pay at the door, and no fee. No real money moves.' },
 ] as const;
 
-function Pay({ cart, orderKey }: { cart: CartLine[]; orderKey: string }) {
+function Pay({ cart }: { cart: CartLine[] }) {
   const { details } = useShop();
   const coupon = useCoupon();
   const [way, setWay] = useState<'cash' | 'online'>('cash');
@@ -48,7 +48,7 @@ function Pay({ cart, orderKey }: { cart: CartLine[]; orderKey: string }) {
     setBusy(true);
     setError('');
     try {
-      go(`order/${(await placeOrder(cart, to, { key: orderKey, paid: way === 'online' })).id}`);
+      go(`order/${(await placeOrder(cart, to, way === 'online')).id}`);
     } catch (problem) {
       setError((problem as Error).message);
       setBusy(false);
@@ -111,7 +111,6 @@ function YourDetails({ cart, whatsapp }: { cart: CartLine[]; whatsapp: string | 
 
 export function Checkout({ step, whatsapp }: { step: string; whatsapp: string | null }) {
   const { cart: now, details } = useShop();
-  const [key] = useState(() => crypto.randomUUID());
   const last = useRef(now);
   const cart = now.length ? now : last.current; // An order empties the cart a moment before its page opens.
   const ready = canSend(details);
@@ -119,5 +118,5 @@ export function Checkout({ step, whatsapp }: { step: string; whatsapp: string | 
   useEffect(() => { if (cart.length) reachCheckout(); }, []);
   useEffect(() => { if (step === 'pay' && !ready) location.replace('#/checkout'); }, [step, ready]);
   if (!cart.length) return <Empty title="Your cart is empty"><p>Add a product, then come back here to order it.</p><a className="solid" href="#/c/all">See all products</a></Empty>;
-  return <><Steps at={step === 'pay' ? 2 : 1} />{step === 'pay' ? <Pay cart={cart} orderKey={key} /> : <YourDetails cart={cart} whatsapp={whatsapp} />}</>;
+  return <><Steps at={step === 'pay' ? 2 : 1} />{step === 'pay' ? <Pay cart={cart} /> : <YourDetails cart={cart} whatsapp={whatsapp} />}</>;
 }

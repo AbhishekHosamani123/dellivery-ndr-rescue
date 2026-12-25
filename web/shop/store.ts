@@ -39,6 +39,8 @@ const EMPTY: Shop = { cart: [], saved: [], orders: [], code: '', who: crypto.ran
 const listeners = new Set<() => void>();
 let shop = load();
 let tellCart = 0;
+/** Goes with the order of this cart. A second try after a lost answer sends the same key, so the server does not make the order twice. */
+let orderKey = crypto.randomUUID();
 let loaded = false;
 
 /** The merchant can take a product out of the shop while it is in someone's cart. */
@@ -70,6 +72,7 @@ function set(next: Shop) {
 function save(change: Partial<Shop>) {
   set({ ...shop, ...change });
   if (change.cart) { // The shop can then offer a discount on a cart that was left.
+    orderKey = crypto.randomUUID();
     clearTimeout(tellCart);
     tellCart = window.setTimeout(() => visit({ lines: shop.cart }), 1500);
   }
@@ -90,7 +93,7 @@ export const useShop = () => useSyncExternalStore(subscribe, () => shop);
 export async function call<T>(path: string, body?: unknown, method = 'POST'): Promise<T> {
   const response = await fetch(`/api/shop/${path}`, body === undefined ? undefined : {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
+  }).catch(() => { throw new Error('We cannot reach the shop right now. Please check your internet and try again.'); });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
   if (!response.ok) throw new Error(data.error || 'That did not work. Please try again.');
   return data;
@@ -214,9 +217,9 @@ const keep = (order: MyOrder) => {
   return order;
 };
 
-/** With the same `key` the server does not make the order twice, so it is safe to try again. */
-export async function placeOrder(lines: CartLine[], details?: Details, { key, paid }: { key?: string; paid?: boolean } = {}): Promise<MyOrder> {
-  const order = await call<MyOrder>('orders', { lines, who: shop.who, code: shop.code || undefined, details, key, paid });
+/** Without details it is a demo order. */
+export async function placeOrder(lines: CartLine[], details?: Details, paid = false): Promise<MyOrder> {
+  const order = await call<MyOrder>('orders', { lines, who: shop.who, code: shop.code || undefined, details, key: orderKey, paid });
   const wholeCart = lines === shop.cart;
   save({ orders: [{ ...order, to: details }, ...shop.orders].slice(0, 20), ...(wholeCart && { cart: [], code: '' }) });
   if (wholeCart) clearTimeout(tellCart); // The server has emptied this cart already.

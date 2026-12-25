@@ -85,7 +85,7 @@ const FREE_SHIPPING_FROM = 999;
 const SHIPPING = 99;
 
 /** Adds up a cart. Unknown products are ignored. The fee is for handling cash, so an order that is `paid` has none. */
-export function priceCart(lines: CartLine[], products: Product[] = PRODUCTS, discountFor: (items: { product: Product; qty: number }[]) => number = () => 0, paid = false) {
+export function priceCart(lines: CartLine[], products: Product[] = allProducts(), discountFor: (items: { product: Product; qty: number }[]) => number = () => 0, paid = false) {
   const items = lines.flatMap(({ id, qty, size }) => {
     const product = products.find((one) => one.id === id);
     if (!product || !Number.isInteger(qty) || qty < 1) return [];

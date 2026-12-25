@@ -1,6 +1,6 @@
 /** What an order is, and the steps it can take. Shared by the server, the shop and the dashboard. */
 
-import type { CartLine } from './catalogue.ts';
+import { productById, type CartLine } from './catalogue.ts';
 
 export type OrderStatus = 'new' | 'packed' | 'shipped' | 'delivered' | 'failed' | 'returned' | 'cancelled';
 
@@ -30,6 +30,9 @@ export interface ShopOrder {
   history: { status: OrderStatus; at: number }[];
   sample: boolean;
 }
+
+/** Older orders have no names in them. */
+export const lineName = ({ id, name }: ShopOrder['lines'][number]) => name ?? productById(id)?.name ?? 'A product from before';
 
 /** What the customer and the rescue agent agreed after a failed delivery. */
 export interface Agreed { result: 'again' | 'return' | null; day: string | null; slot: string | null; online: boolean; address: string | null }

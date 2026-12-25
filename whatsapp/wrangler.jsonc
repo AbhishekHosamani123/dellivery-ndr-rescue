@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Holds the shop's WhatsApp link. It has no address of its own: only the main Worker reaches it.
+  "name": "dellivery-ndr-rescue-whatsapp",
+  "main": "dist/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // build.mjs has already put everything into dist.
+  "no_bundle": true,
+  "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"] }],
+  "durable_objects": { "bindings": [{ "name": "WHATSAPP", "class_name": "WhatsApp" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WhatsApp"] }],
+  // WhatsApp shows JPEG pictures, and the shop's photos are WebP.
+  "images": { "binding": "IMAGES" },
+  "observability": { "enabled": true }
+}
