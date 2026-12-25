@@ -12,7 +12,7 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build). The as
 
 ## Test logins
 
-@@LOGIN@@
+The dashboard at `/console` asks for a login code. The code for the jury is in the submission form, not here, because this repository is public. The shop itself needs no login.
 
 ## Try it in five minutes
 
@@ -109,8 +109,11 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Unit tests | 92 of 92 |
-| A full journey on a local copy with a stand-in WhatsApp gateway and the real TMS sandbox: join, campaign, coupon, order, failed delivery, rescue, STOP | All checks passed |
+| Automatic tests | 816 of 816 |
+| Every dashboard page read as a guest, on a local copy with a marked customer | 72 routes read, no name, number or address found |
+| A campaign on a local copy, with a stand-in for WhatsApp and a test mail server: proposal, approval, one WhatsApp, one email, order with the code, STOP | All steps passed |
+| Shop data made by the version before, opened by the new one | All orders kept |
+| 40 requests to **Ask Shopi** with the real model | 39 of 40 |
 | 300 sample conversations, rules only, simulated TMS | 300 of 300 |
 | 10 difficult conversations on the live site, with the real LLM and TMS sandbox | 10 of 10, after fixing 2 failures |
 
