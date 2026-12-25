@@ -12,7 +12,9 @@ import { mcpServer } from './mcp.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { isGrouping } from './reports.ts';
 import { may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
+import { askRoutes } from './routes/ask.ts';
 import { automation, automationWords } from './routes/automation.ts';
+import { cash, cashWords } from './routes/cash.ts';
 import { email, emailPublic, emailWords } from './routes/email.ts';
 import { inbox, inboxWords } from './routes/inbox.ts';
 import { insights, insightsWords } from './routes/insights.ts';
@@ -22,14 +24,15 @@ import { products, productsPublic, productsWords } from './routes/products.ts';
 import { failDelivery, shopper } from './routes/shopper.ts';
 import { stock, stockWords } from './routes/stock.ts';
 import { whatsapp, whatsappPublic, whatsappWords } from './routes/whatsapp.ts';
+import type { Call } from './tools.ts';
 
 export { Desk } from './desk.ts';
-export { Shop } from './team.ts';
+export { Shop } from './owner.ts';
 
 const app = new Hono<App>();
 
 const SESSION_HOURS = 12;
-const WORDS: Words = { ...automationWords, ...emailWords, ...inboxWords, ...insightsWords, ...marketingWords, ...ownerWords, ...productsWords, ...stockWords, ...whatsappWords };
+const WORDS: Words = { ...automationWords, ...cashWords, ...emailWords, ...inboxWords, ...insightsWords, ...marketingWords, ...ownerWords, ...productsWords, ...stockWords, ...whatsappWords };
 
 app.onError((error, c) => {
   console.error(error.name, c.req.method); // No path: it can hold a chat id.
@@ -111,7 +114,11 @@ ops.use('*', async (c, next) => {
   if (!may(actor.role, c.req.method, path)) return c.json({ error: `Your role (${ROLES[actor.role].name}) cannot do this.` }, 403);
   c.set('actor', actor);
   await next();
-  if (c.req.method === 'GET' || !c.res.ok) return;
+  if (!c.res.ok) return;
+  if (c.req.method === 'GET') {
+    if (actor.app && path.startsWith('/contacts')) await shop(c.env).log(actor, 'Read contact details of customers', 'customers');
+    return;
+  }
   const sent = (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
   if (path === '/orders/bulk') sent.ids = ((await c.res.clone().json()) as { moved: string[] }).moved; // Some may have been refused.
   const done = describe(c.req.method, path, sent, WORDS);
@@ -327,7 +334,13 @@ ops.delete('/connections/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-for (const part of [automation, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
+/** The dashboard's own chat and the connected AI apps call the same routes as the dashboard, as this person. */
+const callAs = (env: Env, id: string, app: string): Call => {
+  const asPerson = Object.assign(Object.create(env) as Ops['Bindings'], { ACTOR: { id, app } });
+  return (path, init) => ops.request(path, init, asPerson);
+};
+
+for (const part of [askRoutes(callAs), automation, cash, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
 for (const part of [emailPublic, marketingPublic, productsPublic, whatsappPublic]) app.route('/', part);
@@ -341,7 +354,4 @@ app.post('/api/webhooks/tms', async (c) => {
 });
 
 /** An AI app works with the role of the person who connected it. The role is read again on every call. */
-export default withMcp(app, (env, canChange, { member = OWNER.id, app: name = 'an AI app' }) => {
-  const asPerson = Object.assign(Object.create(env) as Ops['Bindings'], { ACTOR: { id: member, app: name } });
-  return mcpServer((path, init) => ops.request(path, init, asPerson), canChange);
-});
+export default withMcp(app, (env, allowed, { member = OWNER.id, app: name = 'an AI app' }) => mcpServer(callAs(env, member, name), allowed));

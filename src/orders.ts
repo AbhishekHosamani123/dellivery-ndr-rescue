@@ -20,6 +20,8 @@ export interface ShopOrder {
   shipping: number;
   codFee: number;
   total: number;
+  /** Paid online, in test mode. Without it the courier collects cash. */
+  paid?: 'test';
   status: OrderStatus;
   /** The rescue chat and tracking number, once a delivery has failed. */
   chat: string | null;

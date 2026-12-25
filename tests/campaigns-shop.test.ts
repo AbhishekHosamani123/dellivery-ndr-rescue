@@ -10,7 +10,7 @@ import { may } from '../src/roles.ts';
 vi.mock('cloudflare:workers', () => ({ DurableObject: class { ctx: unknown; env: unknown; constructor(ctx: unknown, env: unknown) { this.ctx = ctx; this.env = env; } } }));
 const sent = vi.hoisted(() => [] as { phone: string; text: string; at: number }[]);
 vi.mock('../src/whatsapp.ts', async (original) => ({ ...(await original<object>()), send: async (_: unknown, phone: string, text: string) => { sent.push({ phone, text, at: Date.now() }); return `wa-${sent.length}`; } }));
-const { Shop } = await import('../src/team.ts');
+const { Shop } = await import('../src/owner.ts');
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

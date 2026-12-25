@@ -22,7 +22,7 @@ const HISTORY_DAYS = 180;
 const PAGE_SIZE = 20;
 export const LOW_STOCK = 5;
 /** Per hour. */
-const LIMITS = { order: 120, search: 200, advice: 100, visit: 3000, coupon: 300 };
+const LIMITS = { order: 120, search: 200, advice: 100, visit: 3000, coupon: 300, ask: 100 };
 /** Change this when the samples change, so that old ones are made again. */
 const SAMPLES = '2';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
