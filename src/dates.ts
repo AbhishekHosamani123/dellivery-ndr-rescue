@@ -25,6 +25,12 @@ export function openSlots(date: string, now: number): Slot[] {
   return SLOTS.filter((slot) => hour < SLOT_ENDS[slot]);
 }
 
+/** We never start a message at night. From 9 in the evening it waits until 9 in the morning. */
+export function daytime(at: number): number {
+  const hour = new Date(at + IST_OFFSET).getUTCHours();
+  return hour >= 9 && hour < 21 ? at : Date.parse(`${istDate(at, hour < 9 ? 0 : 1)}T09:00:00+05:30`);
+}
+
 export function openDates(now: number): string[] {
   const dates = [];
   for (let n = 0; n <= MAX_DAYS_AHEAD; n++) {

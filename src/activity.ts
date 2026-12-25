@@ -36,7 +36,7 @@ export function describe(method: string, path: string, body: Record<string, unkn
     case 'coupons': return [what === 'end' ? `Ended coupon ${id}` : `Added coupon ${String(body.code ?? '').toUpperCase()}, ${body.percent}% off`, 'campaigns/coupons'];
     case 'ideas': return [what === 'undo' ? 'Undid an idea' : `Used an idea: ${body.kind === 'stock' ? 'restocked' : 'lowered the price of'} ${product(body.product)}`, 'ideas'];
     case 'reviews': return [body.hidden ? 'Hid a review' : 'Showed a review again', 'reviews'];
-    case 'conversations': return [{ takeover: 'Took over a rescue chat', release: 'Gave a rescue chat back to the agent', remind: 'Sent a reminder to a customer', messages: 'Wrote to a customer' }[what] ?? 'Changed a chat', 'deliveries'];
+    case 'conversations': return [{ call: 'Rang a customer', takeover: 'Took over a rescue chat', release: 'Gave a rescue chat back to the agent', remind: 'Sent a reminder to a customer', messages: 'Wrote to a customer' }[what] ?? 'Changed a chat', 'deliveries'];
     case 'shipments': return [`Started a rescue chat: ${id}`, `deliveries/${id}`];
     case 'contact-next': return ['Started the next 20 rescue chats', 'deliveries'];
     case 'brands': return [`Changed the agent rules of ${id}`, 'rules'];
