@@ -16,7 +16,7 @@ import './watchlist.css';
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const address = (kind: WatchKind, id: string) => `ops/watchlist/${kind}/${encodeURIComponent(id)}`;
 
-export function Watchlist({ argument: _argument }: { argument: string }) {
+export function Watchlist(_: { argument: string }) {
   const { data, error } = useLive<Data>('ops/watchlist');
   const mayChange = useMe().can('PUT', '/watchlist');
   if (!data) return <Loading error={error} />;

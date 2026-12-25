@@ -58,7 +58,8 @@ export default function ProductPage({ id, editing }: { id: string; editing: bool
   const { data, error, reload } = useLive<PageData>(`ops/products/${id}`);
   const [view, setView] = useState(1);
   const [deleting, setDeleting] = useState(false);
-  const mayChange = useMe().can('PUT', '/products');
+  const { can } = useMe();
+  const mayChange = can('PUT', '/products');
   if (!data) return <Loading error={error} />;
   const { product, health, sold, before, ended, returned, rating, reviews } = data;
   const { cost } = product;
@@ -81,7 +82,7 @@ export default function ProductPage({ id, editing }: { id: string; editing: bool
           <div className="buttons">
             {mayChange && <a className="main" href={`#/products/${id}/edit`}><Icon name="edit" />Change details</a>}
             {!product.hidden && <a className="plain" href={`/#/p/${id}`} target="_blank" rel="noreferrer"><Icon name="open" />Open in the shop</a>}
-            <a className="plain" href={`#/watchlist/product/${id}`}><Icon name="star" />Watch</a>
+            {can('PUT', '/watchlist') && <Do className="plain" action={() => api(`ops/watchlist/product/${id}`, 'PUT', {})} done={`${product.name} is on your watchlist.`}><Icon name="star" />Watch</Do>}
             {mayChange && (product.photos > 0 || !product.hidden) && <Do className="plain" action={async () => { await api(`ops/products/${id}`, 'PUT', { hidden: !product.hidden }); await reload(); }} done={product.hidden ? 'Shoppers can buy it now.' : 'Shoppers no longer see it.'}>{product.hidden ? 'Put on sale' : 'Take off sale'}</Do>}
             {mayChange && data.mayDelete && <button className="plain" onClick={() => setDeleting(true)}>Delete</button>}
           </div>
@@ -96,8 +97,8 @@ export default function ProductPage({ id, editing }: { id: string; editing: bool
       <div className="pr-columns">
         <div>
           <section className="panel"><header><h2>Pieces sold each week</h2><small>Last 13 weeks</small></header>
-            {data.weeks.some(({ pieces }) => pieces) ? <Weeks weeks={data.weeks} /> : <Empty icon="chart" title="Nobody ordered it yet">Tell your customers about it in a campaign.<a className="plain" href="#/campaigns">Open the campaigns</a></Empty>}</section>
-          <section className="panel pr-late"><header><h2>Reviews</h2>{reviews > 0 && <a href="#/reviews">All reviews</a>}</header>
+            {data.weeks.some(({ pieces }) => pieces) ? <Weeks weeks={data.weeks} /> : <Empty icon="chart" title="Nobody ordered it yet">{can('GET', '/campaigns') ? <>Tell your customers about it in a campaign.<a className="plain" href="#/campaigns">Open the campaigns</a></> : 'Its sales show up here after the first order.'}</Empty>}</section>
+          <section className="panel pr-late"><header><h2>Reviews</h2>{reviews > 0 && can('GET', '/reviews') && <a href="#/reviews">All reviews</a>}</header>
             {data.written.length ? <ReviewList reviews={data.written} onDone={reload} /> : <Empty icon="star" title="No reviews yet">Shoppers can write one after their delivery.</Empty>}</section>
         </div>
         <div>

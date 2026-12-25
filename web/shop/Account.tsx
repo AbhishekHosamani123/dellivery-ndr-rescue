@@ -54,7 +54,7 @@ export function Account({ whatsapp }: { whatsapp: string | null }) {
           {details && !editing && (
             <section className="panel">
               <h2>Offers by email</h2>
-              <label className="tick-box"><input type="checkbox" checked={details.offers} disabled={!details.email} onChange={() => { const { confirmed, ...own } = details; told(saveDetails({ ...own, offers: !own.offers }), own.offers ? 'You get no more offers' : 'You get our offers now'); }} />
+              <label className="tick-box"><input type="checkbox" checked={details.offers} disabled={!details.email} onChange={() => { const { confirmed, ...own } = details; told(saveDetails({ ...own, offers: !own.offers }), own.offers ? 'You get no more offers' : confirmed ? 'You get our offers now' : 'Please open the link in our email first'); }} />
                 <span>Email me offers<small>{!details.email ? 'Add your email address first.' : details.offers && !details.confirmed ? 'Please open the link in our first email. Offers start after that.' : 'Change this at any time.'}</small></span></label>
             </section>
           )}

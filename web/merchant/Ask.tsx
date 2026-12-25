@@ -9,6 +9,7 @@ import { api } from './api';
 import './ask.css';
 import { saveCsv } from './DataTable';
 import { useMe } from './me';
+import { calm } from './motion';
 import { PAGES, pageFor } from './nav';
 import { canListen, hush, listen, speak } from '../speech';
 import { ASK, go, Icon, toast } from './ui';
@@ -51,6 +52,7 @@ const shown = (key: string, value: unknown): string =>
 
 /** A change that the AI prepared. Nothing happens before the merchant presses the button. */
 function Card({ action, outcome, onOutcome }: { action: Action; outcome?: Outcome; onOutcome: (outcome: Outcome) => void }) {
+  const mayLook = useMe().can('GET', '/activity');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const run = async () => {
@@ -68,7 +70,7 @@ function Card({ action, outcome, onOutcome }: { action: Action; outcome?: Outcom
     <section className={`helper-card ${outcome ?? ''}`}>
       <h3>{action.title}</h3>
       <dl>{Object.entries(action.input).filter(([, value]) => value !== undefined).map(([key, value]) => <div key={key}><dt>{LABELS[key] ?? key.replaceAll('_', ' ')}</dt><dd>{shown(key, value)}</dd></div>)}</dl>
-      {outcome === 'done' && <p className="helper-done"><Tick /> Done. <a className="link" href="#/activity">See it in the activity log</a></p>}
+      {outcome === 'done' && <p className="helper-done"><Tick /> Done. {mayLook && <a className="link" href="#/activity">See it in the activity log</a>}</p>}
       {outcome === 'no' && <p className="muted">You said no. Nothing was changed.</p>}
       {!outcome && (
         <>
@@ -161,7 +163,7 @@ export function AskPanel() {
     return () => removeEventListener(ASK, show);
   }, []);
   useEffect(() => { if (open) input.current?.focus(); else hush(); }, [open]);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [entries.length, doing?.length, open]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: calm.matches ? 'auto' : 'smooth' }); }, [entries.length, doing?.length, open]);
 
   if (!open) return null;
 

@@ -72,10 +72,10 @@ export class Alerting extends Team {
     this.set('alert_settings', JSON.stringify({ ...JSON.parse(this.get('alert_settings') ?? '{}'), [kind]: setting }));
   }
 
-  /** The order team sees only what is about orders and deliveries. */
+  /** The order team sees only what is about orders and deliveries. Who only looks may not open the pages for WhatsApp and email. */
   alerts({ id, role }: Pick<Actor, 'id' | 'role'>): { unread: number; items: Alert[] } {
     const items = this.rows('SELECT a.*, r.member IS NOT NULL AS read FROM alerts a LEFT JOIN alerts_read r ON r.alert = a.id AND r.member = ? ORDER BY a.at DESC, a.id DESC', id)
-      .filter(({ kind }) => role !== 'orders' || ALERTS[kind as AlertKind].team)
+      .filter(({ kind }) => (role === 'orders' ? ALERTS[kind as AlertKind].team : role !== 'viewer' || kind !== 'connection'))
       .map((row) => ({ id: row.id as number, at: row.at as number, title: row.title as string, detail: row.detail as string, link: row.link as string, tone: row.tone as Tone, kind: row.kind as AlertKind, read: !!row.read, solved: !!row.solved }));
     return { unread: items.filter(({ read, solved }) => !read && !solved).length, items: items.slice(0, 50) };
   }

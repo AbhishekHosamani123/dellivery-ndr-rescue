@@ -113,7 +113,7 @@ export function Briefing(_: { argument: string }) {
                 <li><b>{ai.rescued}</b>{ai.rescued === 1 ? 'parcel' : 'parcels'} rescued</li>
                 <li><b>{ai.total}</b>{ai.total === 1 ? 'change' : 'changes'} by your AI apps</li>
               </ul>
-            ) : <p className="muted">Nothing since then. The AI agent starts by itself when a delivery fails. Connect ChatGPT, Claude or Gemini under <a href="#/ai">Ask AI</a>, and what they do for you shows up here.</p>}
+            ) : <p className="muted">Nothing since then. The AI agent starts by itself when a delivery fails. Connect ChatGPT, Claude or Gemini under <a href="#/ai">AI apps</a>, and what they do for you shows up here.</p>}
             {ai.rows.length > 0 && <Timeline items={ai.rows.map(({ at, name, app, text: what, link }) => ({ id: `${at}${what}`, at: `${when(at)}, ${app} for ${name}`, title: <a href={`#/${link}`}>{what}</a>, icon: 'spark' as const }))} />}
           </section>
         </div>

@@ -1,8 +1,9 @@
 /** What just happened in the shop. The server says it on an open line, so the pages can be new at once. */
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { News as Item } from '../../src/news';
 import { tellPages } from './api';
+import { useMe } from './me';
 import { pageFor } from './nav';
 import { Icon } from './ui';
 import './news.css';
@@ -47,13 +48,16 @@ let lastId = 0;
 
 /** Small cards in the corner, the newest in front. They fan out under the pointer, and wait while someone reads them. */
 export function News() {
+  const { can } = useMe();
   const [cards, setCards] = useState<Card[]>([]);
   const [reading, setReading] = useState(false);
   const close = (id: number) => {
     setCards((all) => all.map((card) => (card.id === id ? { ...card, leaves: true } : card)));
     setTimeout(() => setCards((all) => all.filter((card) => card.id !== id)), LEAVES);
   };
-  useNews((news) => setCards((all) => [...all, { ...news, id: ++lastId }].slice(-MOST)));
+  const show = useRef<(news: Item) => void>(null!);
+  show.current = (news) => can('GET', pageFor(news.link).needs) && setCards((all) => [...all, { ...news, id: ++lastId }].slice(-MOST));
+  useNews((news) => show.current(news));
 
   const oldest = cards.find(({ leaves }) => !leaves)?.id;
   useEffect(() => {

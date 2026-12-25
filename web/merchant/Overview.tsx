@@ -54,17 +54,16 @@ const CLOSE: [group: string, icon: IconName, title: string, about: (worth: numbe
 /** Shoppers who almost bought, from far away to very close. Each tile opens its campaign. */
 function AlmostBought() {
   const { data } = useLive<{ suggestions: Suggestion[] }>('ops/campaigns');
-  if (!data) return null;
   return (
     <section className="almost" aria-label="Almost bought">
       <header><h2>Almost bought</h2><p>These shoppers were close. A small offer can bring them back.</p></header>
       <div>{CLOSE.map(([group, icon, title, about]) => {
-        const one = data.suggestions.find((suggestion) => suggestion.group === group)!;
+        const one = data?.suggestions.find((suggestion) => suggestion.group === group);
         return (
           <a key={group} href={`#/campaigns/${group}`} className="panel">
             <span className="task-icon"><Icon name={icon} /></span>
-            <span><b><Count value={one.people} format={whole} /> {one.people === 1 ? 'shopper' : 'shoppers'}</b><strong>{title}</strong><small>{about(one.waiting)}</small></span>
-            <em>{one.ready ? `Offer ${one.percent}%` : 'Look'}<Icon name="right" /></em>
+            <span><b>{one ? <><Count value={one.people} format={whole} /> {one.people === 1 ? 'shopper' : 'shoppers'}</> : '…'}</b><strong>{title}</strong><small>{one ? about(one.waiting) : '…'}</small></span>
+            <em>{one?.ready ? `Offer ${one.percent}%` : 'Look'}<Icon name="right" /></em>
           </a>
         );
       })}</div>
@@ -152,7 +151,8 @@ export function Overview() {
 
       <div className="two">
         <section className="panel">
-          <header><h2>Shop health</h2><span className="score"><b><Count value={data.health.score} format={whole} /></b> of 100</span></header>
+          <header><h2><a href="#/reports/score">Shop score</a></h2>{data.health.parts.length > 0 && <span className="score"><b><Count value={data.health.score} format={whole} /></b> of 100</span>}</header>
+          {!data.health.parts.length && <p className="empty">No score yet. It starts with your first order.</p>}
           <Bars rows={data.health.parts.map(({ name, score, note }) => ({ id: name, label: name, value: score, note, tone: score >= 75 ? 'good' : score >= 50 ? 'warn' : 'bad' }))} of={100} />
         </section>
         <section className="panel">

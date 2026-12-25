@@ -75,7 +75,7 @@ function Catalogue({ place }: { place: string }) {
   ];
   return (
     <>
-      <PageTitle title="Products" about="Change a price or the stock, and the shop shows it at once.">
+      <PageTitle title="Catalogue" about="Change a price or the stock, and the shop shows it at once.">
         <button className="plain" onClick={save}><Icon name="download" />Export</button>
         {mayChange && <><a className="plain" href="#/products/import">Import a file</a><a className="main" href="#/products/new"><Icon name="plus" />Add a product</a></>}
       </PageTitle>

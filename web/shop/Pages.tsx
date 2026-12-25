@@ -32,7 +32,7 @@ function Delivery() {
       <ul>
         <li>Delivery is free from {rupees(FREE_FROM)}. Below that it costs ₹99. Paying in cash adds ₹15 for handling it, and paying online adds nothing.</li>
         <li>In Mumbai it takes about 1 to 3 days, in other big cities 2 to 5, in other places 4 to 7, and 6 to 10 days to far regions. These are estimates, and there is no delivery on Sundays.</li>
-        <li>You pay in cash when it arrives, or online while you order. Paying online is in test mode, so no money moves.</li>
+        <li>You pay in cash when it arrives, or online while you order. In some cities you can only pay online. Paying online is in test mode, so no money moves.</li>
       </ul>
       <h2>If nobody is at home</h2>
       <p>Our AI agent writes to you in chat. You can choose another day, correct the address or say why you do not want it. A person takes over when the agent cannot help.</p>

@@ -10,6 +10,7 @@ import { Avatar, Badge, Do, Icon, Loading, PageTitle, rupees, STATUS, Tabs, toas
 import './inbox.css';
 
 const LABEL: Record<Writer, [string, IconName] | null> = { customer: null, mark: null, ai: ['AI', 'spark'], person: ['Shop', 'user'], news: ['Order news', 'truck'], offer: ['Offer', 'megaphone'] };
+const ASK_OWNER = 'The owner or a manager can link it.';
 const NOT_TEXT = 'Not a text message. You can see it on the phone.';
 
 const india = (at: number, options: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...options });
@@ -18,6 +19,7 @@ const date = (at: number) => india(at, { day: 'numeric', month: 'long' });
 const dayOf = (at: number) => (date(at) === date(Date.now()) ? 'Today' : date(at) === date(Date.now() - 86_400_000) ? 'Yesterday' : date(at));
 
 export function Inbox({ argument: chosen }: { argument: string }) {
+  const mayLink = useMe().can('GET', '/whatsapp');
   const [view, setView] = useState('');
   const [search, setSearch] = useState('');
   const { data, error } = useLive<{ linked: boolean; counts: ChatCounts; chats: ChatRow[] }>(`ops/inbox?view=${view}&q=${encodeURIComponent(search)}`);
@@ -26,14 +28,14 @@ export function Inbox({ argument: chosen }: { argument: string }) {
   const title = (
     <PageTitle title="Inbox" about="WhatsApp chats with your customers. The AI answers first, and you can take over at any time.">
       {counts.waiting > 0 && <Badge kind="needs_ops">{counts.waiting === 1 ? '1 customer waits' : `${counts.waiting} customers wait`} for a person</Badge>}
-      <a className="plain" href="#/whatsapp"><Icon name="phone" />{linked ? 'Your number' : 'Link WhatsApp'}</a>
+      {mayLink && <a className="plain" href="#/whatsapp"><Icon name="phone" />{linked ? 'Your number' : 'Link WhatsApp'}</a>}
     </PageTitle>
   );
   if (!counts.all) return <>{title}<HowToJoin linked={linked} /></>;
   return (
     <>
       {title}
-      {!linked && <div className="in-off"><Note tone="warn" icon="plug" title="WhatsApp is not linked">You can read the chats, but nothing comes in or goes out. <a href="#/whatsapp">Link it</a></Note></div>}
+      {!linked && <div className="in-off"><Note tone="warn" icon="plug" title="WhatsApp is not linked">You can read the chats, but nothing comes in or goes out. {mayLink ? <a href="#/whatsapp">Link it</a> : ASK_OWNER}</Note></div>}
       <section className={`panel in-box ${chosen ? 'has-chat' : ''}`}>
         <div className="in-list">
           <label className="in-search"><Icon name="search" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, words or last 4 digits" aria-label="Search the chats" /></label>
@@ -61,7 +63,8 @@ function Row({ chat: { id, name, unread, person, out, last }, here }: { chat: Ch
 
 function Chat({ id, linked }: { id: string; linked: boolean }) {
   const { data: chat, error, reload } = useLive<ChatDetail>(`ops/inbox/${id}`);
-  const mayWrite = useMe().can('POST', `/inbox/${id}/messages`);
+  const { can } = useMe();
+  const mayWrite = can('POST', `/inbox/${id}/messages`);
   const thread = useRef<HTMLUListElement>(null);
   const atEnd = useRef(true);
   const unread = chat?.unread ?? 0;
@@ -83,7 +86,7 @@ function Chat({ id, linked }: { id: string; linked: boolean }) {
       <Customer id={id} />
       <ul className="in-thread" ref={thread} onScroll={({ currentTarget: box }) => { atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60; }}><Lines lines={lines} /></ul>
       {out ? <Note icon="close" title="This customer said STOP">You can write again when they send START.</Note>
-        : !linked ? <Note tone="warn" icon="plug" title="WhatsApp is not linked"><a href="#/whatsapp">Link it</a> to write.</Note>
+        : !linked ? <Note tone="warn" icon="plug" title="WhatsApp is not linked">{can('GET', '/whatsapp') ? <><a href="#/whatsapp">Link it</a> to write.</> : ASK_OWNER}</Note>
           : mayWrite && <Write id={id} person={person} onSent={() => setTimeout(reload, 3000)} />}
     </div>
   );
@@ -160,6 +163,7 @@ const EXAMPLE: [Writer, string][] = [
 
 /** Shown until the first customer writes. */
 function HowToJoin({ linked }: { linked: boolean }) {
+  const mayLink = useMe().can('GET', '/whatsapp');
   return (
     <section className="panel in-empty">
       <div>
@@ -170,7 +174,7 @@ function HowToJoin({ linked }: { linked: boolean }) {
           <li><b>They press “Get news on WhatsApp”</b><small>WhatsApp opens with a ready message to your number.</small></li>
           <li><b>They press send</b><small>The chat shows here, and the AI answers at once.</small></li>
         </ol>
-        {linked ? <a className="main" href="/" target="_blank" rel="noopener"><Icon name="shop" />Try it as a customer</a> : <a className="main" href="#/whatsapp"><Icon name="phone" />Link WhatsApp</a>}
+        {linked ? <a className="main" href="/" target="_blank" rel="noopener"><Icon name="shop" />Try it as a customer</a> : mayLink ? <a className="main" href="#/whatsapp"><Icon name="phone" />Link WhatsApp</a> : <p className="muted">{ASK_OWNER}</p>}
       </div>
       <figure>
         <figcaption>Example, not a real chat</figcaption>

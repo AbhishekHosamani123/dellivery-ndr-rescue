@@ -103,6 +103,12 @@ shopper.delete('/contact', async (c) => {
   return c.json({ ok: true });
 });
 
+/** Some cities have to pay before the parcel is sent. */
+shopper.post('/cash', async (c) => {
+  const { city } = await body(c);
+  return c.json({ allowed: typeof city !== 'string' || !(await shop(c.env).noCash(city)) });
+});
+
 // Orders. What a shopper did with an order is kept in its notes, where the merchant reads it too.
 
 const SHOPPER = 'Shopper';
