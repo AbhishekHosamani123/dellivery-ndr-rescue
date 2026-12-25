@@ -165,7 +165,7 @@ export function Orders({ argument }: { argument: string }) {
     <>
       <PageTitle title={LISTS[list] ?? STATUS[list as OrderStatus] ?? 'All orders'} about="Pack, hand over and follow every order.">
         <button className="plain" disabled={!toPick.length} title={toPick.length ? 'What to take from the shelves for the orders on this page' : 'No order on this page waits to be packed'} onClick={() => print('pick', toPick)}><Icon name="print" />Picking list</button>
-        <a className="plain" href={`/api/ops/orders.csv?${query}`} download><Icon name="download" />Download</a>
+        {can('GET', '/orders.csv') && <a className="plain" href={`/api/ops/orders.csv?${query}`} download><Icon name="download" />Download</a>}
       </PageTitle>
       <div className="workstation">
         <Views chosen={list} onChoose={(id) => go(`orders/${id}`.replace(/\/$/, ''))} groups={[
@@ -185,7 +185,7 @@ export function Orders({ argument }: { argument: string }) {
             { key: 'who', label: 'Done by', cell: (order) => (order.assigned ? <span className="by"><Avatar name={order.assigned.name} />{order.assigned.name}</span> : <small>–</small>) },
             { key: 'date', label: 'Placed', cell: (order) => <small className="one-line">{when(order.at)}</small> },
             { key: 'coupon', label: 'Coupon', extra: true, cell: (order) => order.coupon ?? '–' },
-            { key: 'step', label: 'Next step', stick: true, cell: (order) => { const step = nextStep(order); return mayChange && step ? <StepButton order={order} status={step} className="small" onDone={reload} /> : order.status === 'failed' && <small>Wait for the customer</small>; } },
+            ...(mayChange ? [{ key: 'step', label: 'Next step', stick: true, cell: (order: Order) => { const step = nextStep(order); return step ? <StepButton order={order} status={step} className="small" onDone={reload} /> : order.status === 'failed' && <small>Wait for the customer</small>; } }] : []),
           ]} />
       </div>
       <div className={`bulk ${picked.length ? 'is-open' : ''}`} inert={!picked.length} role="region" aria-label="Chosen orders">

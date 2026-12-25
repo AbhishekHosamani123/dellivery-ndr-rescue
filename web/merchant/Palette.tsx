@@ -66,7 +66,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
   });
   const waiting: [label: string, count: number, icon: IconName, path: string][] = [['Pack new orders', counts.new ?? 0, 'orders', 'orders/new'], ['Help with failed deliveries', needsOps, 'truck', 'deliveries'], ['Look at campaigns to approve', proposals, 'megaphone', 'campaigns/approve']];
   const jobs: Hit[] = [
-    { group: 'Do it now', icon: 'download', label: 'Download all orders', note: 'A table for Excel', path: 'download', run: () => { location.href = '/api/ops/orders.csv'; } },
+    ...(can('GET', '/orders.csv') ? [{ group: 'Do it now', icon: 'download' as const, label: 'Download all orders', note: 'A table for Excel', path: 'download', run: () => { location.href = '/api/ops/orders.csv'; } }] : []),
     { group: 'Do it now', icon: 'shop', label: 'Open the shop', note: 'As your customers see it', path: 'shop', run: () => open('/', '_blank', 'noopener') },
     { group: 'Do it now', icon: 'back', label: 'Log out', path: 'logout', run: async () => { await api('logout', 'POST'); dispatchEvent(new Event(LOGGED_OUT)); } },
   ];
