@@ -14,7 +14,7 @@ import {
 import { askModel, USD_PER_TOKEN } from './llm.ts';
 import { savedText } from './replies.ts';
 import { sha256 } from './hash.ts';
-import type { Shop } from './team.ts';
+import type { Shop } from './owner.ts';
 import { RateLimiter, TmsClient, TmsRefused, TmsUnavailable, type NdrEvent, type Write } from './tms.ts';
 import { readWithRules, type Llm } from './understand.ts';
 

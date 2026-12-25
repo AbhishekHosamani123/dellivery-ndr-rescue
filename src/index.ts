@@ -24,7 +24,7 @@ import { stock, stockWords } from './routes/stock.ts';
 import { whatsapp, whatsappPublic, whatsappWords } from './routes/whatsapp.ts';
 
 export { Desk } from './desk.ts';
-export { Shop } from './team.ts';
+export { Shop } from './owner.ts';
 
 const app = new Hono<App>();
 

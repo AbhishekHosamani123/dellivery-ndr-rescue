@@ -1,4 +1,4 @@
-/** The people who work in the shop: logins, tasks, notes, campaign proposals and the activity log. This is the class that runs. */
+/** The people who work in the shop: logins, tasks, notes, campaign proposals and the activity log. */
 
 import { productById } from './catalogue.ts';
 import { daysStart } from './dates.ts';
@@ -6,7 +6,7 @@ import type { Env } from './desk.ts';
 import { GROUPS, messageProblem, money, type Group } from './growth.ts';
 import { sha256 } from './hash.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
-import { Owner } from './owner.ts';
+import { Products } from './products.ts';
 import { report, type Grouping } from './reports.ts';
 import { OWNER, type Actor, type Role } from './roles.ts';
 import { DAY } from './shop.ts';
@@ -27,7 +27,8 @@ const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newId = (length: number) => [...crypto.getRandomValues(new Uint8Array(length))].map((byte) => LETTERS[byte % 32]).join('');
 
 export interface CampaignInput { group: Group; percent: number; message: string; whatsapp: boolean; days: number; starts?: number }
-export class Shop extends Owner {
+
+export class Team extends Products {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql.exec(SCHEMA);
