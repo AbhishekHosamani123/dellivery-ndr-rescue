@@ -34,6 +34,13 @@ describe('what the shopper wants', () => {
     ['give me 90% off', 'coupon'],
     ['any discount on shoes?', 'find'],
     ['is it cotton?', 'about'],
+    ['kya yeh garmi mein pehen sakte hain?', 'about'],
+    ['क्या यह कॉटन का है?', 'about'],
+    ['இது பருத்தியா?', 'about'],
+    ['why should I buy this', 'about'],
+    ['something that is good for summer', 'find'],
+    ['do you sell kurtas', 'find'],
+    ['belt hai kya', 'find'],
     ['tell me about it', 'about'],
     ['best shirt for the office under 1000', 'best'],
     ['best rated bags', 'find'],
@@ -84,6 +91,7 @@ describe('what the shopper wants', () => {
     expect(intent('what is the linen shirt made of', { named: 1 })).toBe('about');
     expect(intent('can I see black shirts')).toBe('find');
     expect(intent('is the linen shirt better than the olive one', { named: 2 })).toBe('compare');
+    expect(intent('why should I buy this one and not the navy sneakers?', { named: 2 })).toBe('compare');
   });
   test('a short answer to a question for the size adds the product', () => {
     const waiting = { do: 'add' as const, sizes: ['S', 'M', 'L'] };

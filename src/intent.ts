@@ -1,7 +1,7 @@
 /** Hears what a shopper wants to do and which products they mean, with rules only: English, Hinglish, Hindi and Tamil. */
 
 import { COMMON, type Product, type SizeGuide } from './catalogue.ts';
-import { fits, has, hasColour, isWish, plain, readNeeds, said, wordsOf, type Needs } from './needs.ts';
+import { fits, has, hasColour, isWish, notSold, plain, readNeeds, said, wordsOf, type Needs } from './needs.ts';
 import { detectLanguage, type Language } from './understand.ts';
 
 export type Intent =
@@ -40,6 +40,8 @@ const HEARD = {
   hello: said('hi+|hello|hey+|namaste|namaskar|vanakkam|good (?:morning|afternoon|evening)', 'नमस्ते|नमस्कार|हैलो|வணக்கம்|ஹலோ'),
   thanks: said("thanks?|thank you|shukriya|dhanyavaa?d|bye|goodbye|that'?s all|nothing else|great|perfect|nice|ok(?:ay)?|cool", 'धन्यवाद|शुक्रिया|நன்றி'),
 };
+const WHY = said('why|should i|worth|kyu?n|kya mujhe', 'क्यों|क्या मुझे|ஏன்');
+const SOMETHING = said('something|anything|kuch', 'कुछ|ஏதாவது|ஏதேனும்');
 const YES = said('yes|yeah|yep|sure|ok(?:ay)?|haa?n|ji|theek', 'हां|जी|ठीक|ஆம்|ஆமா|சரி');
 const THIS = said('it|this|that|these|those|them|iska|isko|iske|ise|yeh?|yahi|uska|usko|is(?= (?:size|shirt|dress|bag|watch|jacket|rang|colou?r))', 'इस|यह|यही|ये|उस|वह|இது|இதை|இதோ|இதன|இதற்கு|இந்த|அது|அதை|அந்த');
 
@@ -175,10 +177,11 @@ export function readIntent(sentence: string, { now, here, named, shown, waiting 
   const order = hears('cancel', 'clear', 'remove', 'checkout', 'order');
   if (order) return order;
   if (readQuantity(sentence) && (!thing || /\b(?:make|change|set|update|quantity|qty)\b/.test(text))) return 'quantity';
-  if (hears('compare') || (named > 1 && hears('best'))) return 'compare';
+  const asksWhy = has(WHY, text);
+  if (hears('compare') || (named > 1 && (asksWhy || hears('best')))) return 'compare';
   const newColour = here && now.colours?.length && !thing && !now.colours.some((colour) => hasColour(here, colour));
   if (newColour && (has(THIS, text) || !hears('add'))) return 'colour';
-  if (hears('add')) return 'add';
+  if (hears('add') && !asksWhy) return 'add';
   if (hears('coupon')) return thing ? 'find' : 'coupon';
   if (hears('size') || readMeasure(sentence)) return 'size';
   if (hears('cart')) return 'cart';
@@ -192,7 +195,9 @@ export function readIntent(sentence: string, { now, here, named, shown, waiting 
   if (hears('best') && now.sort !== 'rated' && now.sort !== 'off') return 'best';
   const rule = (!wishes || named > 0) && hears('noRule', 'delivery');
   if (rule) return rule;
-  if (here && hears('about') && (!thing || named > 0 || has(THIS, text))) return 'about';
-  if (wishes) return 'find';
+  const looksFor = wishes && has(SOMETHING, text); // "Something that is good for summer" is not about the open product.
+  const aboutThis = hears('about') ? !thing || named > 0 || has(THIS, text) : wishes && has(THIS, text) && !thing && now.max === undefined;
+  if (here && aboutThis && !looksFor) return 'about';
+  if (wishes || notSold(sentence)) return 'find';
   return hears('who') ?? (text.length < 40 ? hears('hello', 'thanks') : undefined) ?? 'other';
 }

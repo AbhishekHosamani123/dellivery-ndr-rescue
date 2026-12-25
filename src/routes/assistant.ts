@@ -2,10 +2,11 @@
 
 import { Hono, type Context } from 'hono';
 import { stream } from 'hono/streaming';
-import { reply, type Question, type Turn } from '../assistant.ts';
+import { reply } from '../assistant.ts';
 import { MAX_QTY } from '../catalogue.ts';
 import { body, shop, whole, type App } from '../http.ts';
 import { askModel } from '../llm.ts';
+import type { Question, Turn } from '../talk.ts';
 
 export const assistant = new Hono<App>();
 

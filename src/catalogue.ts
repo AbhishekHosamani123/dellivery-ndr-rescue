@@ -79,6 +79,7 @@ const SIZES: Partial<Record<Kind, string[]>> = {
   shirt: LETTER_SIZES, 't-shirt': LETTER_SIZES, jacket: LETTER_SIZES, dress: LETTER_SIZES,
   jeans: ['28', '30', '32', '34', '36'], sneaker: ['6', '7', '8', '9', '10', '11'], 'formal-shoe': ['6', '7', '8', '9', '10', '11'],
 };
+export const percentOff = ({ price, was }: Pick<Product, 'price' | 'was'>) => Math.max(0, Math.round((1 - price / was) * 100));
 export const sizesOf = ({ kind }: Pick<Product, 'kind'>): string[] => SIZES[kind] ?? [];
 
 /** How to choose a size. This is a general guide, not measured on these products, and whoever shows it must say so. */

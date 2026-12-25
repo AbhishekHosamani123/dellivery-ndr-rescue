@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { reply, type Answer, type Question, type Store, type Turn } from '../src/assistant.ts';
+import { reply, type Store } from '../src/assistant.ts';
 import { MAX_QTY, PRODUCTS, type CartLine } from '../src/catalogue.ts';
-import type { Review } from '../src/salesperson.ts';
+import type { Answer, Question, Review, Turn } from '../src/talk.ts';
 
 interface Shop { reviews?: Record<string, Review[]>; stock?: Record<string, number>; orders?: Awaited<ReturnType<Store['orders']>>; offer?: Awaited<ReturnType<Store['offer']>>; model?: (system: string, user: string) => unknown }
 
@@ -79,9 +79,13 @@ describe('without the model, the rules hold the whole conversation', () => {
     const { say } = visit();
     const red = await say('red dresses under 1000');
     expect(red.text).toBe('We have no red dresses under ₹1,000 right now. These come closest.');
+    const kurta = await visit().say('do you sell kurtas for men?');
+    expect([kurta.text, ids(kurta)[0]]).toEqual(['We have no kurtas right now. These come closest.', 'linen-shirt']);
+    const phone = await visit().say('phones under 10000');
+    expect([phone.text, ids(phone)]).toEqual(['We have no phones right now.', []]);
     expect(ids(red)).toEqual(['polka-dress']);
     expect((await say('reviews of the white polka dress')).text).toBe('Nobody has reviewed the White Polka Dress yet.');
-    expect((await say('do you have it in blue')).text).toBe('The White Polka Dress comes in one colour only: White with small dots. In that colour we have these.');
+    expect((await say('do you have it in blue')).text).toBe('The White Polka Dress comes in one colour only: White with small dots. These come in the colour that you want.');
     expect((await say('can I return it')).text).toMatch(/has not told me its rule/);
     expect((await say('where is my order')).text).toBe('I see no order from this browser yet.');
   });
@@ -90,7 +94,9 @@ describe('without the model, the rules hold the whole conversation', () => {
     const { say } = visit();
     const cheaper = await say('too expensive, find something similar', 'p/maroon-shirt');
     expect(ids(cheaper)).toEqual(['chambray-shirt', 'cotton-shirt', 'linen-shirt']);
-    expect((await visit().say('something cheaper', 'p/linen-shirt')).text).toMatch(/^We have nothing like the White Linen Shirt for less/);
+    const none = await visit().say('something cheaper', 'p/linen-shirt'); // It is our cheapest shirt, so T-shirts take its place.
+    expect(none.text).toMatch(/^We have nothing like the White Linen Shirt for less/);
+    expect(none.cards.every(({ id }) => PRODUCTS.find((product) => product.id === id)!.kind === 't-shirt')).toBe(true);
   });
 
   test('a wedding under 3000 gives different kinds of things and asks for whom', async () => {
@@ -193,12 +199,31 @@ describe('the cart', () => {
 
 describe('with the model', () => {
   const shirts = 'find me a shirt under 800';
+  test('asked for the best, it must choose one', async () => {
+    const best = async (words: string) => {
+      const { say } = visit({ model: () => ({ say: words, show: [{ id: 'linen-shirt', why: 'Costs less' }, { id: 'cotton-shirt', why: 'Loose and airy' }] }) });
+      await say(shirts);
+      return say('which one is best and why');
+    };
+    const chosen = await best('I would take the Olive Relaxed Cotton Shirt, because it is loose and airy. It has no reviews yet.');
+    expect(chosen).toMatchObject({ model: true, about: 'cotton-shirt', cards: [{ id: 'cotton-shirt', why: 'Loose and airy' }, { id: 'linen-shirt', why: 'Costs less' }] });
+    for (const unsure of ['I cannot say which one is best, because there are no reviews.', 'The White Linen Shirt costs {price:linen-shirt} and the Olive Relaxed Cotton Shirt costs {price:cotton-shirt}.']) {
+      expect(await best(unsure)).toMatchObject({ model: false, about: 'linen-shirt', text: expect.stringMatching(/^My choice is the White Linen Shirt/) });
+    }
+  });
+  test('the product that the others go with is not shown again, and no reason is said twice', async () => {
+    const { say } = visit({ model: () => ({ say: 'These go well with it.', show: [{ id: 'slim-jeans', why: 'Good denim' }, { id: 'navy-shoe', why: 'Good for summer' }, { id: 'chambray-shirt', why: 'Good for summer' }] }) });
+    const { cards } = await say('what goes with this', 'p/slim-jeans');
+    expect(cards.map(({ id }) => id)).toEqual(['navy-shoe', 'chambray-shirt']);
+    expect(cards[0].why).toBe('Good for summer');
+    expect(cards[1].why).not.toBe('Good for summer');
+  });
   test('its words, order and reasons are shown', async () => {
-    const { say, steps } = visit({ model: () => ({ say: 'The Olive Relaxed Cotton Shirt is my choice at {price:cotton-shirt}, because it is loose and airy. The White Linen Shirt costs less.', show: [{ id: 'cotton-shirt', why: 'Loose and airy' }, { id: 'linen-shirt', why: 'Costs less' }], next: ['Which one is best?', 'Do you sell phones?'] }) });
+    const { say, steps } = visit({ model: () => ({ say: 'The Olive Relaxed Cotton Shirt is my choice at {price:cotton-shirt}, because it is loose and airy. The White Linen Shirt costs less.', show: [{ id: 'cotton-shirt', why: 'Loose and airy' }, { id: 'linen-shirt', why: 'Costs less' }] }) });
     const found = await say(shirts);
     expect(found).toMatchObject({ model: true, text: 'The Olive Relaxed Cotton Shirt is my choice at ₹749, because it is loose and airy. The White Linen Shirt costs less.' });
     expect(found.cards).toEqual([{ id: 'cotton-shirt', why: 'Loose and airy' }, { id: 'linen-shirt', why: 'Costs less' }]);
-    expect(found.next).not.toContain('Do you sell phones?');
+
     expect(steps).toEqual(['Looking through 34 products']);
   });
   test.each<[string, unknown]>([

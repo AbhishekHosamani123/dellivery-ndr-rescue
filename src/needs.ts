@@ -86,7 +86,7 @@ const NARROW = vocabulary([
 ]);
 const LONG_TROUSERS = said('jeans?|pants?|trousers?', 'जींस|जीन्स|पैंट|ஜீன்ஸ்|பேன்ட்|பேண்ட்');
 const GROUPS = vocabulary<Product['group']>([
-  ['footwear', 'shoes?|footwear|joot[ae]|chappals?', 'जूत|शूज|फुटवियर|காலணி|ஷூ'],
+  ['footwear', 'shoes?|footwear|joot[ae]', 'जूत|शूज|फुटवियर|காலணி|ஷூ'],
   ['clothing', 'clothes|clothing|outfits?|to wear|should i wear|kapd[ae]', 'कपड़|पहन|உடை|ஆடை|துணி'],
   ['accessories', 'accessor(?:y|ies)', 'एक्सेसरी|ஆக்சஸரி'],
 ]);
@@ -263,4 +263,21 @@ export function describeNeeds({ kinds, narrow, group, gender, colours, materials
     max < Infinity ? (min ? `from ${money(min)} to ${money(max)}` : `under ${money(max)}`) : min && `above ${money(min)}`,
     refused?.length && `not ${refused.join(' or ')}`, sort && SORT_NAMES[sort],
   ].filter(Boolean).join(' ');
+}
+
+/** What people also ask a clothes shop for, and what comes closest to it here. */
+const NOT_SOLD: [Needs, RegExp][] = [
+  [{ kinds: ['dress'] }, said('sar(?:ee|i)s?|lehengas?|kurtis?|salwars?|skirts?', 'साड़ी|लहंगा|कुर्ती|सलवार|स्कर्ट|புடவை|சேலை|லெஹங்கா|பாவாடை|ஸ்கர்ட்')],
+  [{ kinds: ['shirt'] }, said('kurtas?|sherwanis?|waistcoats?', 'कुर्ता|शेरवानी|குர்தா|வேட்டி')],
+  [{ kinds: ['jacket'] }, said('hood(?:ie|y|ie)s?|sweaters?|sweatshirts?|blazers?|cardigans?|pullovers?', 'हुडी|स्वेटर|ब्लेज़र|ஹூடி|ஸ்வெட்டர்|பிளேசர்')],
+  [{ group: 'footwear' }, said('sandals?|heels?|slippers?|flip-?flops?|chappals?|crocs', 'सैंडल|चप्पल|हील|செருப்பு|ஹீல்ஸ்')],
+  [{ group: 'accessories' }, said('belts?|caps?|hats?|sunglasses|goggles|scar(?:f|ves)|socks?|jewell?ery|earrings?|necklaces?|bracelets?|wallets?|perfumes?', 'बेल्ट|टोपी|चश्म|मोज|परफ्यूम|गहन|பெல்ட்|தொப்பி|கண்ணாடி|சாக்ஸ்|நகை')],
+  [{}, said('phones?|mobiles?|laptops?|headphones?|earbuds|toys?|books?|groceries|furniture|make-?up|lipsticks?', 'फोन|मोबाइल|लैपटॉप|खिलौन|किताब|போன்|மொபைல்|லேப்டாப்|பொம்மை|புத்தக')],
+];
+/** The word for a thing that this shop does not have, as the shopper wrote it. */
+export function notSold(sentence: string): { word: string; closest: Needs } | undefined {
+  const text = plain(sentence);
+  const { kinds, group } = readNeeds(sentence);
+  const [closest, pattern] = (!kinds && !group && NOT_SOLD.find(([, one]) => has(one, text))) || [];
+  return closest && { word: text.slice(text.search(pattern!)).match(/[\p{L}\p{M}-]+/u)![0], closest };
 }

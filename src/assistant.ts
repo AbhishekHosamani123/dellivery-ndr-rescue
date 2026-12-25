@@ -4,33 +4,15 @@
  * fails or is slow, the shopper gets the answer by rule.
  */
 
-import { findProducts, FREE_SHIPPING_FROM, MAX_QTY, priceCart, sizeFor, sizeGuide, sizesOf, type CartLine, type Kind, type Product } from './catalogue.ts';
+import { findProducts, FREE_SHIPPING_FROM, MAX_QTY, percentOff, priceCart, sizeFor, sizeGuide, sizesOf, type Kind, type Product } from './catalogue.ts';
 import { languageOf, mentions, readCount, readIntent, readMeasure, readQuantity, readSize, type Intent, type Scene } from './intent.ts';
-import { describeNeeds, fits, hasColour, isWish, readNeeds, remember, type Needs } from './needs.ts';
+import { describeNeeds, fits, hasColour, isWish, notSold, readNeeds, remember, type Needs } from './needs.ts';
 import type { OrderStatus } from './orders.ts';
-import { maxTokens, percentOff, prompt, readAnswer, type Brief, type Rating, type Review } from './salesperson.ts';
+import { maxTokens, prompt, readAnswer, type Brief, type Rating } from './salesperson.ts';
 import { PHRASES, rupees, type Phrases } from './sentences.ts';
 import type { LiveProduct } from './shop.ts';
+import type { Answer, Card, Question, Review, Table, Turn, Waiting } from './talk.ts';
 import type { Language } from './understand.ts';
-
-/** What the last answer asked for: a size, or which product. */
-export interface Waiting { do: 'add' | 'remove'; id?: string; qty: number; /** The size that we suggested. */ size?: string }
-
-/** One message of the conversation, as the browser keeps it and sends it back. */
-export interface Turn {
-  mine: boolean;
-  text: string;
-  /** The page that was open, such as "p/linen-shirt". */
-  page: string;
-  /** The products that the answer showed, in their order. */
-  ids: string[];
-  /** The product that the answer was about. */
-  about?: string;
-  /** Everything that the shopper is looking for so far, in plain words. */
-  wish?: string;
-  waiting?: Waiting;
-}
-export interface Question { text: string; page: string; cart: CartLine[]; chat: Turn[] }
 
 /** What the assistant may see and use of the shop. */
 export interface Store {
@@ -43,33 +25,6 @@ export interface Store {
   ask: (system: string, user: string, maxTokens: number) => Promise<string | null>;
   /** Tells the shopper what is done right now, and with which products. */
   step: (text: string, ids?: string[]) => void;
-}
-
-/** At most one for each answer. The browser does it, because the cart is in the browser. */
-export type Action =
-  | { do: 'add' | 'quantity'; id: string; size?: string; qty: number }
-  | { do: 'remove'; id: string; size?: string }
-  | { do: 'clear' }
-  | { do: 'coupon'; code: string }
-  | { do: 'open'; page: string };
-export interface Card { id: string; why?: string; stars?: number; reviews?: number }
-export interface Table { ids: string[]; rows: { label: string; cells: string[]; best?: number }[] }
-export interface Answer {
-  text: string;
-  language: Language;
-  cards: Card[];
-  next: string[];
-  about?: string;
-  wish?: string;
-  waiting?: Waiting;
-  action?: Action;
-  table?: Table;
-  quotes?: Review[];
-  link?: { text: string; page: string };
-  /** What was read for this answer, and whether the model wrote it. */
-  products: number;
-  reviews: number;
-  model: boolean;
 }
 
 interface Talk extends Scene {
@@ -213,28 +168,31 @@ async function think(talk: Talk, ask: Pick<Brief, 'task' | 'products'> & Partial
 /** Finding and choosing */
 
 async function find(talk: Talk): Promise<Answer> {
-  const { store, say, needs, products } = talk;
+  const { store, say, products } = talk;
+  const missing = notSold(talk.text);
+  const needs = missing ? { ...missing.closest, gender: talk.needs.gender, max: talk.needs.max } : talk.needs;
   const inStock = products.filter(({ stock }) => stock > 0);
   store.step(say.look(products.length), inStock.filter((product) => fits(product, needs)).slice(0, 8).map(({ id }) => id));
   const known = needs.sort === 'rated' ? await rate(talk, inStock.filter((product) => fits(product, needs))) : null;
-  const exact = findProducts(inStock, needs, known ? new Map([...known].map(([id, { average, list }]) => [id, list.length ? average : 0])) : undefined);
-  const all = exact.length ? exact : closest(inStock, needs);
+  const exact = missing ? [] : findProducts(inStock, needs, known ? new Map([...known].map(([id, { average, list }]) => [id, list.length ? average : 0])) : undefined);
+  const all = exact.length ? exact : missing && !isWish(missing.closest) ? [] : closest(inStock, needs);
   const list = needs.sort ? all.slice(0, 8) : varied(all, 8);
   const wish = describeNeeds(needs);
-  if (!list.length) return answer(talk, say.nothing(wish), { wish, products: products.length, next: [say.next.shirts, say.next.wedding, say.next.best] });
+  const wanted = missing?.word ?? wish;
+  if (!list.length) return answer(talk, say.nothing(wanted), { products: products.length, next: [say.next.shirts, say.next.wedding, say.next.best] });
 
   const ratings = known ?? await rate(talk, list);
   const shown = list.slice(0, 4);
   const forBoth = !needs.gender && ['men', 'women'].every((gender) => list.some((product) => product.gender === gender));
   const { next } = say;
-  const byRule = answer(talk, [exact.length ? say.found(shown.length, all.length) : `${say.nothing(wish)} ${say.closest}`, forBoth && say.whom].filter(Boolean).join(' '), {
+  const byRule = answer(talk, [exact.length ? say.found(shown.length, all.length) : `${say.nothing(wanted)} ${say.closest}`, forBoth && say.whom].filter(Boolean).join(' '), {
     wish, products: products.length, cards: shown.map((product) => card(product, ratings.get(product.id), reasonsFor(talk, product, list, ratings.get(product.id))[0])),
     link: exact.length > 4 ? { text: say.seeAll(exact.length), page: `search/${wish}` } : undefined, about: list.length === 1 ? list[0].id : undefined,
     next: [forBoth && next.men, forBoth && next.women, list.length > 1 && next.best, list.length > 1 && next.compare, list.length === 1 && next.goes, !needs.max && list[0].price < 1000 && next.under(1000)].filter((one) => typeof one === 'string').slice(0, 4),
   });
   return think(talk, {
     products: list, ratings,
-    task: `${exact.length ? 'Recommend the 2 to 4 of these products that suit the shopper best.' : `We have no ${wish}. Say so first, then offer the closest ones.`} Say why the first one is your choice.${forBoth ? ' Then ask if it is for a man or for a woman.' : ''}`,
+    task: `${exact.length ? 'Recommend the 2 to 4 of these products that suit the shopper best.' : `We have no ${wanted}. Say so first, then offer the closest ones.`} Name your favourite, with one concrete reason why it suits this shopper.${forBoth ? ' Then ask if it is for a man or for a woman.' : ''}`,
   }, byRule);
 }
 
@@ -258,15 +216,21 @@ async function best(talk: Talk): Promise<Answer> {
   const reasons = reasonsFor(talk, pick, list, ratings.get(pick.id));
   const drawback = drawbackOf(talk, pick, list, ratings.get(pick.id)!);
   const second = cheapest === pick ? others[0] : cheapest;
-  const thought = await think(talk, {
-    products: list, ratings,
-    task: 'Choose one product for this shopper. Give your reason from its purpose, price and reviews, and one honest drawback. If a cheaper one is almost as good, name it.',
-  }, answer(talk, [say.best(pick.name), reasons.length && say.because(reasons.join(', ')), drawback && say.but(drawback)].filter(Boolean).join(' '), {
+  const byRule = answer(talk, [say.best(pick.name), reasons.length && say.because(reasons.join(', ')), drawback && say.but(drawback)].filter(Boolean).join(' '), {
     wish: isWish(needs) ? describeNeeds(needs) : undefined, products: list.length, about: pick.id,
     cards: [card(pick, ratings.get(pick.id), reasons[0]), card(second, ratings.get(second.id), reasonsFor(talk, second, list, ratings.get(second.id)).at(-1))],
     next: [say.next.add, say.next.reviews, say.next.goes, say.next.compare],
-  }));
-  return { ...thought, about: thought.cards[0].id };
+  });
+  const thought = await think(talk, {
+    products: list, ratings,
+    task: `By purpose, price and reviews the ${pick.name} is best. Choose it, unless another one clearly fits the shopper's words better. Name only your choice in the first sentence, with the reason. Then name one honest drawback, and a cheaper one if there is one.`,
+  }, byRule);
+  const [first] = thought.text.split(/[.।]/);
+  const named = list.filter(({ name }) => first.includes(name));
+  if (named.length !== 1) return byRule; // The shopper asked for one choice.
+  const [chosen] = named;
+  const rest = [...thought.cards, ...byRule.cards].filter(({ id }, i, all) => id !== chosen.id && all.findIndex((other) => other.id === id) === i);
+  return { ...thought, about: chosen.id, cards: [thought.cards.find(({ id }) => id === chosen.id) ?? card(chosen, ratings.get(chosen.id)), ...rest].slice(0, 3) };
 }
 
 function tableOf({ say, needs }: Talk, list: LiveProduct[], ratings: Map<string, Rating>): Table {
@@ -298,7 +262,7 @@ async function compare(talk: Talk): Promise<Answer> {
   const cheapest = list.reduce((a, b) => (b.price < a.price ? b : a));
   return think(talk, {
     products: list, ratings,
-    task: 'Compare these products in 2 sentences: say who should take which one, and why. The shopper also sees a table with all the facts, so do not list them.',
+    task: `Compare these ${list.length} products, and only these. Say in 2 or 3 sentences for whom or for what each one is the better choice, and why. A table beside your words shows all the facts, so do not repeat the prices.`,
   }, answer(talk, `${say.sideBySide} ${say.costsLeast(cheapest.name)}`, {
     products: list.length, table: tableOf(talk, list, ratings), next: [...list.slice(0, 2).map(({ name }) => say.next.addName(name)), say.next.best, say.next.size],
   }));
@@ -386,10 +350,12 @@ const goes = withProduct(async (talk, product) => {
   if (!list.length) return others(false)(talk);
   const ratings = await rate(talk, list);
   return think(talk, {
-    products: [product, ...list].slice(0, 8), ratings, task: `Choose 2 or 3 products that go well with the ${product.name} and say why, from their colours, materials and occasions. Do not show the ${product.name} itself.`,
+    products: [product, ...list].slice(0, 8), ratings, from: product.id, task: `Choose 2 or 3 products that go well with the ${product.name} and say why, from their colours, materials and occasions.`,
   }, answer(talk, say.goes(product.name), { products: products.length, cards: list.slice(0, 3).map((one) => card(one, ratings.get(one.id))), next: [say.next.addName(list[0].name), say.next.cart, say.next.best] }));
 });
 
+/** When a kind has nothing cheaper, this kind can take its place. */
+const INSTEAD: Partial<Record<Kind, Kind>> = { shirt: 't-shirt', 't-shirt': 'shirt', sneaker: 'formal-shoe', 'formal-shoe': 'sneaker' };
 /** Others like the one that is meant. `cheaper` keeps only those that cost less. */
 const others = (cheaper: boolean) => async (talk: Talk): Promise<Answer> => {
   const { say, needs, products, store } = talk;
@@ -399,15 +365,17 @@ const others = (cheaper: boolean) => async (talk: Talk): Promise<Answer> => {
   const near = (list: LiveProduct[]) => list.filter((one) => one.stock > 0 && one.id !== from.id && fits(one, { gender: needs.gender, without: needs.without, max, min }))
     .sort((a, b) => Number(seen.has(a.id)) - Number(seen.has(b.id)) || suits(b, needs).length - suits(a, needs).length || Math.abs(a.price - from.price) - Math.abs(b.price - from.price));
   store.step(say.look(products.length));
-  const same = products.filter(({ kind, gender }) => kind === from.kind && (from.gender === 'all' || gender === 'all' || gender === from.gender));
+  const forSame = products.filter(({ gender }) => from.gender === 'all' || gender === 'all' || gender === from.gender);
+  const same = forSame.filter(({ kind }) => kind === from.kind);
   const less = near(same.filter(({ price }) => price < from.price));
-  const found = cheaper && less.length ? less : near(same);
+  const instead = near(forSame.filter(({ kind, price }) => kind === INSTEAD[from.kind] && price < from.price));
+  const found = !cheaper ? near(same) : less.length ? less : instead.length ? instead : near(same);
   const list = (found.length ? found : near(products.filter(({ group }) => group === from.group))).slice(0, 6);
   const ratings = await rate(talk, list);
   const none = cheaper && !less.length;
   return think(talk, {
-    products: [from, ...list], ratings,
-    task: `${none ? `We have nothing like the ${from.name} for less. Say so, then offer the closest ones` : cheaper ? `The shopper finds the ${from.name} too expensive. Offer 2 or 3 that cost less` : `Offer 2 or 3 products that are similar to the ${from.name}`}, and say how they differ from it. Do not show the ${from.name} itself.`,
+    products: [from, ...list], ratings, from: from.id,
+    task: `${none ? `We have nothing like the ${from.name} for less. Say so, then offer the closest ones` : cheaper ? `The shopper finds the ${from.name} too expensive. Offer 2 or 3 that cost less` : `Offer 2 or 3 products that are similar to the ${from.name}`}, and say how they differ from it.`,
   }, answer(talk, none ? say.cheapest(from.name) : cheaper ? say.cheaper : say.similar(from.name), {
     wish: isWish(needs) ? describeNeeds(needs) : undefined, products: products.length, cards: list.slice(0, 3).map((one) => card(one, ratings.get(one.id), reasonsFor(talk, one, list, ratings.get(one.id))[0])), next: [say.next.best, say.next.compare, say.next.under(1000)],
   }));

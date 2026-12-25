@@ -76,7 +76,7 @@ const en = {
   similar: (name: string) => `These are similar to the ${name}.`,
   oneColour: (name: string, colour: string) => `The ${name} comes in one colour only: ${colour}.`,
   noColourStated: (name: string) => `The shop does not state the colour of the ${name}. Please look at its photo.`,
-  inColour: 'In that colour we have these.',
+  inColour: 'These come in the colour that you want.',
   noColour: 'We have nothing like it in that colour.',
 
   best: (name: string) => `My choice is the ${name}.`,
@@ -100,6 +100,7 @@ const en = {
   check: 'Checking your order',
   panel: {
     add: 'Add', view: 'View', ask: 'Ask', added: 'Added', undo: 'Undo', undone: 'Undone', size: 'Choose a size', soldOut: 'Sold out',
+    pick: 'My choice', best: 'best', wish: 'Looking for', placeholder: 'Ask about anything in the shop',
     seen: (products: number, reviews: number) => `Checked ${products} ${products === 1 ? 'product' : 'products'}${reviews ? ` and ${reviews} ${reviews === 1 ? 'review' : 'reviews'}` : ''}`,
   },
 
@@ -180,7 +181,7 @@ const hinglish: Phrases = {
   similar: (name) => `Yeh ${name} jaise hain.`,
   oneColour: (name, colour) => `${name} sirf is rang mein hai: ${colour}.`,
   noColourStated: (name) => `Shop ne ${name} ka rang nahi bataya hai. Photo dekh lijiye.`,
-  inColour: 'Is rang mein hamare paas yeh hain.',
+  inColour: 'Jo rang aapko chahiye, usme yeh hain.',
   noColour: 'Is rang mein aisa kuch nahi hai.',
 
   best: (name) => `Meri pasand: ${name}.`,
@@ -204,6 +205,7 @@ const hinglish: Phrases = {
   check: 'Aapka order dekh rahe hain',
   panel: {
     add: 'Add karo', view: 'Dekho', ask: 'Poocho', added: 'Daal diya', undo: 'Wapas lo', undone: 'Wapas le liya', size: 'Size chuno', soldOut: 'Khatam ho gaya',
+    pick: 'Meri pasand', best: 'sabse accha', wish: 'Aapko chahiye', placeholder: 'Shop ke baare mein kuch bhi poocho',
     seen: (products, reviews) => `${products} products${reviews ? ` aur ${reviews} reviews` : ''} dekhe`,
   },
 
@@ -282,7 +284,7 @@ const hi: Phrases = {
   similar: (name) => `ये ${name} जैसे हैं।`,
   oneColour: (name, colour) => `${name} सिर्फ़ इस रंग में है: ${colour}।`,
   noColourStated: (name) => `दुकान ने ${name} का रंग नहीं बताया है। फ़ोटो देख लीजिए।`,
-  inColour: 'इस रंग में हमारे पास ये हैं।',
+  inColour: 'जो रंग आपको चाहिए, उसमें ये हैं।',
   noColour: 'इस रंग में ऐसा कुछ नहीं है।',
 
   best: (name) => `मेरी पसंद: ${name}।`,
@@ -306,6 +308,7 @@ const hi: Phrases = {
   check: 'आपका ऑर्डर देख रहे हैं',
   panel: {
     add: 'कार्ट में डालें', view: 'देखें', ask: 'पूछें', added: 'डाल दिया', undo: 'वापस लें', undone: 'वापस ले लिया', size: 'साइज़ चुनें', soldOut: 'ख़त्म हो गया',
+    pick: 'मेरी पसंद', best: 'सबसे अच्छा', wish: 'आपको चाहिए', placeholder: 'दुकान के बारे में कुछ भी पूछें',
     seen: (products, reviews) => `${products} प्रोडक्ट${reviews ? ` और ${reviews} रिव्यू` : ''} देखे`,
   },
 
@@ -384,7 +387,7 @@ const ta: Phrases = {
   similar: (name) => `இவை ${name} போன்றவை.`,
   oneColour: (name, colour) => `${name} இந்த நிறத்தில் மட்டும் உள்ளது: ${colour}.`,
   noColourStated: (name) => `${name} எந்த நிறம் என்று கடை சொல்லவில்லை. படத்தைப் பாருங்கள்.`,
-  inColour: 'அந்த நிறத்தில் எங்களிடம் இவை உள்ளன.',
+  inColour: 'நீங்கள் கேட்ட நிறத்தில் இவை உள்ளன.',
   noColour: 'அந்த நிறத்தில் அப்படி எதுவும் இல்லை.',
 
   best: (name) => `என் தேர்வு: ${name}.`,
@@ -408,6 +411,7 @@ const ta: Phrases = {
   check: 'உங்கள் ஆர்டரைப் பார்க்கிறேன்',
   panel: {
     add: 'சேர்', view: 'பார்', ask: 'கேள்', added: 'சேர்த்தாச்சு', undo: 'திரும்பப் பெறு', undone: 'திரும்பப் பெற்றாச்சு', size: 'சைஸ் தேர்வு செய்', soldOut: 'தீர்ந்துவிட்டது',
+    pick: 'என் தேர்வு', best: 'சிறந்தது', wish: 'நீங்கள் தேடுவது', placeholder: 'கடையைப் பற்றி எதையும் கேளுங்கள்',
     seen: (products, reviews) => `${products} பொருட்கள்${reviews ? `, ${reviews} ரிவியூ` : ''} பார்த்தேன்`,
   },
 
