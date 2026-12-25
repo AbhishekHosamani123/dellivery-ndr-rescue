@@ -15,6 +15,7 @@ interface Report {
   lowStock: { id: string; name: string; stock: number }[];
   samples: boolean;
   needsOps: number;
+  health: { score: number; parts: { name: string; score: number; note: string }[] };
 }
 
 export const KIND: Record<Kind, string> = {
@@ -22,7 +23,7 @@ export const KIND: Record<Kind, string> = {
 };
 
 /** `points` compares percentages, which are never shown as a change in per cent. */
-function Change({ now, before, points }: { now: number; before: number; points?: boolean }) {
+export function Change({ now, before, points }: { now: number; before: number; points?: boolean }) {
   if (!before) return <span className="change">No earlier data</span>;
   const change = Math.round(points ? now - before : ((now - before) / before) * 100);
   return <span className={`change ${change > 0 ? 'up' : change < 0 ? 'down' : ''}`}>{change > 0 ? '▲' : change < 0 ? '▼' : '='} {Math.abs(change)}{points ? (Math.abs(change) === 1 ? ' point' : ' points') : '%'} <em>vs before</em></span>;
@@ -81,6 +82,11 @@ export function Overview() {
           {!data.kinds.length && <p className="empty">No sales in this time.</p>}
         </section>
       </div>
+
+      <section className="panel health">
+        <div><b>{data.health.score}</b><span>Shop health<small>out of 100</small></span></div>
+        <ul>{data.health.parts.map(({ name, score, note }) => <li key={name}><span>{name}</span><b>{score}</b><i><i style={{ width: `${score}%` }} /></i><small>{note}</small></li>)}</ul>
+      </section>
 
       <div className="two">
         <section className="panel">

@@ -2,15 +2,20 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, LOGGED_OUT, useLive } from './api';
+import { Campaigns } from './Campaigns';
 import { Connect } from './Connect';
+import { Customers } from './Customers';
 import { Deliveries, Rules } from './Deliveries';
+import { Ideas } from './Ideas';
+import { Money } from './Money';
 import { NewOrderAlert, Orders } from './Orders';
 import { Overview } from './Overview';
 import { Products } from './Products';
 import { Drawer, Icon, Loading, Toast } from './ui';
+import { WhatsApp } from './WhatsApp';
 
-const MENU = [['', 'Overview', 'home'], ['orders', 'Orders', 'orders'], ['products', 'Products', 'products'], ['deliveries', 'Failed deliveries', 'truck'], ['rules', 'Agent rules', 'rules'], ['connect', 'Connect AI', 'plug']] as const;
-const QUESTIONS = ['How were sales this month?', 'Which products should I restock?', 'What sells best?', 'What should I do first today?'];
+const MENU = [['', 'Overview', 'home'], ['orders', 'Orders', 'orders'], ['deliveries', 'Failed deliveries', 'truck'], ['products', 'Products', 'products'], ['customers', 'Customers', 'people'], ['campaigns', 'Campaigns', 'megaphone'], ['money', 'Profit and returns', 'money'], ['ideas', 'Ideas', 'idea'], ['whatsapp', 'WhatsApp', 'chat'], ['rules', 'Agent rules', 'rules'], ['connect', 'Connect AI', 'plug']] as const;
+const QUESTIONS = ['How were sales this month?', 'Which products should I restock?', 'Which products earn the most?', 'What should I do first today?'];
 
 function Login({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState('');
@@ -109,7 +114,7 @@ export function Dashboard() {
       <main>
         <div className="topbar"><span className={`live ${error ? 'behind' : ''}`}>{error ? 'Not connected' : 'Live'}</span><button className="ask" onClick={() => setAsking(true)}><Icon name="spark" />Ask AI</button></div>
         <div className="page" key={page}>
-          {page === 'orders' ? <Orders argument={argument} /> : page === 'products' ? <Products filter={argument} /> : page === 'deliveries' ? <Deliveries awb={argument} /> : page === 'connect' ? <Connect /> : page === 'rules' ? <Rules /> : <Overview />}
+          {page === 'orders' ? <Orders argument={argument} /> : page === 'products' ? <Products filter={argument} /> : page === 'deliveries' ? <Deliveries awb={argument} /> : page === 'customers' ? <Customers key={argument} group={argument} /> : page === 'campaigns' ? <Campaigns argument={argument} /> : page === 'money' ? <Money /> : page === 'ideas' ? <Ideas /> : page === 'whatsapp' ? <WhatsApp /> : page === 'connect' ? <Connect /> : page === 'rules' ? <Rules /> : <Overview />}
         </div>
       </main>
       {asking && <AskAi onClose={() => setAsking(false)} />}

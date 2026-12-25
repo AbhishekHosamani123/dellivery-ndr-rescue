@@ -29,6 +29,11 @@ const ICONS = {
   shop: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6',
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   box: 'M4 8h16v12H4zM3 4h18v4H3zM10 12h4',
+  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.500 20c0-3.500 3-6 6.500-6s6.500 2.500 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.500 2.800 3.500 5.500',
+  megaphone: 'M4 10v4h3l9 5V5l-9 5zM19 9.500a4 4 0 0 1 0 5M7 14l1.500 6h2.500l-1.500-5',
+  money: 'M7 5h10M7 9h10M7 5h3a4 4 0 0 1 0 8H7l7 7',
+  idea: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900c.6.5 1 1.200 1 2.100h5c0-.9.4-1.600 1-2.100A6 6 0 0 0 12 3z',
+  chat: 'M4 5h16v11H10l-5 4v-4H4z',
   alert: 'M12 4l9 16H3zM12 10v4M12 17v.1',
 };
 export const Icon = ({ name }: { name: keyof typeof ICONS }) => (
