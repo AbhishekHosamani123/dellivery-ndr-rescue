@@ -28,7 +28,7 @@ const MOST_PIECES = 20;
 /** Change this when the samples change, so that old ones are made again. */
 const SAMPLES = '3';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
-const COST_SHARE = 0.55;
+export const COST_SHARE = 0.55;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, price INTEGER, was INTEGER, stock INTEGER, hidden INTEGER DEFAULT 0);

@@ -7,6 +7,7 @@ import { answer, type Said } from '../ask.ts';
 import type { Env } from '../desk.ts';
 import { body, shop, visitor, type Ops } from '../http.ts';
 import { askModel } from '../llm.ts';
+import { NOT_ABOUT_MONEY } from '../memory.ts';
 import { skillsFor } from '../skills.ts';
 import { toolsFor, type Call } from '../tools.ts';
 
@@ -27,6 +28,7 @@ export function askRoutes(callAs: (env: Env, origin: string, id: string, app: st
       text: text.trim(), tools, today: DAY_NAME.format(Date.now()), page: String(page ?? ''),
       said: (Array.isArray(said) ? said : []).filter((one): one is Said => typeof one?.text === 'string' && ['merchant', 'ai'].includes(one.by)),
       pages: Object.fromEntries((Array.isArray(pages) ? pages : []).slice(0, 80).filter((one) => Array.isArray(one) && one.length === 2).map(([path, name]) => [String(path).slice(0, 40), String(name).slice(0, 40)])),
+      memory: await shop(c.env).memoryText(role === 'orders' ? NOT_ABOUT_MONEY : undefined),
       steps: skillsFor(role).find((one) => one.id === skill)?.steps,
     };
     c.header('Content-Type', 'application/x-ndjson');

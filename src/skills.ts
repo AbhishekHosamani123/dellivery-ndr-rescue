@@ -84,6 +84,18 @@ export const SKILLS: Skill[] = [
     steps: ['Call list_customer_groups, list_customers, and make_report with by city.', 'Explain the groups in simple words with their size and spending.', 'End with the one group to work on first.'],
   },
   {
+    id: 'morning-briefing', area: 'money', changes: false, title: 'Brief me for the day', about: 'How yesterday was, and what to do first.',
+    ask: 'Give me my morning briefing.',
+    plain: ['Compares yesterday with a usual day.', 'Names the five things to do first, and what each is worth.', 'Tells you the good news, and what the AI did for you.'],
+    steps: ['Call get_briefing.', 'Say in two sentences how yesterday was against a usual day.', 'List what to do first, in the order you got it, each with its amount and what the amount means.', 'End with the good news, what the AI did, and what is planned today. Leave out what is empty.', 'Say when figures include made-up sample orders.'],
+  },
+  {
+    id: 'in-depth-report', area: 'money', changes: false, title: 'Write an in-depth report', about: 'Everything about your shop, the way a good consultant would write it.',
+    ask: 'Write an in-depth report about my shop for the last 30 days.',
+    plain: ['Reads the whole owner report, and the most important chapters in detail.', 'Writes the most important first, then each topic with its figures.', 'Ends with the next steps, and what each may bring.'],
+    steps: ['Call read_memory, and get_owner_report with the days that the merchant wants, or 30.', 'Call get_owner_report again for each chapter with important news, to get its figures and tables.', 'Write the report: the most important things first, then one part for each chapter with its figures, then the next steps with their value in rupees.', 'Use only figures from these answers. Call an estimate an estimate, and say when orders are made-up samples.', 'At the end name the dashboard page “Owner report”, where the merchant can print the report or get it by email.'],
+  },
+  {
     id: 'why-they-leave', area: 'customers', changes: false, title: 'Find out why shoppers leave', about: 'Where they stop before they buy, and what to fix first.',
     ask: 'Why do shoppers leave without buying, and what should I fix first?',
     plain: ['Finds the step where people stop, compared with the time before.', 'Checks searches without a result, and products that many look at but few buy.', 'Names the one thing to fix first.'],
