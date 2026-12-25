@@ -212,6 +212,8 @@ export async function forgetEverything() {
 
 // Orders
 
+export const mayPayCash = async (city: string) => (await call<{ allowed: boolean }>('cash', { city })).allowed;
+
 const keep = (order: MyOrder) => {
   save({ orders: shop.orders.map((one) => (one.id === order.id ? { ...one, ...order } : one)) });
   return order;

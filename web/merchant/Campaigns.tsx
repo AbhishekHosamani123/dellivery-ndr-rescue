@@ -66,13 +66,14 @@ function SendingRules({ rules, onClose, reload }: { rules: Rules; onClose: () =>
 
 function Opportunities({ data, reload }: Page) {
   const { suggestions, proposals, campaigns, rules } = data;
-  const mayChange = useMe().can('PUT', '/campaigns/rules');
+  const { can } = useMe();
+  const mayChange = can('PUT', '/campaigns/rules');
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const waiting = proposals.filter(({ state }) => state === 'waiting').length;
   const running = campaigns.filter(({ status }) => status === 'running' || status === 'planned').length;
   const find = (group: Group) => suggestions.find((one) => one.group === group)!;
-  const connected = (on: boolean, link: string) => (on ? <Badge kind="delivered">Connected</Badge> : <a className="link" href={`#/${link}`}>Connect</a>);
+  const connected = (on: boolean, link: string) => (on ? <Badge kind="delivered">Connected</Badge> : !can('GET', `/${link}`) ? <Badge kind="none">Not connected</Badge> : <a className="link" href={`#/${link}`}>Connect</a>);
   return (
     <>
       <PageTitle title="Opportunities" about="People who almost bought, and customers worth bringing back. Nothing is sent before you approve it, here or through your AI app.">

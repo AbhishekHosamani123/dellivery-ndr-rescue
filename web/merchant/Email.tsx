@@ -46,7 +46,7 @@ function People({ data, mayChange }: { data: MailState; mayChange: boolean }) {
         {data.unasked > 0 && mayChange && (
           <Note icon="mail" title={`${data.unasked} ${data.unasked === 1 ? 'person was' : 'people were'} not asked yet`}>
             <p>They ticked the box before you connected your address. Each of them gets one letter.</p>
-            <Do className="small strong" action={() => api('ops/email/ask', 'POST')} done="The letters are on their way.">Ask them to confirm</Do>
+            <Do className="small strong" action={() => api('ops/email/ask', 'POST')} done="The letters are in line. They go out one after the other.">Ask them to confirm</Do>
           </Note>
         )}
       </section>

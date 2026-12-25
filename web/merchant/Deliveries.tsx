@@ -201,8 +201,8 @@ export function Rules() {
       <div className="two">
         <section className="panel rules">
           <label>Brand<select value={chosen} onChange={(event) => { setBrand(event.target.value); setChanged(null); }}>{brands.map((one) => <option key={one}>{one}</option>)}</select></label>
-          <fieldset><legend>Tone</legend>{[['formal', 'Formal'], ['friendly', 'Friendly, with a wave']].map(([tone, name]) => <label key={tone}><input type="radio" name="tone" checked={policy.tone === tone} onChange={() => change({ tone })} />{name}</label>)}</fieldset>
-          <fieldset><legend>Languages</legend>{LANGUAGES.map((one) => {
+          <fieldset disabled={!mayChange}><legend>Tone</legend>{[['formal', 'Formal'], ['friendly', 'Friendly, with a wave']].map(([tone, name]) => <label key={tone}><input type="radio" name="tone" checked={policy.tone === tone} onChange={() => change({ tone })} />{name}</label>)}</fieldset>
+          <fieldset disabled={!mayChange}><legend>Languages</legend>{LANGUAGES.map((one) => {
             const on = policy.languages.includes(one);
             return <label key={one}><input type="checkbox" checked={on} disabled={on && policy.languages.length === 1} onChange={() => change({ languages: LANGUAGES.filter((code) => (code === one ? !on : policy.languages.includes(code))) })} />{LANGUAGE[one]}</label>;
           })}</fieldset>

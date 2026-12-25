@@ -6,6 +6,7 @@ import { api, useLive } from './api';
 import './cash.css';
 import { DataTable, saveCsv } from './DataTable';
 import { Bars, Empty, Field, Hero, Note } from './kit';
+import { useMe } from './me';
 import { Badge, Count, Do, Drawer, Icon, Loading, rupees, Tabs, toast } from './ui';
 
 interface Overview { wait: number; days: PayoutDay[]; samples: boolean; totals: Record<'waiting' | 'due' | 'late' | 'missing' | 'received', number> }
@@ -18,6 +19,7 @@ const dayName = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(
 
 export function Cash() {
   const { data, error, reload } = useLive<Overview>('ops/cash');
+  const mayChange = useMe().can('PUT', '/cash');
   const [show, setShow] = useState('open');
   const [open, setOpen] = useState<string | null>(null);
   if (!data) return <Loading error={error} />;
@@ -40,7 +42,7 @@ export function Cash() {
 
       {arriving.size > 0 && (
         <section className="panel">
-          <header><h2>What arrives when</h2><Wait key={wait} days={wait} onSaved={reload} /></header>
+          <header><h2>What arrives when</h2>{mayChange ? <Wait key={wait} days={wait} onSaved={reload} /> : <span className="muted">The courier pays after {wait} days</span>}</header>
           <Bars rows={[...arriving].map(([due, value]) => ({ id: due, label: dayName(due), value }))} format={rupees} />
         </section>
       )}
@@ -56,10 +58,10 @@ export function Cash() {
           { key: 'collected', label: 'Collected', right: true, value: (one) => one.collected, cell: (one) => rupees(one.collected) },
           { key: 'due', label: 'Expected by', value: (one) => one.due, cell: (one) => dayName(one.due) },
           { key: 'state', label: 'State', value: (one) => one.state, cell: (one) => <Badge kind={STATES[one.state][1]}>{one.missing ? `${rupees(one.missing)} missing` : STATES[one.state][0]}</Badge> },
-          { key: 'act', label: '', right: true, cell: (one) => <button className="small" onClick={(event) => { event.stopPropagation(); setOpen(one.day); }}>{one.received === null ? 'Money arrived' : 'Open'}</button> },
+          { key: 'act', label: '', right: true, cell: (one) => <button className="small" onClick={(event) => { event.stopPropagation(); setOpen(one.day); }}>{mayChange && one.received === null ? 'Money arrived' : 'Open'}</button> },
         ]} />
       {samples && <p className="muted">Days with only made-up sample orders are shown as paid on time, except a few.</p>}
-      {chosen && <DayDrawer day={chosen} onClose={() => setOpen(null)} onSaved={reload} />}
+      {chosen && <DayDrawer day={chosen} mayChange={mayChange} onClose={() => setOpen(null)} onSaved={reload} />}
     </>
   );
 }
@@ -80,7 +82,7 @@ function Wait({ days, onSaved }: { days: number; onSaved: () => void }) {
   return <label className="cash-wait">The courier pays after<input type="number" min="1" max="30" value={text} onChange={(event) => setText(event.target.value)} onBlur={save} onKeyDown={(event) => event.key === 'Enter' && save()} />days</label>;
 }
 
-function DayDrawer({ day: { day, collected, received, missing, sample, due }, onClose, onSaved }: { day: PayoutDay; onClose: () => void; onSaved: () => void }) {
+function DayDrawer({ day: { day, collected, received, missing, sample, due }, mayChange, onClose, onSaved }: { day: PayoutDay; mayChange: boolean; onClose: () => void; onSaved: () => void }) {
   const { data, error, reload } = useLive<Day>(`ops/cash/${day}`);
   const [amount, setAmount] = useState(String(received ?? collected));
   const save = async (event: FormEvent) => {
@@ -99,7 +101,7 @@ function DayDrawer({ day: { day, collected, received, missing, sample, due }, on
     <Drawer title={`Delivered on ${dayName(day)}`} onClose={onClose}>
       <div className="cash-day">
         <dl><div><dt>Collected at the door</dt><dd>{rupees(collected)}</dd></div><div><dt>Expected by</dt><dd>{dayName(due)}</dd></div></dl>
-        {sample ? <Note>These are made-up sample orders, so there is nothing to write down here.</Note> : (
+        {sample ? <Note>These are made-up sample orders, so there is nothing to write down here.</Note> : !mayChange ? <p className="muted">{received === null ? 'Not written down as arrived yet.' : `${rupees(received)} arrived.`}</p> : (
           <form onSubmit={save}>
             <Field label="How much did the courier pay you for this day?" hint="In whole rupees, as your bank shows it"><input type="number" min="0" required value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
             <div className="buttons"><button className="main">Save</button>{received !== null && <Do className="plain" action={async () => { await api(`ops/cash/${day}`, 'DELETE'); setAmount(String(collected)); onSaved(); }} done="Taken back.">Not arrived yet</Do>}</div>

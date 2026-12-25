@@ -11,7 +11,7 @@ import { Icon } from './media';
 import { rupees } from './names';
 import { arrivalText } from './places';
 import { go } from './route';
-import { forgetDetails, loadProducts, onSale, placeOrder, reachCheckout, useShop } from './store';
+import { forgetDetails, loadProducts, mayPayCash, onSale, placeOrder, reachCheckout, useShop } from './store';
 import { CostRows, CouponBox, OrderLines, Steps, Totals, useCoupon } from './Summary';
 import { Window } from './Window';
 
@@ -37,11 +37,15 @@ const WAYS = [
 function Pay({ cart }: { cart: CartLine[] }) {
   const { details } = useShop();
   const coupon = useCoupon();
-  const [way, setWay] = useState<'cash' | 'online'>('cash');
+  const [chosen, setWay] = useState<'cash' | 'online'>('cash');
+  const [noCash, setNoCash] = useState(false);
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const city = details?.city;
+  useEffect(() => { if (city) mayPayCash(city).then((allowed) => setNoCash(!allowed), () => {}); }, [city]); // The server checks it again.
   if (!canSend(details)) return null;
+  const way = noCash ? 'online' : chosen;
   const cost = { ...priceCart(cart, onSale(), () => coupon.coupon?.discount ?? 0, way === 'online'), coupon: coupon.coupon?.code };
   async function order() {
     const { confirmed, ...to } = details!;
@@ -76,7 +80,7 @@ function Pay({ cart }: { cart: CartLine[] }) {
         <fieldset className="ways">
           <legend>How do you want to pay?</legend>
           {WAYS.map((one) => (
-            <label key={one.way}><input type="radio" name="way" checked={way === one.way} onChange={() => setWay(one.way)} /><Icon name={one.icon} /><span><b>{one.title}</b>{one.text}</span></label>
+            <label key={one.way}><input type="radio" name="way" checked={way === one.way} disabled={noCash && one.way === 'cash'} onChange={() => setWay(one.way)} /><Icon name={one.icon} /><span><b>{one.title}</b>{noCash && one.way === 'cash' ? `Not possible in ${city}. Please pay now.` : one.text}</span></label>
           ))}
         </fieldset>
       </div>

@@ -9,6 +9,7 @@ import type { Language } from '../../src/understand';
 import { api, useLive } from './api';
 import { Meter, Note } from './kit';
 import { useMe } from './me';
+import { calm } from './motion';
 import { Badge, Count, Do, Icon, Loading, PageTitle, Tabs, Thumb } from './ui';
 import './festivals.css';
 
@@ -33,7 +34,7 @@ export function Festivals({ argument }: { argument: string }) {
       <Large key={chosen.inShop.key} one={chosen} isNext={chosen === next} view={data} />
       <h2 className="fe-more">All festivals of the next 12 months</h2>
       <ul className="fe-cards">{list.map((one) => (
-        <li key={one.inShop.key}><a className="panel" href={`#/festivals/${one.inShop.key}`} aria-current={one === chosen || undefined} onClick={() => scrollTo({ top: 0, behavior: 'smooth' })}>
+        <li key={one.inShop.key}><a className="panel" href={`#/festivals/${one.inShop.key}`} aria-current={one === chosen || undefined} onClick={() => scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' })}>
           <span className="fe-day"><b>{date(one.date, { day: 'numeric' })}</b>{date(one.date, { month: 'short' })}</span>
           <span><b>{one.festival.name}</b><small>{one.until && `Until ${short(one.until)}, `}{one.about && !one.until && 'About this date, '}{whenText(one)}</small><small>{one.festival.states.length ? one.festival.states.slice(0, 3).join(', ') : 'All over India'}{one.festival.states.length > 3 && ` and ${one.festival.states.length - 3} more`}</small></span>
           {one.inShop.plan && <Badge kind="delivered">Planned</Badge>}
@@ -109,7 +110,7 @@ function Large({ one, isNext, view }: { one: Coming & { inShop: FestivalInShop }
           <ul className="rows">{products.map(({ id, name, stock, need }) => (
             <li key={id}><Thumb id={id} /><span>{name}<small>You have {stock}</small></span>{need ? <Badge kind={stock < need ? 'needs_ops' : 'delivered'}>{stock < need ? `Have ${need}` : `${need} is enough`}</Badge> : <Badge kind="none">No sales yet</Badge>}</li>
           ))}</ul>
-          {products.length ? <p className="muted">An estimate: what each one sold in the last 30 days, for the two weeks before the festival, and half more.{view.sample && ' Sample orders count too.'}</p> : <p className="muted">None of your products fits. You can add one on the page <a className="link" href="#/products">Products</a>.</p>}
+          {products.length ? <p className="muted">An estimate: what each one sold in the last 30 days, for the two weeks before the festival, and half more.{view.sample && ' Sample orders count too.'}</p> : <p className="muted">None of your products fits. You can add one on the page <a className="link" href="#/products">Catalogue</a>.</p>}
         </div>
         <div>
           <h3>What to write</h3>

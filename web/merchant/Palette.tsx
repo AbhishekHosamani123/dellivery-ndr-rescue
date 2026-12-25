@@ -16,7 +16,7 @@ interface Person { id: string; name: string; city: string; orders: number }
 const KEPT = 'opened';
 const kept = () => JSON.parse(localStorage.getItem(KEPT) ?? '[]') as string[];
 export function keep(address: string) {
-  if (!address.startsWith('customers/person')) localStorage.setItem(KEPT, JSON.stringify([address, ...kept().filter((one) => one !== address)].slice(0, 9)));
+  if (!address.startsWith('customers/') || PAGES.some(({ path }) => path === address)) localStorage.setItem(KEPT, JSON.stringify([address, ...kept().filter((one) => one !== address)].slice(0, 9)));
 }
 
 /** The name of a hit, with the typed letters marked. */

@@ -76,12 +76,13 @@ const ModeSwitch = ({ rule: { id, mode }, onMode }: Pick<CardProps, 'rule' | 'on
 function Card({ rule, mayChange, onMode, onSettings }: CardProps) {
   const { id, mode, settings, last, ready } = rule;
   const { name, why, needs } = RULES[id];
+  const { can } = useMe();
   return (
     <li className={`au-card ${mode === 'off' ? '' : 'au-on'}`}>
       <header><h3>{name}</h3>{last && <small>Last time {when(last)}</small>}</header>
       <RuleSentence id={id} settings={settings} onSave={mayChange ? onSettings : undefined} />
       <p className="muted">{why}</p>
-      {!ready && needs && <p className="au-needs"><Icon name="alert" /><span>{needs[0]} <a className="link" href={`#/${needs[1]}`}>Open</a></span></p>}
+      {!ready && needs && <p className="au-needs"><Icon name="alert" /><span>{needs[0]} {can('GET', `/${needs[1]}`) && <a className="link" href={`#/${needs[1]}`}>Open</a>}</span></p>}
       <footer>{mayChange ? <ModeSwitch rule={rule} onMode={onMode} /> : <Badge kind={mode === 'off' ? 'none' : 'open'}>{modeName(id, mode)}</Badge>}<a className="small" href={`#/automation/${id}`}>Try it</a></footer>
     </li>
   );

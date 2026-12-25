@@ -1,6 +1,6 @@
 /** Stock, restocking, profit, returns, orders by city, and why sales changed. This file only reads and writes. The rules are in restock.ts, stocklog.ts, parcels.ts, profit.ts and dip.ts. */
 
-import { productById } from './catalogue.ts';
+import { productById, type CartLine } from './catalogue.ts';
 import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
 import { averagePrices, movers, salesChange, verdict } from './dip.ts';
@@ -9,7 +9,7 @@ import type { ShopOrder } from './orders.ts';
 import { cityDetail, cityName, cityRows, returnsReport } from './parcels.ts';
 import { COSTS, everyHundred, helps, returnLoss, statement, type Costs } from './profit.ts';
 import { addDays, advice, bandOf, demand, HALF, lookBack, plan, RULE, SEEN_DAYS, weekPattern, type Rule, type StockRow } from './restock.ts';
-import { DAY, LOW_STOCK, type LiveProduct } from './shop.ts';
+import { DAY, LOW_STOCK, type Checkout, type Discount, type LiveProduct } from './shop.ts';
 import { shelves, type HistoryRow, type Move, type ShelfDay } from './stocklog.ts';
 
 const SCHEMA = `
@@ -187,6 +187,12 @@ export class Stock extends Inbox {
   /** True when shoppers in this city should pay before the parcel is sent. */
   noCash(city: string): boolean {
     return this.rows('SELECT 1 FROM no_cash WHERE city = ?', cityName(city)).length > 0;
+  }
+
+  /** The shop's page hides the cash choice too, but only this check counts. */
+  override placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Checkout, visitor?: string): ShopOrder | string {
+    if (details && !details.paid && this.noCash(details.city)) return `Cash on delivery is not possible in ${cityName(details.city)}. Please choose “Pay now”.`;
+    return super.placeOrder(lines, who, coupon, details, visitor);
   }
 
   setNoCash(city: string, on: boolean): void {

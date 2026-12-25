@@ -1,9 +1,11 @@
 /** Run the shop from ChatGPT, Claude or Gemini: connect once, then choose a job and ask for it there. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { GUEST } from '../../src/roles';
 import { skillsFor, type Area, type Skill } from '../../src/skills';
 import { api, useLive } from './api';
 import { useMe } from './me';
+import { calm } from './motion';
 import { askAi, Badge, Copy, Do, Drawer, go, Icon, Loading, PageTitle, Tabs, toast, when } from './ui';
 
 interface Connection { id: string; name: string; host: string; canChange: boolean; contacts?: boolean; at: number; person?: string }
@@ -36,13 +38,14 @@ const AREAS: Record<Area, string> = { orders: 'Orders', deliveries: 'Deliveries'
 const say = (skill: Skill) => `In my Shopi shop: ${skill.ask} Follow the shop's skill "${skill.id}".`;
 
 function Job({ skill, app, onClose }: { skill: Skill; app: App; onClose: () => void }) {
+  const mayLook = useMe().can('GET', '/activity');
   return (
     <Drawer title={skill.title} onClose={onClose}>
       <div className="order job">
         <p>{skill.about}</p>
         <section><h3>1. Say this in {app.name}</h3><Copy text={say(skill)} />{app.site && <OpenButton app={app} text={say(skill)} className="main" />}</section>
         <section><h3>2. {app.name} then works like this</h3><ol className="job-steps">{skill.plain.map((step) => <li key={step}>{step}</li>)}</ol></section>
-        <section><h3>3. Check the result</h3><p>{skill.changes ? 'It is told to ask you before every change, and most AI apps also ask you to allow it. Each change is on the Activity page.' : 'It only reads. Nothing in your shop changes.'}</p>{skill.changes && <a href="#/activity">Open Activity</a>}</section>
+        <section><h3>3. Check the result</h3><p>{skill.changes ? 'It is told to ask you before every change, and most AI apps also ask you to allow it. The shop writes down each change.' : 'It only reads. Nothing in your shop changes.'}</p>{skill.changes && mayLook && <a href="#/activity">Open Activity</a>}</section>
       </div>
     </Drawer>
   );
@@ -91,14 +94,14 @@ export function AskAi({ argument }: { argument: string }) {
       <section className={`panel connect-panel ${link && !again ? 'is-linked' : ''}`} key={chosen}>
         {link && !again ? (
           <><span className="big-check"><Icon name="check" /></span><div><h2>{app.name} is connected</h2><p>{link.canChange ? 'It can read your shop and make changes for you.' : 'It can read your shop. To let it make changes, connect it again and choose changes.'}</p></div>
-            <div className="buttons"><button className="small" onClick={() => setAgain(true)}>Show the steps</button><button className="main" onClick={() => jobs.current!.scrollIntoView({ behavior: 'smooth' })}>Choose a job</button></div></>
+            <div className="buttons"><button className="small" onClick={() => setAgain(true)}>Show the steps</button><button className="main" onClick={() => jobs.current!.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' })}>Choose a job</button></div></>
         ) : (
           <>
             <header><h2>Connect {app.name}</h2>{!link && <span className="waiting-app">Waiting for {chosen === 'other' ? 'your app' : app.name}</span>}</header>
             <ol className="connect-steps">
               <li><b>Copy the address of your shop</b><Copy text={ADDRESS} label="Copy address" /></li>
               <li><b>Add it to {chosen === 'other' ? 'your app' : app.name}</b><ul>{app.steps.map((step) => <li key={step}>{step}</li>)}</ul>{app.command && <Copy text={app.command} />}{app.site && <a className="plain" href={app.site} target="_blank" rel="noopener noreferrer"><Icon name="open" />Open {app.name}</a>}<small>{app.note} Menu names can change.</small></li>
-              <li><b>Log in and say what it may do</b><p>A page of this shop opens. Type {actor.role === 'owner' ? 'your dashboard password' : 'your login code'}, then choose “look” or “make changes”.</p></li>
+              <li><b>Log in and say what it may do</b><p>A page of this shop opens. {actor.id === GUEST.id ? 'It asks for a login, so a guest cannot finish this step.' : `Type ${actor.role === 'owner' ? 'your dashboard password' : 'your login code'}, then choose “look” or “make changes”.`}</p></li>
               <li><b>Come back here</b><p>This page notices by itself when the app is connected.</p></li>
             </ol>
           </>
@@ -131,7 +134,7 @@ export function AskAi({ argument }: { argument: string }) {
         </section>
         <section className="panel can">
           <header><h2>What it may do</h2></header>
-          <ul className="yes"><li>Read everything your role shows you: orders, stock{actor.role !== 'orders' && ', sales, profit, campaigns'} and tasks.</li><li>With your yes: {actor.role === 'orders' ? 'pack orders, write notes and answer customers.' : 'create and approve campaigns, change prices and stock, pack and assign orders, answer customers.'}</li></ul>
+          <ul className="yes"><li>Read everything your role shows you: orders, stock{actor.role !== 'orders' && ', sales, profit, campaigns'} and tasks.</li><li>{actor.role === 'viewer' ? 'It only reads. Like you, it cannot change anything.' : <>With your yes: {actor.role === 'orders' ? 'pack orders, write notes and answer customers.' : 'create and approve campaigns, change prices and stock, pack and assign orders, answer customers.'}</>}</li></ul>
           <ul className="no"><li>It gets no customer names, phone numbers or addresses that we recognise, because the company behind the app receives what it reads. Only an app marked “Reads contacts” does.</li><li>It cannot add people to the team, link WhatsApp or see a password.</li></ul>
         </section>
       </div>

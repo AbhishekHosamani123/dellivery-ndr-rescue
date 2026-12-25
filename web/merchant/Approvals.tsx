@@ -78,7 +78,7 @@ function Waiting({ one, reload }: { one: Proposal; reload: () => Promise<unknown
       <footer>
         <span>{one.starts && one.starts > Date.now() ? `Starts ${when(one.starts)}, for ${one.days} days.` : `Starts at once, for ${one.days} ${one.days === 1 ? 'day' : 'days'}.`} {['In the shop', one.whatsapp && 'WhatsApp', one.email && 'email'].filter(Boolean).join(', ')}.</span>
         {mayDecide && <><button className="plain" onClick={() => setSaysNo(true)}>Say no</button>
-          {!data?.problem && <><a className="plain" href={`#/campaigns/${one.group}/idea-${one.id}`}><Icon name="edit" />Change it</a><SendButton disabled={!list.length} label={data ? `Approve for ${persons(list.length)}` : 'Approve'} done="Started" action={approve} onDone={showResults} /></>}</>}
+          {!data?.problem && <><a className="plain" href={`#/campaigns/${one.group}/idea-${one.id}`}><Icon name="edit" />Change it</a><SendButton disabled={!list.length} label={data ? `Approve for ${persons(list.length)}` : 'Approve'} done={one.starts && one.starts > Date.now() ? 'Planned' : 'Started'} action={approve} onDone={showResults} /></>}</>}
       </footer>
       {saysNo && <SayNo one={one} onClose={close} reload={reload} />}
     </section>

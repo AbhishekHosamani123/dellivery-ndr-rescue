@@ -74,9 +74,10 @@ function LeftOut({ out }: { out: Audience['out'] }) {
 }
 
 function Channel({ icon, name, about, connect, on, onChange }: { icon: IconName; name: string; about: string; connect?: string; on?: boolean; onChange?: (on: boolean) => void }) {
+  const { can } = useMe();
   return (
     <li><Icon name={icon} /><span><b>{name}</b><small>{about}</small></span>
-      {connect ? <a className="small" href={`#/${connect}`}>Connect</a> : onChange ? <Switch on={!!on} onChange={onChange} label={name} /> : <Badge kind="delivered">Always on</Badge>}
+      {connect ? !can('GET', `/${connect}`) ? <Badge kind="none">Not connected</Badge> : <a className="small" href={`#/${connect}`}>Connect</a> : onChange ? <Switch on={!!on} onChange={onChange} label={name} /> : <Badge kind="delivered">Always on</Badge>}
     </li>
   );
 }
