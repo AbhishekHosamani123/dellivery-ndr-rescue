@@ -656,7 +656,7 @@ fieldset label { display: flex; align-items: center; gap: 8px; }
 .page > .loading i:last-child { grid-column: 1 / -1; height: 340px; }
 .start { min-height: 100vh; display: grid; place-items: center; }
 .start .logo { font-size: 24px; animation: pulse 900ms ease-in-out infinite alternate; }
-.toast { position: fixed; left: 50%; bottom: 82px; z-index: 20; max-width: calc(100vw - 32px); padding: 11px 18px; border-radius: 11px; background: var(--ink); color: #fff; font-weight: 600; box-shadow: var(--lift); opacity: 0; visibility: hidden; transform: translate(-50%, 16px); transition: opacity var(--fast), transform var(--slow) var(--smooth), visibility var(--fast); }
+.toast { position: fixed; left: 50%; bottom: 82px; z-index: 20; width: max-content; max-width: calc(100vw - 32px); padding: 11px 18px; border-radius: 11px; background: var(--ink); color: #fff; font-weight: 600; box-shadow: var(--lift); opacity: 0; visibility: hidden; transform: translate(-50%, 16px); transition: opacity var(--fast), transform var(--slow) var(--smooth), visibility var(--fast); }
 .toast.is-open { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 .toast.bad { background: var(--red); }
 

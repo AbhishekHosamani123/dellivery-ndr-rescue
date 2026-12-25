@@ -116,7 +116,7 @@ function Frame({ error }: { error: string }) {
   return (
     <div className={`dashboard ${small && wide ? 'small-menu' : ''}`}>
       <button className="skip" onClick={() => content.current!.focus()}>Go to the page</button>
-      <Side address={open} rail={small && wide} open={menu} onPick={() => setMenu(false)} onFold={fold} />
+      <Side address={open} rail={small && wide} open={menu} onPick={() => setMenu(false)} onFold={wide ? fold : () => setMenu(false)} />
       {menu && <div className="shade menu-shade" onClick={() => setMenu(false)} />}
       <div className="body" inert={menu}>
         <header className="topbar">
