@@ -9,8 +9,12 @@ export interface ShopOrder {
   at: number;
   name: string;
   city: string;
+  /** The visitor who ordered. Orders from before campaigns existed have none. */
+  customer?: string;
   lines: (CartLine & { price: number })[];
   subtotal: number;
+  discount?: number;
+  coupon?: string;
   shipping: number;
   codFee: number;
   total: number;
