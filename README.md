@@ -68,12 +68,12 @@ Only people who asked for news get a message: those who wrote to the shop on Wha
 The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Workspace → AI apps** has the steps for each app, and shows when it is connected.
 
 1. The app opens a login page of the shop. Enter the dashboard password, or your own login code.
-2. Choose **Only look** (@@LOOK@@ tools) or **Look and make changes** (@@ALL@@ tools), and whether it may read contact details.
+2. Choose **Only look** (48 tools) or **Look and make changes** (88 tools), and whether it may read contact details.
 3. Ask, for example, "Give me an in-depth report of the last 30 days", "Which orders should I pack today?", "Create a campaign for people who left a cart", or "Give me the contact details of my best customers as a table".
 
 The app works with the role of the person who connected it, and uses the same routes as the dashboard, so the same checks apply. A campaign it creates waits for approval first. Everything it changes is in the activity log under its name.
 
-There are @@JOBS@@ **ready-made jobs**, such as the morning briefing, the restock plan or winning back customers. Each is a list of steps, offered as an MCP prompt and through `list_skills` and `get_skill`.
+There are 20 **ready-made jobs**, such as the morning briefing, the restock plan or winning back customers. Each is a list of steps, offered as an MCP prompt and through `list_skills` and `get_skill`.
 
 Names, phone numbers and addresses that our code recognises are hidden from the AI app, unless the merchant allows contact details when connecting it. Each such reading is written in the activity log. It cannot change the team, link WhatsApp or read a password.
 
