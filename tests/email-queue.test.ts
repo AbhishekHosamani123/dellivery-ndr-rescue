@@ -157,7 +157,10 @@ describe('offers', () => {
     const ticket = ticketIn(post.letters[0], 'confirm');
     expect(await shop.mailChoice('confirm', ticket)).toEqual({ address: 'a•••@mail.in', on: false }); // Looking changes nothing.
     expect(await shop.mailChoice('stop', ticket)).toBeNull();
+    const opened = () => list().find(({ kind }) => kind === 'confirm')!.opened;
+    expect(opened()).toBe(false);
     await shop.chooseOffers('confirm', ticket, true);
+    expect(opened()).toBe(true);
     expect(shop.mailState()).toMatchObject({ agreed: 1, unconfirmed: 0 });
     shop.queueMail(offer());
     await minutes(1);
@@ -211,8 +214,8 @@ describe('offers', () => {
 
   it('end with their campaign, and show what became of it', async () => {
     await agree();
-    ctx.storage.sql.exec(`INSERT INTO campaigns (id, status, percent, code, ends) VALUES (7, 'running', 10, 'CART-7KQ2', ?)`, india('12:00', '2026-12-28'));
-    for (let count = 0; count < 2; count++) shop.queueMail(offer({ campaign: 7 }));
+    ctx.storage.sql.exec(`INSERT INTO campaigns (id, status, ends) VALUES (7, 'running', ?)`, india('12:00', '2026-12-28'));
+    for (let count = 0; count < 2; count++) shop.queueMail(offer({ campaign: 7, coupon: { code: 'CART-7KQ2', percent: 10, until: '28 December' } }));
     await run();
     expect(post.letters[0].text).toContain('10% off with your code CART-7KQ2, until 28 December.');
     await shop.openMail(ticketIn(post.letters[0], 'open'), true);
@@ -222,6 +225,14 @@ describe('offers', () => {
     await minutes(5);
     expect(post.letters).toHaveLength(1);
     expect(shop.mailResults(7)).toEqual({ queued: 0, sent: 1, failed: 0, clicked: 1, skipped: 1 });
+  });
+
+  it('do not go to someone who has used the code already', async () => {
+    await agree();
+    shop.queueMail(offer({ coupon: { code: 'CART-7KQ2', percent: 10, until: '28 December' } }));
+    ctx.storage.sql.exec(`INSERT INTO coupon_uses (code, who, order_id) VALUES ('CART-7KQ2', 'asha', '1001')`);
+    await minutes(1);
+    expect(list('offer')[0]).toMatchObject({ state: 'skipped', problem: 'They have used the offer.' });
   });
 
   it('can ask people who ticked the box before an address was connected', async () => {

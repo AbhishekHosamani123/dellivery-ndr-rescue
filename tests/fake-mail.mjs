@@ -5,7 +5,7 @@
  *   GET    http://127.0.0.1:8025       the letters as JSON, oldest first: from, to, subject, head, text, html
  *   DELETE http://127.0.0.1:8025       forgets them
  *
- * In the dashboard choose "Another provider", the server localhost, the port 2525 and any password.
+ * In the dashboard choose "Other", the server localhost, the port 2525 and any password.
  * The shop accepts that only while it runs on localhost itself.
  * To see problems: the password "wrong" is refused, and so is a customer address that starts with "refuse".
  * An address that starts with "busy" is told to come back later.

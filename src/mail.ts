@@ -20,6 +20,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS mails (id INTEGER PRIMARY KEY, at INTEGER, kind TEXT, who TEXT, campaign INTEGER, address TEXT, subject TEXT, letter TEXT, link TEXT, state TEXT, tries INTEGER DEFAULT 0, due INTEGER, sent_at INTEGER, opened_at INTEGER, problem TEXT);
 CREATE INDEX IF NOT EXISTS mails_state ON mails (state, due);
 CREATE INDEX IF NOT EXISTS mails_sent ON mails (sent_at);
+CREATE INDEX IF NOT EXISTS mails_address ON mails (address);
 CREATE TABLE IF NOT EXISTS mail_stops (mark TEXT PRIMARY KEY, at INTEGER);
 `;
 
@@ -57,7 +58,7 @@ export interface Letter {
   product?: string;
   button?: { label: string; url: string };
   campaign?: number;
-  /** Shown in a box. An offer of a campaign gets the code of the campaign. */
+  /** Shown in a box under the product. */
   coupon?: Coupon;
   /** The order that the news is about, and how far it is. The letter then shows what is in it. */
   order?: { id: string; step: OrderStatus };
@@ -67,7 +68,6 @@ export interface Letter {
 interface Box extends Omit<Account, 'password'> { locked: string; site: string }
 
 const testLetter = (to: string): Letter => ({ to, who: null, kind: 'test', subject: 'Your shop can send email now', text: 'This is a test from your dashboard, sent from your own address.\n\nFrom now on, your customers get news about their orders. People who asked for offers get the offers that you approve.', button: { label: 'Open the dashboard', url: '/console#/email' } });
-const day = (at: number) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
 
 export class Mail extends Tracking {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -195,7 +195,7 @@ export class Mail extends Tracking {
   }
 
   /** Things change while a letter waits. Returns why it must not go out any more, or null. */
-  private async unwantedMail({ kind, to, who, campaign }: Letter, queued: number): Promise<string | null> {
+  private async unwantedMail({ kind, to, who, campaign, coupon }: Letter, queued: number): Promise<string | null> {
     if (kind === 'news') {
       if (Date.now() - queued > NEWS_IS_OLD) return 'The news was too old.';
       const today = this.rows(`SELECT COUNT(*) AS n FROM mails WHERE kind = 'news' AND address = ? AND sent_at >= ?`, to, daysStart(1))[0].n as number;
@@ -208,7 +208,7 @@ export class Mail extends Tracking {
     if (kind === 'confirm') return contact.confirmed ? 'The address is confirmed already.' : null;
     if (!contact.confirmed) return 'The address is not confirmed.';
     if (campaign && this.campaignIsOver(campaign)) return 'The campaign is over.';
-    if (campaign && this.rows('SELECT 1 FROM coupon_uses u JOIN campaigns c ON c.code = u.code WHERE c.id = ? AND u.who = ?', campaign, who).length) return 'They have used the offer.';
+    if (coupon && this.rows('SELECT 1 FROM coupon_uses WHERE code = ? AND who = ?', coupon.code, who).length) return 'They have used the offer.';
     return null;
   }
 
@@ -231,16 +231,14 @@ export class Mail extends Tracking {
 
   /** `id` is the letter's number in the queue. A preview and a test have none, so their links are not signed or counted. */
   private async writeMail(letter: Letter, sender: Sender, id?: number): Promise<{ html: string; text: string; stop?: string }> {
-    const { kind, who, order, campaign, button } = letter;
+    const { kind, who, order, coupon, button } = letter;
     const signed = async (use: TicketUse) => (id ? `${sender.site}/mail/${use}/${await ticketFor(this.env.SESSION_SECRET, use, id)}` : `${sender.site}/`);
     const url = button && (kind === 'confirm' ? await signed('confirm') : who && id ? await signed('open') : `${sender.site}${shopPath(button.url)}`);
     const stop = kind === 'offer' ? await signed('stop') : undefined;
-    const [run] = campaign ? this.rows('SELECT code, percent, ends FROM campaigns WHERE id = ?', campaign) : [];
     return {
       ...drawLetter(sender, {
-        title: letter.title ?? letter.subject, text: letter.text, why: WHY[kind], stop,
+        title: letter.title ?? letter.subject, text: letter.text, why: WHY[kind], stop, coupon,
         product: this.products().find((product) => product.id === letter.product),
-        coupon: letter.coupon ?? (run && { code: run.code as string, percent: run.percent as number, until: day(run.ends as number) }),
         order: (order && this.order(order.id)) ?? undefined, step: order?.step,
         button: button && { label: button.label, url: url! },
       }),
@@ -308,7 +306,7 @@ export class Mail extends Tracking {
 
   /** For the pages behind the links in a letter. `on` says whether offers go to this address. Null when we did not make the link, or do not have the address any more. */
   async mailChoice(use: 'confirm' | 'stop', ticket: string): Promise<{ address: string; on: boolean } | null> {
-    const address = await this.addressOf(use, ticket);
+    const { address } = await this.mailOf(use, ticket);
     if (!address) return null;
     const [{ agreed }] = this.rows('SELECT MAX(offers = 1 AND confirmed IS NOT NULL) AS agreed FROM contacts WHERE email = ?', address);
     return agreed === null ? null : { address: maskAddress(address), on: !!agreed && !(await this.hasStopped(address)) };
@@ -316,9 +314,10 @@ export class Mail extends Tracking {
 
   /** The person pressed the button on that page. */
   async chooseOffers(use: 'confirm' | 'stop', ticket: string, on: boolean): Promise<void> {
-    const address = await this.addressOf(use, ticket);
+    const { id, address } = await this.mailOf(use, ticket);
     if (!address) return;
     const mark = await sha256(address);
+    if (use === 'confirm') this.sql.exec('UPDATE mails SET opened_at = COALESCE(opened_at, ?) WHERE id = ?', Date.now(), id);
     if (on) {
       this.sql.exec('DELETE FROM mail_stops WHERE mark = ?', mark);
       this.sql.exec('UPDATE contacts SET offers = 1, confirmed = COALESCE(confirmed, ?) WHERE email = ?', Date.now(), address);
@@ -328,9 +327,9 @@ export class Mail extends Tracking {
     }
   }
 
-  private async addressOf(use: 'confirm' | 'stop', ticket: string): Promise<string | null> {
+  private async mailOf(use: 'confirm' | 'stop', ticket: string): Promise<{ id: number | null; address?: string | null }> {
     const id = await readTicket(this.env.SESSION_SECRET, use, ticket);
-    return ((id && this.rows('SELECT address FROM mails WHERE id = ?', id)[0]?.address) || null) as string | null;
+    return { id, address: this.rows('SELECT address FROM mails WHERE id = ?', id)[0]?.address as string | null | undefined };
   }
 
   /** Where the link in a letter leads. `seen` notes that a person opened it. */
