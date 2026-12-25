@@ -4,9 +4,10 @@ import { Cash } from './cash.ts';
 import { productById } from './catalogue.ts';
 import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
-import { GROUPS, messageProblem, money, type Group } from './growth.ts';
+import { GROUPS, messageProblem, type Group } from './growth.ts';
 import { sha256 } from './hash.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
+import { profitPerDay } from './profit.ts';
 import { report, type Grouping } from './reports.ts';
 import { GUEST, OWNER, type Actor, type Role } from './roles.ts';
 import { DAY } from './shop.ts';
@@ -241,9 +242,9 @@ export class Team extends Cash {
   /** Profit and returns for each day, for the small charts. */
   daily(days: number): { profit: number; delivered: number; ended: number }[] {
     const start = daysStart(days);
-    const products = this.products();
     const buckets: ShopOrder[][] = Array.from({ length: days }, () => []);
     for (const order of this.ordersSince(start)) buckets[Math.min(days - 1, Math.floor((order.at - start) / DAY))].push(order);
-    return buckets.map((orders) => ({ profit: Math.round(money(orders, products).total.profit), delivered: orders.filter(({ status }) => status === 'delivered').length, ended: orders.filter(({ status }) => ['delivered', 'returned', 'failed'].includes(status)).length }));
+    const profit = profitPerDay(buckets, this.products(), this.costs());
+    return buckets.map((orders, index) => ({ profit: profit[index], delivered: orders.filter(({ status }) => status === 'delivered').length, ended: orders.filter(({ status }) => ['delivered', 'returned', 'failed'].includes(status)).length }));
   }
 }

@@ -1,7 +1,11 @@
-import { pageFor } from './nav';
-import { PageTitle } from './ui';
+/** The three stock pages. */
 
-export function Stock({ argument: _argument }: { argument: string }) {
-  const { label, about } = pageFor('stock');
-  return <PageTitle title={label} about={about} />;
+import { StockHistory } from './StockHistory';
+import { StockOverview } from './StockOverview';
+import { StockPlan } from './StockPlan';
+import './stock.css';
+
+export function Stock({ argument }: { argument: string }) {
+  if (argument === 'plan') return <StockPlan />;
+  return argument === 'history' ? <StockHistory /> : <StockOverview />;
 }

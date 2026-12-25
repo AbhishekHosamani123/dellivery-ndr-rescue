@@ -23,7 +23,7 @@ interface PageData {
   prices: { id: number; at: number; was: number; became: number; undone: boolean }[];
 }
 const FOR = { all: 'For everyone', men: 'For men', women: 'For women' };
-const WHY: Record<string, string> = { order: 'An order', back: 'A parcel came back', merchant: 'Changed by hand' };
+const WHY: Record<string, string> = { order: 'An order', back: 'A parcel came back', merchant: 'Changed by hand', arrived: 'New stock arrived' };
 const day = (date: string) => new Date(date).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
 /** Pieces sold in each week. Every bar has its number on top. */

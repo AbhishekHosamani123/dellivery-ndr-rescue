@@ -5,14 +5,26 @@ import { GROUPINGS, type Grouping } from '../reports.ts';
 import { at, DAYS, PAGE, query, type Row, type Toolbox } from './kit.ts';
 import { ORDER_STATUS } from './orders.ts';
 
+/** The names say what each amount is, so that an AI cannot mix them up. */
+const costNames = ({ orders, cancelled, returns, gross, discounts, sales, fees, cost, courier, cash, packing, lost, fixed, profit }: Row) =>
+  ({ orders, cancelled, came_back: returns, at_full_price: gross, discounts, sales, fees_from_shoppers: fees, product_costs: cost, courier, cash_handling: cash, packing, returned_parcels: lost, monthly_costs: fixed, profit });
+const HELPS: Record<string, string> = { returns: 'Half as many returned parcels', losing: 'No product that loses money', buying: 'Buying products 5% cheaper', courier: 'A courier that is ₹10 cheaper for each parcel' };
+
 export function businessTools({ tool, send }: Toolbox): void {
   tool('look', 'get_overview', 'Sales overview', 'Sales, orders, average order, delivery success, best sellers, low stock and what is waiting, compared with the period before.',
     { days: DAYS },
     ({ days = 30 }) => send(`/overview?days=${days}`));
 
-  tool('look', 'get_profit', 'Profit and returns', 'Sales, product costs, discounts, returns and profit, in total and by product, compared with the period before.',
+  tool('look', 'get_profit', 'Profit and costs', 'What is left after product costs, courier, cash handling, packing, returns and monthly costs, in total and by product, compared with the period before.',
     { days: DAYS },
-    ({ days = 30 }) => send(`/money?days=${days}`));
+    async ({ days = 30 }) => {
+      const { samples, guessed, total, before, products, helps } = await send(`/money?days=${days}`);
+      return {
+        samples, parcel_costs_are_our_guess: guessed, now: costNames(total), before: costNames(before), would_have_left_more: helps.map(({ id, rupees }: Row) => ({ step: HELPS[id], rupees })),
+        lose_money: products.filter(({ profit }: Row) => profit < 0).map(({ name }: Row) => name),
+        products: products.slice(0, 35).map(({ id, name, units, sales, profit, profitBefore, returned }: Row) => ({ id, name, sold: units, sales, profit, profit_before: profitBefore, came_back: returned || undefined })),
+      };
+    });
 
   tool('look', 'make_report', 'Make a report', 'Orders, pieces, sales, profit and returns, grouped any way you need. Use it for every question about figures that the other tools do not answer.',
     {
