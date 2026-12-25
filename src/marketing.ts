@@ -15,6 +15,7 @@ import { sampleVisits } from './samples.ts';
 import type { Details } from './contacts.ts';
 import { Mail } from './mail.ts';
 import { DAY, type Discount, type Row } from './shop.ts';
+import type { Source } from './tracking.ts';
 import { GatewayError, send, TIMED_OUT, type Incoming } from './whatsapp.ts';
 
 /** Nobody gets more than one offer in this time. */
@@ -66,10 +67,10 @@ export class Marketing extends Mail {
   // What shoppers do
 
   /** Remembers the cart or a product view of one browser. No name or contact is known here. */
-  visit(who: string, visit: { lines?: CartLine[]; checkout?: boolean; product?: string; /** The words of a search, and how many products it found. */ search?: string; found?: number; /** They opened the shop. */ opened?: boolean }): void {
+  visit(who: string, visit: { lines?: CartLine[]; checkout?: boolean; product?: string; /** The words of a search, and how many products it found. */ search?: string; found?: number; /** They opened the shop, and how they came. */ opened?: boolean; source?: Source }): void {
     if (!this.allow('visit')) return;
     const now = Date.now();
-    if (visit.opened) this.track(who, 'visit');
+    if (visit.opened) this.track(who, 'visit', { source: visit.source });
     if (visit.search) this.track(who, 'search', { text: visit.search, found: visit.found });
     if (visit.product && productById(visit.product)) {
       this.track(who, 'view', { product: visit.product });
