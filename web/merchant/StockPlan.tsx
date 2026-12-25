@@ -46,7 +46,7 @@ function ProductPlan({ row, data, onClose, onOrder, reload }: { row: StockRow; d
   return (
     <Drawer title={row.name} onClose={onClose}>
       <div className="order">
-        <div className="next"><p><b>{row.pieces ? `Order ${count(row.pieces, 'piece')} by ${row.by === today ? 'today' : dayName(row.by!)}.` : row.need === 'much' ? 'Do not order more for now.' : row.perDay ? 'You have enough for now.' : 'Nobody bought it in 8 weeks, so there is nothing to count with.'}</b></p>
+        <div className="next"><p><b>{row.pieces ? `Order ${count(row.pieces, 'piece')} ${row.by === today ? 'today' : `by ${dayName(row.by!)}`}.` : row.need === 'much' ? 'Do not order more for now.' : row.perDay ? 'You have enough for now.' : 'Nobody bought it in 8 weeks, so there is nothing to count with.'}</b></p>
           <p>{row.pieces ? `Together with the ${row.stock} you have, this lasts until ${cover} days after it arrives.${can('GET', '/money') ? ` It costs you ${rupees(row.pieces * row.cost)}.` : ''}` : row.by ? `Look again before ${dayName(row.by)}.` : ''}{row.risk > 0 && ` Even then you lose about ${rupees(row.risk)} of sales until it arrives.`}</p>
           {row.pieces > 0 && may && <div><button className="main" onClick={onOrder}>Make the order</button></div>}
         </div>
@@ -116,7 +116,7 @@ export function StockPlan() {
           </ul>
         </section>
       )}
-      {may && data.rows.some(({ known }) => !known) && <div className="st-note"><Note tone="warn" icon="edit" title="How many days does your supplier need?">We count {RULE.lead} days until new stock arrives, and {RULE.safety} more to be safe. That is our guess. {all[0] && <a href={`#/stock/plan/${all[0].id}`}>Type the real days</a>}, for one product or for all.</Note></div>}
+      {may && data.rows.some(({ known }) => !known) && <div className="st-note"><Note tone="warn" icon="edit" title="How many days does your supplier need?">We count {RULE.lead} days until new stock arrives, and {RULE.safety} more to be safe. That is our guess. <a href={`#/stock/plan/${all[0].id}`}>Type the real days</a>, for one product or for all.</Note></div>}
       <DataTable name="restock" rows={rows} id={(row) => row.id} onOpen={(row) => go(`stock/plan/${row.id}`)} chosen={may ? chosen : undefined} onChosen={may ? setChosen : undefined} empty="No product is in this group."
         tools={<>
           <Tabs label="Group" options={[['', 'All', data.rows.length], ...(Object.keys(NEEDS) as Need[]).map((need): [string, string, number] => [need, NEEDS[need].name, inGroup(need).length])]} chosen={group} onChoose={setGroup} />

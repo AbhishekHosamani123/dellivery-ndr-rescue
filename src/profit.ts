@@ -40,12 +40,15 @@ const left = ({ gross, discounts, fees, cost, courier, cash, packing, lost }: Pa
 export const returnLoss = (order: Order, costOf: (id: string) => number, costs: Costs) =>
   left(partsOf({ ...order, status: 'delivered' }, costOf, costs)) - left(partsOf(order, costOf, costs));
 
+/** The monthly costs for so many days. */
+const fixedFor = ({ fixed }: Costs, days: number) => Math.round((fixed * days) / 30);
+
 export interface Part { id: string; name: string; units: number; sales: number; profit: number; returned: number }
 
 export function statement(orders: Order[], products: Bought[], costs: Costs, days: number) {
   const known = new Map(products.map((product) => [product.id, product]));
   const costOf = (id: string) => known.get(id)!.cost;
-  const total = { ...NOTHING, sales: 0, orders: orders.length, cancelled: 0, returns: 0, fixed: Math.round((costs.fixed * days) / 30), profit: 0 };
+  const total = { ...NOTHING, sales: 0, orders: orders.length, cancelled: 0, returns: 0, fixed: fixedFor(costs, days), profit: 0 };
   const rows = new Map<string, Part & { kind: Kind }>();
   const cities = new Map<string, { city: string; orders: number; returned: number; sales: number; profit: number }>();
   for (const order of orders) {
@@ -85,6 +88,12 @@ export function statement(orders: Order[], products: Bought[], costs: Costs, day
   return { total, products: best(rows.values()).filter(({ units, returned }) => units || returned), kinds: best(kinds.values()), cities: best(cities.values()) };
 }
 export type Statement = ReturnType<typeof statement>;
+
+/** What is left on each day. Together it is the profit of the statement for all these days. */
+export function profitPerDay(days: Order[][], products: Bought[], costs: Costs): number[] {
+  const fixed = split(fixedFor(costs, days.length), days.map(() => 1));
+  return days.map((orders, index) => statement(orders, products, costs, 0).total.profit - fixed[index]);
+}
 
 /** What happens to every ₹100 that comes in. With a loss, it is how every ₹100 of the costs is spent. */
 export const everyHundred = ({ cost, courier, cash, packing, lost, fixed, profit }: Statement['total']) => {

@@ -152,7 +152,7 @@ export class Stock extends Inbox {
     return [orders.filter(({ at }) => at >= start), orders.filter(({ at }) => at < Date.now() - days * DAY)];
   }
 
-  private costs = (): Costs => JSON.parse(this.get('costs') ?? JSON.stringify(COSTS)) as Costs;
+  protected costs = (): Costs => JSON.parse(this.get('costs') ?? JSON.stringify(COSTS)) as Costs;
 
   setCosts(costs: Costs): void {
     this.set('costs', JSON.stringify(costs));

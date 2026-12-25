@@ -3,7 +3,7 @@ import { PRODUCTS } from '../src/catalogue.ts';
 import { movers, salesChange, verdict } from '../src/dip.ts';
 import type { OrderStatus, ShopOrder } from '../src/orders.ts';
 import { cityDetail, cityName, cityRows, extraReturns, returnsReport } from '../src/parcels.ts';
-import { COSTS, everyHundred, helps, returnLoss, split, statement } from '../src/profit.ts';
+import { COSTS, everyHundred, helps, profitPerDay, returnLoss, split, statement } from '../src/profit.ts';
 import { sampleDay } from '../src/samples.ts';
 
 const add = (numbers: number[]) => numbers.reduce((sum, number) => sum + number, 0);
@@ -49,6 +49,12 @@ describe('profit', () => {
       expect(add(list.map(({ profit }) => profit)) - total.fixed).toBe(total.profit);
       expect(add(list.map(({ sales }) => sales))).toBe(total.sales);
     }
+  });
+  it('gives each day its profit, and all days make the profit of the statement', () => {
+    // 440 and -66 are left on the two days, and each day carries half of the ₹200 for two days.
+    expect(profitPerDay([[orders[0]], orders.slice(1)], products, costs)).toEqual([340, -166]);
+    const days = samples.slice(0, 7);
+    expect(add(profitPerDay(days, real, { ...costs, fixed: 10_000 }))).toBe(statement(days.flat(), real, { ...costs, fixed: 10_000 }, 7).total.profit);
   });
   it('splits amounts without losing a rupee', () => {
     expect(split(100, [1, 1, 1])).toEqual([33, 34, 33]);

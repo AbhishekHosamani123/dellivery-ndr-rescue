@@ -50,6 +50,9 @@
 .st-rule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
 .st-all { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
 .st-facts dd small { display: block; }
+/* The last line is not a total here. */
+.st-facts :is(dt, dd):nth-last-child(-n + 2) { padding: 0; border: 0; font-weight: 400; }
+.st-facts dt:nth-last-child(2) { color: var(--soft); }
 
 .st-num { white-space: nowrap; }
 .st-more { display: flex; margin: 12px auto 0; }
@@ -89,7 +92,7 @@
   .st-bands { gap: 2px; }
   .st-bands button { min-height: 210px; padding: 6px 1px; }
   .st-bands :is(span, small) { font-size: 12px; }
-  .st-bands span { display: grid; place-items: center; min-height: 32px; }
+  .st-bands span { display: grid; place-items: center; min-height: 48px; }
   .st-lasts, .st-mini { width: 100%; }
   .st-next { min-width: 0; }
   .st-history li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px 10px; padding: 10px 0; }
