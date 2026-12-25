@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { sum } from '../../src/figures';
-import { GOALS, type Goals, type Progress, type ScorePart } from '../../src/score';
+import { GOALS, type Goals, type Progress, type ScorePart, type ScoreReport } from '../../src/score';
 import { api, useLive } from './api';
 import { Dial, Empty, Field, Meter, Modal, type Tone } from './kit';
 import { useMe } from './me';
@@ -10,12 +10,6 @@ import { pageFor } from './nav';
 import { DayLine } from './report-charts';
 import { Badge, Do, Icon, Loading, PageTitle, rupees, toast } from './ui';
 import './score.css';
-
-interface Data {
-  score: number | null; parts: ScorePart[]; samples: boolean; change: { by: number; why: string | null } | null;
-  history: { day: string; score: number; later: boolean; why: string | null }[];
-  goals: Goals; progress: Progress[]; suggested: Goals;
-}
 
 const KEYS = Object.keys(GOALS) as (keyof Goals)[];
 const percent = (value: number) => `${Math.round(value)}%`;
@@ -85,7 +79,7 @@ function GoalForm({ goals, suggested, onClose, onDone }: { goals: Goals; suggest
 export function Score(_: { argument: string }) {
   const { label, about } = pageFor('reports/score');
   const { can } = useMe();
-  const { data, error, reload } = useLive<Data>('ops/score');
+  const { data, error, reload } = useLive<ScoreReport>('ops/score');
   const [editing, setEditing] = useState(false);
   if (!data) return <Loading error={error} />;
   const { score, parts, change, history, goals, progress, suggested, samples } = data;

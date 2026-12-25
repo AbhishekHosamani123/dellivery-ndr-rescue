@@ -143,6 +143,17 @@ export const monthStart = (now: number) => Date.parse(`${istDate(now).slice(0, 7
 
 export interface Progress { goal: keyof Goals; label: string; target: number; now: number | null; state: 'good' | 'behind' | 'early'; text: string; /** Sales at the end of the month, if every day goes on like the days so far. */ reach?: number; /** How much of the month is over, in percent. Only for sales, which add up. */ gone?: number }
 
+/** Everything on the page. */
+export interface ScoreReport {
+  /** Null while there is nothing to judge. */
+  score: number | null; parts: ScorePart[]; samples: boolean;
+  /** Against the week before. */
+  change: { by: number; why: string | null } | null;
+  /** `later` is a day on which nobody looked, so it was worked out afterwards. */
+  history: { day: string; score: number; later: boolean; why: string | null }[];
+  goals: Goals; progress: Progress[]; suggested: Goals;
+}
+
 /** `month` are the orders since the first of the month. */
 export function progress(goals: Goals, month: ShopOrder[], products: StockedProduct[], now: number): Progress[] {
   const start = monthStart(now);

@@ -75,7 +75,7 @@ function useReading(report: Report | undefined): string {
   const [reading, setReading] = useState('top');
   useEffect(() => {
     const seen = new IntersectionObserver((entries) => entries.forEach(({ isIntersecting, target }) => isIntersecting && setReading(target.id.replace('paper-', ''))), { rootMargin: '-130px 0px -70% 0px' });
-    document.querySelectorAll('.paper section').forEach((section) => seen.observe(section));
+    document.querySelectorAll('.paper section[id]').forEach((section) => seen.observe(section));
     return () => seen.disconnect();
   }, [report]);
   return reading;
@@ -128,6 +128,7 @@ export function OwnerReport({ argument }: { argument: string }) {
             <h2>The most important</h2>
             <ol>{report.top.map(({ text, tone, chapter }) => <li key={chapter} className={tone}><p><Said text={text} /></p><a href={`#/reports/owner/${chapter}`} onClick={() => jump(chapter)}>Read more</a></li>)}</ol>
           </section>
+          <section className="paper-index"><h2>In this report</h2><ol>{contents.slice(1).map(([id, title]) => <li key={id}>{title}</li>)}</ol></section>
           {report.chapters.map((chapter, index) => <ChapterView key={chapter.id} chapter={chapter} number={index + 1} days={report.days} />)}
           <section id="paper-steps" className="paper-chapter paper-steps">
             <h2><i>{report.chapters.length + 1}</i>What to do next</h2>

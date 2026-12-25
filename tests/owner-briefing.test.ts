@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { doFirst, greeting, noteProblem, planned, worth, writeNote, yesterday } from '../src/briefing.ts';
 import type { ShopOrder } from '../src/orders.ts';
 import type { LiveProduct } from '../src/shop.ts';
@@ -92,7 +92,7 @@ describe('the text of the model', () => {
     expect(noteProblem('word '.repeat(200), facts, 'en')).toContain('too long');
   });
   it('is thrown away when it is wrong, and tidied when it is right', async () => {
-    const ai = (text: string) => ({ AI: { run: vi.fn(async () => ({ response: text })) } }) as unknown as Parameters<typeof writeNote>[0];
+    const ai = (text: string) => async () => ({ text });
     expect(await writeNote(ai('"You sold ₹12,400 yesterday!\n\nThat is 18% more than usual."'), facts, 'en')).toBe('You sold ₹12,400 yesterday. That is 18% more than usual.');
     await expect(writeNote(ai('You sold ₹99,999 yesterday.'), facts, 'en')).rejects.toThrow('99999');
   });

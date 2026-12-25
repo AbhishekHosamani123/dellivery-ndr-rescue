@@ -4,11 +4,20 @@ import { daysStart, istDate, weekday } from './dates.ts';
 import { buyer, count, DAY, dayTotals, firstSales, isSale, paid, rupees, share, sum, type StockedProduct } from './figures.ts';
 import { GROUPS, money, type Group } from './growth.ts';
 import type { Figure } from './insight-report.ts';
-import { askModel } from './llm.ts';
 import type { ShopOrder } from './orders.ts';
 import { WEEKDAYS } from './reports.ts';
 import type { Task } from './tasks.ts';
 import type { Language } from './understand.ts';
+
+export interface Briefing {
+  /** The day of today, and in `date` the day of yesterday. */
+  now: string; date: string; weekday: string; weeks: number; hello: string; figures: Figure[]; good: string[]; samples: boolean; open: number;
+  first: (Task & { worth: { rupees: number; how: string } | null })[];
+  ai: { since: number; total: number; rows: { at: number; name: string; app: string; text: string; link: string }[]; chats: number; rescued: number; waiting: number };
+  today: { text: string; link: string }[];
+  /** `text` is null while the model writes, and when it could not. The facts say the same in plain English. */
+  note: { language: Language; facts: string[]; text: string | null; writing: boolean };
+}
 
 const USUAL_WEEKS = 8;
 const LEAST_WEEKS = 3;
@@ -140,9 +149,9 @@ export function noteProblem(text: string, facts: string, language: Language): st
   return hindi !== (language === 'hi') || tamil !== (language === 'ta') ? 'The text is in the wrong language.' : null;
 }
 
-/** Fails when the model writes something that the facts do not say. The page then shows the facts themselves. */
-export async function writeNote(env: Parameters<typeof askModel>[0], facts: string, language: Language): Promise<string> {
-  const { text } = await askModel(env, WRITE(language), `Facts:\n${facts}`);
+/** `ask` sends a system text and a user text to a language model. Fails when the model writes something that the facts do not say. The page then shows the facts themselves. */
+export async function writeNote(ask: (system: string, user: string) => Promise<{ text: string }>, facts: string, language: Language): Promise<string> {
+  const { text } = await ask(WRITE(language), `Facts:\n${facts}`);
   const note = text.trim().replace(/^["“]|["”]$/g, '').replace(/\s*\n+\s*/g, ' ').replace(/!/g, '.');
   const problem = noteProblem(note, facts, language);
   if (problem) throw new Error(problem);

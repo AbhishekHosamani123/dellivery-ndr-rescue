@@ -42,6 +42,7 @@
 .timeline li:last-child::before { display: none; }
 .timeline li > i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); }
 .timeline li > i .icon { width: 14px; height: 14px; }
+.timeline small { display: block; }
 .timeline .good > i { background: var(--green-wash); color: var(--green); }
 .timeline .warn > i { background: var(--amber-wash); color: var(--amber); }
 .timeline .bad > i { background: var(--red-wash); color: var(--red); }

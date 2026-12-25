@@ -1,9 +1,9 @@
 /** The first page of the day: what happened, what to do first, and what the AI did meanwhile. */
 
 import { useEffect, useState } from 'react';
+import type { Briefing as Report } from '../../src/briefing';
 import { dayWord } from '../../src/figures';
-import { show, type Figure } from '../../src/insight-report';
-import type { Task } from '../../src/tasks';
+import { show } from '../../src/insight-report';
 import type { Language } from '../../src/understand';
 import { hush, speak } from '../speech';
 import { api, useLive } from './api';
@@ -11,15 +11,6 @@ import { Empty, Timeline } from './kit';
 import { useMe } from './me';
 import { Change, Do, Icon, Loading, rupees, Tabs, toast, when } from './ui';
 import './briefing.css';
-
-interface Report {
-  /** The day of today, and in `date` the day of yesterday. */
-  now: string; date: string; weekday: string; weeks: number; hello: string; figures: Figure[]; good: string[]; samples: boolean; open: number;
-  first: (Task & { worth: { rupees: number; how: string } | null })[];
-  ai: { since: number; total: number; rows: { at: number; name: string; app: string; text: string; link: string }[]; chats: number; rescued: number; waiting: number };
-  today: { text: string; link: string }[];
-  note: { language: Language; facts: string[]; text: string | null; writing: boolean };
-}
 
 const LANGUAGES: [Language, string][] = [['en', 'English'], ['hinglish', 'Hinglish'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்']];
 /** What a voice says for the sign ₹. */

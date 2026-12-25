@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asText, forecast, nextReport, ownerReport, show, type Facts } from '../src/insight-report.ts';
 import type { ShopOrder } from '../src/orders.ts';
+import type { PayoutDay } from '../src/payouts.ts';
 import { report } from '../src/reports.ts';
 import type { LiveProduct } from '../src/shop.ts';
 
@@ -15,7 +16,7 @@ const order = (customer: string, daysAgo: number, more: Partial<ShopOrder> = {})
   return { id: `SH-${++number}`, at: now - daysAgo * DAY, name: 'Demo', city: 'Pune', customer, lines, subtotal, shipping: 0, codFee: 0, total: subtotal, status: 'delivered', chat: null, awb: null, history: [], sample: false, ...more };
 };
 const read = (orders: ShopOrder[], more: Partial<Facts> = {}) => {
-  const made = ownerReport({ now, days: 7, products, assumed: 0, people: [], campaigns: [], reviews: [], rescue: [], ...more, orders: [...orders].sort((a, b) => a.at - b.at) });
+  const made = ownerReport({ now, days: 7, products, assumed: 0, people: [], campaigns: [], codes: new Map(), reviews: [], rescue: [], cash: { wait: 7, days: [], totals: { waiting: 0, late: 0, missing: 0 } }, ...more, orders: [...orders].sort((a, b) => a.at - b.at) });
   return { ...made, chapter: (id: string) => made.chapters.find((one) => one.id === id)!, text: (id: string) => made.chapters.find((one) => one.id === id)!.text.join(' ') };
 };
 
@@ -61,6 +62,23 @@ describe('profit', () => {
   });
 });
 
+describe('cash from the courier', () => {
+  const day = (date: string, state: PayoutDay['state'], collected: number, received: number | null): PayoutDay => ({ day: date, orders: 2, collected, due: date, state, received, missing: received === null ? 0 : collected - received, sample: false });
+  const soon = day('2026-12-24', 'soon', 3000, null);
+  it('names what is late and what is missing, and adds them up in the next step', () => {
+    const made = read([order('a', 1)], { cash: { wait: 7, days: [soon, day('2026-12-12', 'late', 2000, null), day('2026-12-10', 'short', 1500, 900), day('2026-12-09', 'paid', 800, 800)], totals: { waiting: 5000, late: 2000, missing: 600 } } });
+    expect(made.text('cash')).toContain('The courier still has ₹5,000 that your customers paid at the door. ₹2,000 of it is late.');
+    expect(made.text('cash')).toContain('On 1 day since 9 December you got less than the customers had paid. ₹600 is missing.');
+    expect(made.chapter('cash').tables![0].rows).toEqual([['12 December', 2, 2000, null, 2000], ['10 December', 2, 1500, 900, 600]]);
+    expect(made.steps.find(({ id }) => id === 'cash')).toMatchObject({ text: 'Ask the courier for ₹2,600', why: '₹2,000 is late, and ₹600 is missing.', rupees: 2600 });
+  });
+  it('stays calm when nothing is late', () => {
+    const made = read([order('a', 1)], { cash: { wait: 7, days: [soon], totals: { waiting: 3000, late: 0, missing: 0 } } });
+    expect(made.text('cash')).toContain('None of it is late.');
+    expect(made.steps.some(({ id }) => id === 'cash')).toBe(false);
+  });
+});
+
 describe('products', () => {
   it('finds what runs out, and what that costs', () => {
     // 10 pieces in 30 days and 2 left: 6 days. 8 more could be sold: ₹8,000, or ₹3,200 of profit.
@@ -93,10 +111,10 @@ describe('customers', () => {
 });
 
 describe('campaigns', () => {
-  const campaign = { group: 'cart' as const, percent: 10, code: 'BACK10', status: 'ended', starts: now - 6 * DAY, ends: now - 2 * DAY, people: 5, samples: 3, seen: 2 };
+  const campaign = { id: 3, group: 'cart' as const, percent: 10, status: 'ended', starts: now - 6 * DAY, ends: now - 2 * DAY, people: 5, samples: 3, seen: 2 };
   it('counts only orders that used the code and were not sent back', () => {
     const coupon = { coupon: 'BACK10', discount: 100, total: 900 };
-    const made = read([order('a', 3, coupon), order('b', 3, { ...coupon, status: 'returned' }), order('c', 3)], { campaigns: [campaign] });
+    const made = read([order('a', 3, coupon), order('b', 3, { ...coupon, status: 'returned' }), order('c', 3)], { campaigns: [campaign], codes: new Map([['BACK10', 3]]) });
     // One sale of ₹900 with a cost of ₹600, and one parcel back for ₹175.
     expect(made.text('campaigns')).toContain('1 campaign ran, and 2 real shoppers saw an offer. 1 order used a code and brought ₹900. The discounts took ₹100, and ₹125 was left after product costs.');
     expect(made.text('campaigns')).toContain('3 made-up customers in these groups can never see an offer, so they are not counted.');

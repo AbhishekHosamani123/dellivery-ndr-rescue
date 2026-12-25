@@ -1,17 +1,18 @@
 /** The briefing, the shop's score, the owner report, and what the shop's AI should remember. This is the class that runs. */
 
 import { Automations } from './automations.ts';
-import { doFirst, greeting, planned, worth, writeNote, yesterday } from './briefing.ts';
+import { doFirst, greeting, planned, worth, writeNote, yesterday, type Briefing } from './briefing.ts';
 import { productById } from './catalogue.ts';
 import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
 import { DAY, dayWord } from './figures.ts';
 import { mainDesk } from './http.ts';
 import { asText, nextReport, ownerReport, type OwnerReport } from './insight-report.ts';
+import { askModel } from './llm.ts';
 import { asPreferences, counts, MOST_ENTRIES, type Memory, type MemoryKind } from './memory.ts';
 import type { ShopOrder } from './orders.ts';
 import type { Actor } from './roles.ts';
-import { explain, goalText, measure, monthStart, partsOf, pointsOf, progress, suggestGoals, totalOf, type Goals, type Points } from './score.ts';
+import { explain, goalText, measure, monthStart, partsOf, pointsOf, progress, suggestGoals, totalOf, type Goals, type Points, type ScoreReport } from './score.ts';
 import { COST_SHARE } from './shop.ts';
 import type { Language } from './understand.ts';
 
@@ -42,8 +43,9 @@ export class Shop extends Automations {
     const rescue = await (await mainDesk(this.env)).work(daysStart(days, now));
     return ownerReport({
       now, days, products, orders: this.ordersSince(0).filter(({ at }) => at <= now), people: this.everyone(), campaigns: this.campaigns(),
+      codes: new Map(this.rows('SELECT code, campaign FROM coupons WHERE campaign IS NOT NULL').map(({ code, campaign }) => [code as string, campaign as number])),
       assumed: products.filter(({ id, cost }) => cost === Math.round(productById(id)!.price * COST_SHARE)).length,
-      reviews: this.allReviews(), rescue: rescue.filter(({ chats }) => chats),
+      reviews: this.allReviews(), cash: this.cash(), rescue: rescue.filter(({ chats }) => chats),
     });
   }
 
@@ -72,7 +74,7 @@ export class Shop extends Automations {
   /** Covers the full days until yesterday. A report that is more than a day late is left out. */
   private async sendPlanned(now: number): Promise<void> {
     const { every, next } = this.reportPlan();
-    if (now - next! < DAY) await this.mailReport(every === 'week' ? 7 : 30, daysStart(1, now) - 1);
+    if (now - next! < DAY && !(await this.mailReport(every === 'week' ? 7 : 30, daysStart(1, now) - 1))) this.tell({ title: `Your report for the ${every} is on its way to your email`, link: 'reports/owner', tone: 'good' });
     this.set('report_next', String(nextReport(every!, now)));
   }
 
@@ -91,7 +93,7 @@ export class Shop extends Automations {
     return { score: totalOf(points) ?? 0, parts: parts.flatMap(({ name, points: got, most, now }) => (got === null ? [] : [{ name, score: Math.round((got / most) * 100), note: now }])) };
   }
 
-  async score() {
+  async score(): Promise<ScoreReport> {
     const now = Date.now();
     const orders = this.ordersSince(0);
     const { measures, parts, points } = await this.today(orders, now);
@@ -166,6 +168,7 @@ export class Shop extends Automations {
     if (entries.length >= MOST_ENTRIES) return `The memory is full, with ${MOST_ENTRIES} entries. Delete one first.`;
     if (entries.some((entry) => entry.text.toLowerCase() === text.toLowerCase())) return 'This is in the memory already.';
     const [{ id }] = this.rows('INSERT INTO memory (kind, text, at, by, app, ends, active, accepted) VALUES (?, ?, ?, ?, ?, ?, 1, ?) RETURNING id', kind, text, Date.now(), name, app ?? null, ends, app ? 0 : 1);
+    if (app) this.tell({ title: `${app} wants to remember something`, detail: 'It counts after you accept it.', link: 'memory' });
     return { id: id as number, accepted: !app };
   }
 
@@ -183,7 +186,7 @@ export class Shop extends Automations {
 
   // Briefing
 
-  async briefing(actor: Actor, language: Language) {
+  async briefing(actor: Actor, language: Language): Promise<Briefing> {
     const now = Date.now();
     const orders = this.ordersSince(0);
     const products = this.products();
@@ -203,7 +206,7 @@ export class Shop extends Automations {
       first: doFirst(open.map((task) => ({ ...task, worth: worth(task.key, about) }))), open: open.length,
       ai: { since, total: apps.length, rows: apps.slice(0, MOST_AI_ROWS).map((row) => ({ at: row.at as number, name: row.name as string, app: row.app as string, text: row.text as string, link: row.link as string })), chats: add('chats'), rescued: add('saved'), waiting: needsOps },
       today: planned({ campaigns: this.campaigns(), coupons: this.coupons(), tasks: open, orders, report: this.reportPlan().next, now }),
-      note: { language, facts, ...this.note(language, facts.join('\n'), now) },
+      note: { language, facts, ...(actor.app ? { text: null, writing: false } : this.note(language, facts.join('\n'), now)) },
     };
   }
 
@@ -218,15 +221,15 @@ export class Shop extends Automations {
 
   private writing = new Set<string>();
 
-  /** The model's words for these facts. They are written once, while the page already shows the plain facts, and again only when the facts change. */
+  /** The model's words for these facts. They are written once, while the page already shows the plain facts, and again only when the facts change. Then the open pages load again. */
   private note(language: Language, facts: string, now: number): { text: string | null; writing: boolean } {
     const key = `note_${language}`;
     const saved = JSON.parse(this.get(key) ?? '{}') as { facts?: string; text?: string | null; at?: number };
     if (saved.facts === facts && (saved.text || now - saved.at! < TRY_NOTE_AGAIN)) return { text: saved.text ?? null, writing: false };
     if (!this.writing.has(key)) {
       this.writing.add(key);
-      this.ctx.waitUntil(writeNote(this.env, facts, language).catch((error: Error) => { console.error('No morning note:', error.message); return null; })
-        .then((text) => { this.set(key, JSON.stringify({ facts, text, at: Date.now() })); this.writing.delete(key); }));
+      this.ctx.waitUntil(writeNote((system, user) => askModel(this.env, system, user), facts, language).catch((error: Error) => { console.error('No morning note:', error.message); return null; })
+        .then((text) => { this.set(key, JSON.stringify({ facts, text, at: Date.now() })); this.writing.delete(key); this.tell(); }));
     }
     return { text: null, writing: true };
   }

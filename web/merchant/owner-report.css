@@ -27,6 +27,8 @@
 .paper-top li.warn::before { background: var(--amber-wash); color: var(--amber); }
 .paper-top li.bad::before { background: var(--red-wash); color: var(--red); }
 .paper-top li a { font-size: 13.5px; font-weight: 600; }
+/* The list of chapters is for the printed cover. On the screen it stands next to the paper. */
+.paper-index { display: none; }
 
 .paper-chapter { padding: 36px 0 12px; border-top: 1px solid var(--edge-2); margin-top: 28px; }
 .paper-chapter > h2 { display: flex; gap: 14px; font-size: 22px; line-height: 1.25; letter-spacing: -0.025em; }
@@ -100,6 +102,9 @@
   .paper :is(.paper-top li a, .paper-steps .small) { display: none; }
   .paper-top li { font-size: 11.5pt; padding-block: 9pt; }
   .paper-chapter { break-inside: avoid; margin-top: 18pt; padding-top: 18pt; }
+  .paper-index { display: block; break-after: page; margin-top: 18pt; padding-top: 18pt; border-top: 1px solid var(--edge-2); }
+  .paper-index ol { columns: 2; margin-top: 8pt; padding-left: 16pt; list-style: decimal; }
+  .paper-index li { padding-block: 3pt; }
   .paper-lead { font-size: 11.5pt; }
   .paper-chapter > h2 { font-size: 15pt; break-after: avoid; }
   .paper :is(.rc, .paper-figures, .paper-text li, tr, .paper-steps li, footer) { break-inside: avoid; }
@@ -107,6 +112,7 @@
   .paper-table .table { font-size: 9pt; }
   .paper-table .table :is(th, td) { padding-block: 3.5pt; }
   .paper .rc-frame { height: 130px; }
+  .paper .bar-list { row-gap: 5px; }
   .paper .rc-columns li > span { height: 110px; }
   .paper-steps li { grid-template-columns: minmax(0, 1fr) 150pt; }
 }
