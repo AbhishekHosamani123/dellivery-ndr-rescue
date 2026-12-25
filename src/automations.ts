@@ -232,8 +232,8 @@ export class Automations extends FestivalPlans {
         this.changeProduct(act.product, { price: act.to });
         return { made: '' };
       case 'offer': {
-        const { whatsapp } = this.suggestions().find(({ group }) => group === 'checkout')!;
-        const made = this.propose({ group: 'checkout', percent: act.percent, message: GROUPS.checkout.message, whatsapp: whatsapp > 0 && this.shopPhone() !== null, days: 3 }, by, null);
+        const { whatsapp, email } = this.suggestions().find(({ group }) => group === 'checkout')!;
+        const made = await this.propose({ group: 'checkout', percent: act.percent, message: GROUPS.checkout.message, whatsapp: whatsapp > 0, email: email > 0, days: 3 }, by, null);
         return typeof made === 'string' ? made : { made: String(made.id) };
       }
       case 'review': return this.askForReview(act.order, act.product);
@@ -298,7 +298,7 @@ export class Automations extends FestivalPlans {
         this.changeProduct(act.product, { price: act.from });
         return null;
       case 'offer': {
-        const decided = await this.decide(made, false, name);
+        const decided = await this.decide(made, { yes: false, why: 'other', note: '' }, name);
         return typeof decided === 'string' ? decided : null;
       }
       default: return 'A message that was sent cannot be taken back.';

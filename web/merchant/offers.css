@@ -1,0 +1,51 @@
+/* Signs and previews that the campaign and customer pages share */
+.go-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; font-weight: 600; }
+.go-back .icon { transition: transform var(--fast) var(--smooth); }
+.go-back:hover .icon { transform: translateX(-3px); }
+.reach { display: inline-flex; gap: 4px; }
+.reach > span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: #eef0f3; color: var(--ink-2); }
+.reach .icon { width: 15px; height: 15px; }
+.interest { display: inline-flex; align-items: center; gap: 9px; }
+.interest b { min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+.interest .meter { width: 58px; }
+
+/* The shop, a chat and a letter. They show what the customer sees, so they have the colours of the shop */
+.look { --shop-blue: #0a6fd1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.look > :last-child { animation: fade var(--slow); }
+.look-browser { overflow: hidden; border: 1px solid var(--edge); border-radius: 12px; background: #fff; }
+.look-address { display: flex; align-items: center; gap: 5px; padding: 8px 12px; border-bottom: 1px solid var(--edge); background: var(--wash); }
+.look-address i { width: 8px; height: 8px; border-radius: 50%; background: var(--edge-2); }
+.look-address span { flex: 1; margin-left: 8px; padding: 1px 11px; border-radius: 99px; background: #fff; color: var(--soft); font-size: 12px; }
+.look-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 14px; padding: 12px; border: 1px solid #bfe0ff; border-radius: 14px; background: #eef7ff; color: #0f172a; }
+.look-offer img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; }
+.look-offer p { flex: 1 1 170px; overflow-wrap: anywhere; }
+.look-offer span { flex: 1; padding: 9px 16px; border-radius: 10px; background: var(--shop-blue); color: #fff; font-weight: 600; text-align: center; white-space: nowrap; }
+.look-shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 14px 14px; }
+.look-shelf i { height: 64px; border-radius: 10px; background: var(--wash); }
+
+.look-chat { max-width: 340px; overflow: hidden; border: 1px solid var(--edge); border-radius: 18px; background: #efeae2; }
+.look-chat header { display: flex; align-items: center; gap: 9px; padding: 9px 14px; background: #075e54; color: #fff; }
+.look-chat header span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; color: #075e54; font-weight: 700; }
+.look-bubble { margin: 14px 38px 16px 12px; padding: 5px 5px 7px; border-radius: 4px 12px 12px; background: #fff; color: #111b21; box-shadow: 0 1px 1px rgb(0 0 0 / 0.14); }
+.look-bubble img { display: block; width: 100%; height: 168px; border-radius: 8px; object-fit: cover; }
+.look-bubble p { padding: 7px 6px 0; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
+.look-bubble u { color: var(--shop-blue); text-decoration: none; }
+.look-bubble small { display: block; padding-right: 6px; font-size: 11px; text-align: right; }
+
+.look-mail { width: 100%; overflow: hidden; border: 1px solid var(--edge); border-radius: 12px; background: #eef2f7; transition: width var(--slow) var(--smooth); }
+.look-mail.on-phone { width: min(290px, 100%); }
+.look-subject { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--edge); background: #fff; }
+.look-letter { display: grid; justify-items: start; gap: 12px; margin: 12px; padding: 18px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; color: #334155; }
+.look-letter h4 { margin: 0; color: #0f172a; font-size: 18px; line-height: 1.35; }
+.look-logo { color: var(--shop-blue); font-size: 16px; }
+.look-product { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; }
+.look-product img { width: 42%; max-width: 150px; aspect-ratio: 4 / 5; border-radius: 10px; object-fit: cover; }
+.look-product div { flex: 1; min-width: 0; }
+.look-product div > b { display: block; color: #0f172a; }
+.look-product p { margin-top: 10px; padding: 8px; border: 2px dashed var(--shop-blue); border-radius: 10px; background: #fff; font-size: 12.5px; text-align: center; }
+.look-product p b { display: block; color: var(--shop-blue); font: 700 15px/1.7 Consolas, Menlo, monospace; letter-spacing: 1px; overflow-wrap: anywhere; }
+.on-phone .look-product { display: grid; }
+.on-phone .look-product img { width: 100%; max-width: none; }
+.look-button { padding: 10px 20px; border-radius: 9px; background: var(--shop-blue); color: #fff; font-weight: 600; }
+
+.timeline small { display: block; }

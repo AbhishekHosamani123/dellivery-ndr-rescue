@@ -21,7 +21,7 @@ let made = 0;
 function order(values: Partial<ShopOrder> & { ago?: number } = {}): ShopOrder {
   const { ago = 0, ...rest } = values;
   const [id, at] = [`SH-${++made}`, Date.now() - ago];
-  const one: ShopOrder = { id, at, name: 'Asha Rao', city: 'Pune', customer: `who-${made}`, lines: [{ id: 'linen-shirt', qty: 1, price: 599 }], subtotal: 599, shipping: 0, codFee: 0, total: 599, status: 'new', chat: null, awb: null, history: [{ status: rest.status ?? 'new', at }], sample: false, ...rest };
+  const one: ShopOrder = { id, at, name: 'Asha Rao', city: 'Pune', customer: `00000000-0000-4000-8000-${String(made).padStart(12, '0')}`, lines: [{ id: 'linen-shirt', qty: 1, price: 599 }], subtotal: 599, shipping: 0, codFee: 0, total: 599, status: 'new', chat: null, awb: null, history: [{ status: rest.status ?? 'new', at }], sample: false, ...rest };
   shop.put(one);
   return one;
 }
@@ -259,6 +259,7 @@ describe('the festival plan', () => {
     expect(await shop.planFestival('valentines-2027', 'en', 'Asha')).toMatch(/already/);
 
     vi.setSystemTime(plan.offer.on!);
+    order({ ago: 5 * DAY, status: 'delivered' }); // Somebody who still visits: the first buyer was here more than 30 days ago.
     await shop.alarm();
     const [offer] = shop.proposals();
     expect(offer).toMatchObject({ state: 'waiting', group: 'once', percent: 10, days: 9, starts: Date.parse('2027-01-31T09:00:00+05:30') });

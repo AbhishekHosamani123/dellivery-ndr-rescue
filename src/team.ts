@@ -1,10 +1,10 @@
-/** The people who work in the shop: logins, tasks, notes, campaign proposals and the activity log. */
+/** The people who work in the shop: logins, tasks, notes and the activity log. */
 
 import { Cash } from './cash.ts';
 import { productById } from './catalogue.ts';
 import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
-import { GROUPS, messageProblem, type Group } from './growth.ts';
+import { GROUPS } from './growth.ts';
 import { sha256 } from './hash.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
 import { profitPerDay } from './profit.ts';
@@ -19,15 +19,12 @@ CREATE TABLE IF NOT EXISTS assigned (order_id TEXT PRIMARY KEY, member TEXT);
 CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, order_id TEXT, name TEXT, text TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY, title TEXT, detail TEXT, member TEXT, by TEXT, urgent INTEGER, due INTEGER, at INTEGER, done_at INTEGER, done_by TEXT);
 CREATE TABLE IF NOT EXISTS skips (key TEXT PRIMARY KEY, until INTEGER, name TEXT);
-CREATE TABLE IF NOT EXISTS proposals (id INTEGER PRIMARY KEY, grp TEXT, input TEXT, by TEXT, app TEXT, at INTEGER, state TEXT, decided_by TEXT);
 CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER, member TEXT, name TEXT, app TEXT, text TEXT, link TEXT);
 `;
 
 const KEEP_ACTIVITY = 2000;
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newId = (length: number) => [...crypto.getRandomValues(new Uint8Array(length))].map((byte) => LETTERS[byte % 32]).join('');
-
-export interface CampaignInput { group: Group; percent: number; message: string; whatsapp: boolean; days: number; starts?: number }
 
 export class Team extends Cash {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -169,10 +166,10 @@ export class Team extends Cash {
     }
     if (business) {
       for (const one of this.proposals().filter(({ state }) => state === 'waiting')) {
-        add({ key: `proposal-${one.id}`, kind: 'campaigns', title: `Approve ${one.percent}% off for “${GROUPS[one.group].name}”`, detail: one.message, evidence: `Proposed by ${one.by}${one.app ? ` with ${one.app}` : ''}`, urgent: true, link: 'campaigns/approve' });
+        add({ key: `proposal-${one.id}`, kind: 'campaigns', title: `Approve ${one.fitted ? 'up to ' : ''}${one.percent}% off for “${GROUPS[one.group].name}”`, detail: one.message, evidence: `Proposed by ${one.by}${one.app ? ` with ${one.app}` : ''}`, urgent: true, link: 'campaigns/approve' });
       }
-      const groups = this.suggestions().filter(({ ready, percent }) => ready && percent > 0).sort((a, b) => b.waiting - a.waiting || b.ready - a.ready).slice(0, 3);
-      for (const one of groups) add({ key: `group-${one.group}`, kind: 'campaigns', title: `Offer ${one.percent}% to “${one.name}”`, detail: one.about, evidence: `${plural(one.ready, 'customer')} can get it${one.waiting ? `, ₹${one.waiting.toLocaleString('en-IN')} in their carts` : ''}${one.real ? '' : ' (all made-up samples)'}`, urgent: false, link: `campaigns/${one.group}` });
+      const groups = this.suggestions().filter(({ ready, rests }) => ready && !rests).sort((a, b) => b.waiting - a.waiting || b.ready - a.ready).slice(0, 3);
+      for (const one of groups) add({ key: `group-${one.group}`, kind: 'campaigns', title: `Offer ${one.least < one.percent ? 'up to ' : ''}${one.percent}% to “${one.name}”`, detail: one.about, evidence: `${plural(one.ready, 'customer')} can get it${one.waiting ? `, ₹${one.waiting.toLocaleString('en-IN')} in their carts` : ''}${one.real ? '' : ' (all made-up samples)'}`, urgent: false, link: `campaigns/${one.group}` });
       for (const idea of this.ideas().ideas) {
         const stock = idea.kind === 'stock';
         const [from, to] = [idea.now, idea.then].map((one) => (stock ? `${one}` : `₹${one.toLocaleString('en-IN')}`));
@@ -186,33 +183,6 @@ export class Team extends Cash {
       skipped: tasks.filter(({ key }) => skipped.has(key)),
       done: this.rows('SELECT * FROM todos WHERE done_at IS NOT NULL ORDER BY done_at DESC LIMIT 30').map((row) => ({ id: row.id as number, title: row.title as string, at: row.done_at as number, by: row.done_by as string })),
     };
-  }
-
-  // Campaigns that wait for approval
-
-  /** Saves a campaign without starting it. Returns the problem as text. */
-  propose(input: CampaignInput, by: string, app: string | null): { id: number } | string {
-    const wrong = messageProblem(input.message);
-    if (wrong) return wrong;
-    const group = this.suggestions().find((one) => one.group === input.group)!;
-    if (!group.ready) return 'Nobody in this group can get an offer now. Everyone gets one offer a week at most.';
-    if (input.percent > group.most) return `${input.percent}% is too much. More than ${group.most}% would leave you too little on one of the products.`;
-    this.sql.exec(`UPDATE proposals SET state = 'replaced' WHERE state = 'waiting' AND grp = ?`, input.group);
-    return { id: this.rows(`INSERT INTO proposals (grp, input, by, app, at, state) VALUES (?, ?, ?, ?, ?, 'waiting') RETURNING id`, input.group, JSON.stringify(input), by, app, Date.now())[0].id as number };
-  }
-
-  proposals() {
-    return this.rows('SELECT * FROM proposals ORDER BY id DESC LIMIT 30').map((row) => ({ id: row.id as number, ...(JSON.parse(row.input as string) as CampaignInput), by: row.by as string, app: row.app as string | null, at: row.at as number, state: row.state as string, decidedBy: row.decided_by as string | null }));
-  }
-
-  /** Starting it checks the customers and the discount again. */
-  async decide(id: number, yes: boolean, name: string): Promise<{ id: number } | string> {
-    const waiting = this.proposals().find((one) => one.id === id && one.state === 'waiting');
-    if (!waiting) return 'This proposal was decided already.';
-    const { group, percent, message, whatsapp, days, starts } = waiting;
-    const made = yes ? await this.startCampaign({ group, percent, message, whatsapp, days, starts }) : { id };
-    if (typeof made !== 'string') this.sql.exec('UPDATE proposals SET state = ?, decided_by = ? WHERE id = ?', yes ? 'approved' : 'rejected', name, id);
-    return made;
   }
 
   // Activity and reports
