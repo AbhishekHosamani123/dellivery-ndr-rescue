@@ -1,5 +1,4 @@
 /** Runs the real shop class on a database in memory, with a clock that the test sets. */
-// @ts-expect-error The types of Node are not installed, and only this test would need them.
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -29,7 +28,7 @@ interface Database { exec: (query: string) => void; prepare: (query: string) => 
 let alarm: number | null;
 /** What the open dashboards hear. */
 const heard: ({ title: string } | null)[] = [];
-function open(db: Database = new DatabaseSync(':memory:')) {
+function open(db = new DatabaseSync(':memory:') as unknown as Database) {
   const exec = (query: string, ...values: never[]) => {
     if (!values.length && query.split(';').filter((part) => part.trim()).length > 1) { db.exec(query); return { toArray: () => [] }; }
     const rows = db.prepare(query).all(...values);
@@ -100,7 +99,7 @@ test('a cart keeps only lines that can be true', async () => {
   shop.visit(browser(1), { lines: [{ id: sized.id, qty: 1, size: 'x'.repeat(1_000_000) }, { id: sized.id, qty: 11 }, { id: sized.id, qty: 1.5 }, { id: 'nothing', qty: 1 }, null as never, { id: sized.id, qty: 2, size, more: 'x' } as never] });
   expect(db.prepare('SELECT lines FROM carts').get()).toMatchObject({ lines: JSON.stringify([{ id: sized.id, qty: 2, size }]) });
   shop.visit(browser(2), { search: 'x'.repeat(1000) });
-  expect(db.prepare(`SELECT COUNT(*) AS n FROM events WHERE kind = 'search'`).get()).toMatchObject({ n: 0 });
+  expect(shop['events'](1).filter(({ kind }) => kind === 'search')).toEqual([]);
 });
 
 test('everyone has a code of their own, which works once and on any phone', async () => {

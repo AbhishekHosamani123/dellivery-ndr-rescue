@@ -214,7 +214,7 @@ function Desk({ audience, only, idea, data, reload }: { audience: Audience; only
           </section>
         </div>
         <section className="panel cam-look">
-          <header><div><h2>What {shown?.name.split(' ')[0] ?? 'nobody'} sees</h2><small>Everyone gets a code of their own.</small></div>
+          <header><div><h2>What {!shown ? 'nobody' : shown.name.startsWith('Shopper ') ? shown.name : shown.name.split(' ')[0]} sees</h2><small>Everyone gets a code of their own.</small></div>
             <div className="buttons"><button className="round" aria-label="Person before" onClick={() => setSeen((seen + list.length - 1) % list.length)} disabled={list.length < 2}><Icon name="back" /></button><button className="round" aria-label="Next person" onClick={() => setSeen((seen + 1) % list.length)} disabled={list.length < 2}><Icon name="right" /></button></div></header>
           {shown ? <Preview {...offerOf(shown)} /> : <p className="empty">Choose at least one person.</p>}
         </section>

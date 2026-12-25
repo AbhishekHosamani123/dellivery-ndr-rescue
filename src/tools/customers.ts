@@ -1,4 +1,4 @@
-/** Tools for customers, campaigns, coupons and messages. */
+/** Tools for customers, campaigns and coupons. */
 
 import { z } from 'zod';
 import { afterOffer, type PersonOffer, type Why } from '../offers.ts';
@@ -121,6 +121,4 @@ export function customerTools({ tool, send }: Toolbox, contacts: boolean): void 
     { code: z.string().describe('4 to 20 letters and numbers'), percent: z.number().int().min(1).max(50), days: z.number().int().min(1).max(365) }, (input) => send('/coupons', 'POST', input));
 
   tool('careful', 'end_coupon', 'End a coupon', 'The code stops working now. The code of a campaign ends with stop_campaign.', { code: z.string() }, ({ code }) => send(`/coupons/${at(code)}/end`, 'POST'));
-
-  tool('look', 'get_whatsapp_status', 'WhatsApp status', 'Whether WhatsApp is connected, how many shoppers asked for messages, and how many said STOP.', {}, async () => { const { state, subscribers, out } = await send('/whatsapp'); return { state, subscribers, said_stop: out }; });
 }

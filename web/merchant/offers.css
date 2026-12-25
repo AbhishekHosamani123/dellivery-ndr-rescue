@@ -47,3 +47,5 @@
 .on-phone .look-product { display: grid; }
 .on-phone .look-product img { width: 100%; max-width: none; }
 .look-button { padding: 10px 20px; border-radius: 9px; background: var(--shop-blue); color: #fff; font-weight: 600; }
+
+.timeline small { display: block; }

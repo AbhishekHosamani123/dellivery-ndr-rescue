@@ -8,7 +8,7 @@ import { GROUPS, money } from './growth.ts';
 import { sha256 } from './hash.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
 import { report, type Grouping } from './reports.ts';
-import { OWNER, type Actor, type Role } from './roles.ts';
+import { GUEST, OWNER, type Actor, type Role } from './roles.ts';
 import { DAY } from './shop.ts';
 import type { OrderExtras, Task, TaskList } from './tasks.ts';
 
@@ -66,6 +66,14 @@ export class Team extends Cash {
     return row ? this.member(row.id as string) : null;
   }
 
+  /** Whether anybody may look around without a login. It is off until the owner allows it. */
+  guests(): boolean {
+    return this.get('guests') === 'on';
+  }
+  letGuestsIn(on: boolean): void {
+    this.set('guests', on ? 'on' : 'off');
+  }
+
   /** Reads the role again each time, so a removed or changed login never works on. */
   member(id: string): Actor | null {
     const now = Date.now();
@@ -73,6 +81,7 @@ export class Team extends Cash {
       if (now - Number(this.get('owner_seen') ?? 0) > 60_000) this.set('owner_seen', String(now));
       return OWNER;
     }
+    if (id === GUEST.id) return this.guests() ? GUEST : null;
     const row = this.rows('SELECT * FROM members WHERE id = ?', id)[0];
     if (!row) return null;
     if (now - Number(row.seen ?? 0) > 60_000) this.sql.exec('UPDATE members SET seen = ? WHERE id = ?', now, id);
