@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { skillsFor, type Area, type Skill } from '../../src/skills';
 import { api, useLive } from './api';
 import { useMe } from './me';
-import { Badge, Copy, Do, Drawer, go, Icon, Loading, PageTitle, Tabs, toast, when } from './ui';
+import { askAi, Badge, Copy, Do, Drawer, go, Icon, Loading, PageTitle, Tabs, toast, when } from './ui';
 
 interface Connection { id: string; name: string; host: string; canChange: boolean; contacts?: boolean; at: number; person?: string }
 interface App { name: string; by: string; finds: RegExp; site: string; asks?: (text: string) => string; steps: string[]; note: string; command?: string }
@@ -75,7 +75,7 @@ export function AskAi({ argument }: { argument: string }) {
   const choose = (id: string) => { setPicked(id); setAgain(false); localStorage.setItem('ai-app', id); };
   return (
     <>
-      <PageTitle title="Ask AI" about="Run your shop from the AI app you already use. Connect it once, then just ask." />
+      <PageTitle title="AI apps" about="Run your shop from the AI app you already use. Connect it once, then just ask."><button className="plain" onClick={() => askAi()}><Icon name="spark" />Ask right here instead</button></PageTitle>
       <ol className="stepper" aria-label="Steps">
         <li className="done"><i><Icon name="check" /></i>Choose your app</li>
         <li className={link ? 'done' : 'now'}><i>{link ? <Icon name="check" /> : 2}</i>Connect it once</li>

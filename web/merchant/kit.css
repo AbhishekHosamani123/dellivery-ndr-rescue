@@ -13,7 +13,7 @@
 .hero-tile.bad b { color: var(--red); }
 
 .switch { position: relative; flex: none; width: 38px; height: 22px; border-radius: 99px; background: #8b94a0; transition: background-color var(--fast); }
-.switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / 0.25); transition: transform var(--slow) cubic-bezier(0.34, 1.56, 0.64, 1); }
+.switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / 0.25); transition: transform var(--slow) cubic-bezier(0.34, 1.56, 0.64, 1), width var(--fast) var(--smooth); }
 .switch:is([aria-checked='true'], .on) { background: var(--accent); }
 .switch[aria-checked='true'] i { transform: translateX(16px); }
 
@@ -27,7 +27,7 @@
 
 .bar-list { display: grid; grid-template-columns: fit-content(40%) minmax(48px, 1fr) auto; gap: 11px 12px; }
 .bar-list li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 3px; }
-.bar-label { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.bar-label { min-width: 0; overflow-wrap: anywhere; }
 .bar-list li > b { text-align: right; font-variant-numeric: tabular-nums; }
 .bar-list small { grid-column: 2 / -1; margin-top: -2px; }
 .bar-track { height: 8px; border-radius: 99px; background: var(--wash); overflow: hidden; }
@@ -73,6 +73,77 @@
 .meter { display: block; height: 7px; border-radius: 99px; background: var(--edge); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width 600ms var(--smooth); }
 .meter.good i { background: var(--green); } .meter.warn i { background: #c98a12; } .meter.bad i { background: var(--red); }
+
+/* A button that folds into a paper plane. The three texts share one place, so its size never changes */
+.send { position: relative; display: inline-grid; }
+.send > button { display: inline-grid; place-items: center; clip-path: inset(-24px round 32px); transition: clip-path 320ms var(--smooth), background-color var(--fast), border-color var(--fast), color var(--fast), transform 120ms ease-out, box-shadow var(--quick); }
+.send > button > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 7px; opacity: 0; transform: translateY(5px); filter: blur(3px); transition: opacity 260ms, transform 260ms var(--smooth), filter 260ms; }
+.send[data-step='ready'] > button > span:nth-child(1), .send[data-step='failed'] > button > span:nth-child(2), .send[data-step='done'] > button > span:nth-child(3) { opacity: 1; transform: none; filter: none; }
+.send:is([data-step='fold'], [data-step='fly']) > button:is(button, :hover) { background: var(--accent); border-color: var(--accent); clip-path: inset(0 calc((100% - 44px) / 2) round 10px); transition-delay: 70ms, 0ms, 0ms, 0ms, 0ms, 0ms; transform: none; }
+.send[data-step='done'] > button:is(button, :hover) { background: var(--green); border-color: var(--green); color: #fff; }
+.send[data-step='failed'] > button:is(button, :hover) { background: var(--red-wash); border-color: #eebfb5; color: var(--red); animation: refuse 320ms ease-out; }
+.draws path { stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; fill: none; }
+.send[data-step='done'] .draws path { stroke-dashoffset: 0; transition: stroke-dashoffset 320ms 120ms ease-out; }
+.plane { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; opacity: 0; pointer-events: none; }
+.plane > * { grid-area: 1 / 1; }
+.plane svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.send:is([data-step='fold'], [data-step='fly']) .plane { opacity: 1; transition: opacity 200ms 140ms; }
+.send[data-step='fold'] .plane svg { animation: board 380ms 100ms var(--smooth) backwards, bob 1150ms 480ms ease-in-out infinite; }
+.send[data-step='fly'] .plane svg { animation: fly 570ms cubic-bezier(0.5, 0, 0.85, 0.55) forwards; }
+.plane i { width: 24px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--accent)); opacity: 0; transform: translate(-9px, 5px) rotate(-45deg); }
+.plane i:last-child { width: 15px; transform: translate(2px, 13px) rotate(-45deg); }
+.send[data-step='fly'] .plane i { animation: streak 420ms 130ms ease-in; }
+@keyframes board { from { opacity: 0; transform: translateX(-14px) rotate(10deg) scale(0.7); } }
+@keyframes bob { 50% { transform: translateY(-2px) rotate(-4deg); } }
+@keyframes fly { 24% { color: #fff; transform: translate(-5px, 4px) rotate(-7deg); } 48% { color: var(--accent); } 100% { color: var(--accent); opacity: 0; transform: translate(78px, -78px) rotate(8deg) scale(0.55); } }
+@keyframes streak { 35% { opacity: 0.75; } 100% { opacity: 0; translate: 54px -54px; } }
+@keyframes refuse { 25% { transform: translateX(-4px); } 55% { transform: translateX(3px); } 80% { transform: translateX(-1px); } }
+
+/* The date picker */
+.range-button > .icon:first-child { color: var(--accent); }
+.range-button > .icon:last-child { width: 15px; height: 15px; margin-right: -3px; transition: transform 220ms var(--smooth); }
+.range-button[aria-expanded='true'] > .icon:last-child { transform: rotate(180deg); }
+.range { position: absolute; inset: auto; margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 18px 48px rgb(16 24 40 / 0.18); opacity: 0; transform: translateY(-6px) scale(0.97); transition: opacity 120ms, transform 140ms ease-in, display 140ms allow-discrete, overlay 140ms allow-discrete; }
+.range:popover-open { display: grid; grid-template-columns: 158px auto; opacity: 1; transform: none; transition: opacity 200ms, transform 260ms var(--smooth), display 140ms allow-discrete, overlay 140ms allow-discrete; }
+@starting-style { .range:popover-open { opacity: 0; transform: translateY(-6px) scale(0.97); } }
+.range-quick { display: grid; align-content: start; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--edge); }
+.range-quick button { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); font-weight: 500; text-align: left; white-space: nowrap; transition: background-color var(--quick), color var(--quick); }
+.range-quick button:hover { background: var(--wash); }
+.range-quick button[aria-pressed='true'] { background: var(--accent-wash); color: var(--accent); font-weight: 600; }
+.range-days { display: flex; gap: 24px; padding: 12px 16px 14px; }
+.range-days header { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; margin-bottom: 4px; }
+.range-days h3 { margin: 0; text-align: center; font: 600 13.5px var(--head); }
+.range-days section:first-child .round:last-child, .range-days section:last-child .round:first-child { visibility: hidden; }
+.range-days .round:disabled { opacity: 0.3; }
+.range-month { display: grid; grid-template-columns: repeat(7, 38px); row-gap: 2px; }
+.range-month small { padding: 5px 0; text-align: center; font-size: 12px; }
+.range-month button { height: 36px; border-radius: 9px; font-variant-numeric: tabular-nums; transition: background-color var(--quick); }
+.range-month button:hover:not(:disabled) { background: var(--wash); }
+.range-month button[aria-current] { box-shadow: inset 0 0 0 1.5px #b9b1e2; font-weight: 600; }
+.range-month button:disabled { opacity: 0.32; }
+.range-month button[aria-pressed='true']:not(:disabled) { border-radius: 0; background: var(--accent-wash); color: var(--accent); }
+.range-month button:is(.from, .to):not(:disabled) { background: var(--accent); color: #fff; font-weight: 600; }
+.range-month button.from { border-radius: 9px 0 0 9px; }
+.range-month button.to { border-radius: 0 9px 9px 0; }
+.range-month button.from.to { border-radius: 9px; }
+.range footer { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--edge); color: var(--soft); }
+.range footer span { margin-right: auto; }
+.range footer .main { min-height: 32px; font-size: 13px; }
+@media (max-width: 760px) {
+  .range { position: fixed; inset: auto 0 0 !important; width: 100%; border-width: 1px 0 0; border-radius: 16px 16px 0 0; transform: translateY(40px); }
+  .range:popover-open { grid-template-columns: minmax(0, 1fr); }
+  .range::backdrop { background: rgb(23 32 41 / 0.36); }
+  .range-quick { display: flex; gap: 6px; padding: 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--edge); }
+  .range-quick button { background: var(--wash); }
+  .range-days section:first-child { display: none; }
+  .range-days section { flex: 1; }
+  .range-days section:last-child .round:first-child { visibility: visible; }
+  .range-month { grid-template-columns: repeat(7, 1fr); }
+  .range-month button { height: 42px; }
+}
+
+.switch:active:not(:disabled) i { width: 19px; }
+.switch[aria-checked='true']:active:not(:disabled) i { transform: translateX(13px); }
 
 @media (prefers-reduced-motion: reduce) {
   .modal, .modal-back { animation: none; }

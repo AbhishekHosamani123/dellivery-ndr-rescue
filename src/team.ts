@@ -2,7 +2,7 @@
 
 import { Cash } from './cash.ts';
 import { productById } from './catalogue.ts';
-import { daysStart } from './dates.ts';
+import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
 import { GROUPS, messageProblem, money, type Group } from './growth.ts';
 import { sha256 } from './hash.ts';
@@ -165,7 +165,8 @@ export class Team extends Cash {
       for (const one of groups) add({ key: `group-${one.group}`, kind: 'campaigns', title: `Offer ${one.percent}% to “${one.name}”`, detail: one.about, evidence: `${plural(one.ready, 'customer')} can get it${one.waiting ? `, ₹${one.waiting.toLocaleString('en-IN')} in their carts` : ''}${one.real ? '' : ' (all made-up samples)'}`, urgent: false, link: `campaigns/${one.group}` });
       for (const idea of this.ideas().ideas) {
         const stock = idea.kind === 'stock';
-        add({ key: `${idea.kind}-${idea.product}`, kind: stock ? 'stock' : 'prices', title: `${stock ? 'Restock' : 'Lower the price of'} ${idea.name}`, detail: idea.why, evidence: stock ? `${idea.now} → ${idea.then} in stock` : `₹${idea.now} → ₹${idea.then}`, urgent: stock && idea.now <= 1, link: 'ideas', act: { label: stock ? `Add ${idea.then - idea.now}` : `Set ₹${idea.then}`, path: 'ideas', body: { kind: idea.kind, product: idea.product } } });
+        const [from, to] = [idea.now, idea.then].map((one) => (stock ? `${one}` : `₹${one.toLocaleString('en-IN')}`));
+        add({ key: `${idea.kind}-${idea.product}`, kind: stock ? 'stock' : 'prices', title: `${stock ? 'Restock' : 'Lower the price of'} ${idea.name}`, detail: idea.why, evidence: `${from} → ${to}${stock ? ' in stock' : ''}`, urgent: stock && idea.now <= 1, link: 'ideas', act: { label: stock ? `Add ${idea.then - idea.now}` : `Set ${to}`, path: 'ideas', body: { kind: idea.kind, product: idea.product } } });
       }
     }
     const skipped = new Map(this.rows('SELECT * FROM skips WHERE until > ?', now).map((row) => [row.key as string, row.name as string]));
@@ -222,8 +223,9 @@ export class Team extends Cash {
     };
   }
 
-  report({ by, days, city, status, product }: { by: Grouping; days: number; city?: string; status?: string; product?: string }) {
-    const orders = this.ordersSince(daysStart(days)).filter((order) => (!city || order.city.toLowerCase() === city.toLowerCase()) && (!status || order.status === status) && (!product || order.lines.some(({ id }) => id === product)));
+  /** The orders of the last `days` days, or of those up to the day `to`, like 2026-12-25. */
+  report({ by, days, to, city, status, product }: { by: Grouping; days: number; to?: string; city?: string; status?: string; product?: string }) {
+    const orders = this.ordersSince(daysStart(days)).filter((order) => (!to || istDate(order.at) <= to) && (!city || order.city.toLowerCase() === city.toLowerCase()) && (!status || order.status === status) && (!product || order.lines.some(({ id }) => id === product)));
     return { by, days, product: product && productById(product)?.name, samples: orders.some(({ sample }) => sample), rows: report(orders, this.products(), by) };
   }
 

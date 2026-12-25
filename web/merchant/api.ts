@@ -10,6 +10,22 @@ const answers = new Map<string, unknown>();
 /** Requests on their way. Pieces that need the same path at the same time share one. */
 const running = new Map<string, Promise<unknown>>();
 
+let held = 0;
+let missed = false;
+/** Every open page asks for its data again. */
+export function tellPages() {
+  if (held) missed = true;
+  else dispatchEvent(new Event(CHANGED));
+}
+/** Pages do not refresh while `work` runs, so that a button can finish its movement before its row goes away. */
+export async function quietly(work: () => Promise<void>): Promise<void> {
+  held++;
+  try { await work(); } finally {
+    held--;
+    if (!held && missed) { missed = false; tellPages(); }
+  }
+}
+
 let waiting = 0;
 const WAITING = 'waiting';
 const wait = (change: 1 | -1) => { waiting += change; dispatchEvent(new Event(WAITING)); };
@@ -28,7 +44,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   if (!response.ok) throw new Error(data.error ?? 'Something went wrong. Please try again.');
   if (method !== 'GET' && path.startsWith('ops/')) {
     running.clear(); // What was asked before the change is old now.
-    dispatchEvent(new Event(CHANGED));
+    tellPages();
   }
   return data;
 }
@@ -67,7 +83,7 @@ export function useLive<T>(path: string | null, seconds = 60) {
     }
   }, []);
   useEffect(() => {
-    if (!path) return;
+    if (!path) return setData(undefined);
     if (answers.has(path)) setData(answers.get(path) as T);
     wait(1);
     load().finally(() => wait(-1));

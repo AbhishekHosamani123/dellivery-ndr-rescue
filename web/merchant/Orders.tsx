@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { OrderStatus } from '../../src/orders';
 import { api, useLive } from './api';
 import { DataTable, Pages } from './DataTable';
+import { SendButton } from './kit';
 import { useMe } from './me';
 import { addressLines, nameOf, nextStep, payText, sizeText, sums } from './order';
 import { print } from './print';
@@ -23,7 +24,10 @@ const REASONS = [['CUSTOMER_NOT_REACHABLE', 'Customer was not reachable'], ['ADD
 const stepName = (order: Order, status: OrderStatus) => (order.status === 'failed' && status === 'shipped' ? AGAIN : STEPS[status][0]);
 
 export function StepButton({ order, status, className, onDone }: { order: Order; status: OrderStatus; className: string; onDone: () => unknown }) {
-  return <Do className={className} done={STEPS[status][1]} action={async () => { await api(`ops/orders/${order.id}/status`, 'POST', { status }); await onDone(); }}>{stepName(order, status)}</Do>;
+  const take = () => api(`ops/orders/${order.id}/status`, 'POST', { status });
+  // What leaves the shop flies away.
+  if (status === 'shipped') return <SendButton className={className} label={stepName(order, status)} done="On its way" action={take} onDone={onDone} />;
+  return <Do className={className} done={STEPS[status][1]} action={async () => { await take(); await onDone(); }}>{stepName(order, status)}</Do>;
 }
 
 function FailForm({ order, onDone }: { order: Order; onDone: () => unknown }) {
@@ -69,12 +73,12 @@ function Assign({ ids, chosen, onDone }: { ids: string[]; chosen?: Order['assign
 
 /** What happened after a failed delivery, and what was agreed. */
 function Rescue({ order }: { order: Order }) {
-  const agreed = order.rescue?.agreed;
+  const { address, online } = order.rescue?.agreed ?? {};
   const step = nextStep(order);
   return (
     <div className={`rescue-note ${step === 'shipped' ? 'resolved' : step === 'returned' ? 'returned' : order.rescue?.status ?? ''}`}>
       <Icon name={step === 'returned' ? 'back' : 'truck'} />
-      <p><b>{rescueText(order)}</b>{agreed?.address && <span>New address: {agreed.address}</span>}{agreed?.online && <span>The customer changed to online payment.</span>}{order.awb && <span>Tracking number {order.awb}</span>}</p>
+      <p><b>{rescueText(order)}</b>{address && <span>New address: {address}</span>}{online && <span>The customer changed to online payment.</span>}{order.awb && <span>Tracking number {order.awb}</span>}</p>
       {order.awb && <a href={`#/deliveries/${order.awb}`}>Open chat</a>}
     </div>
   );
@@ -146,10 +150,11 @@ export function Orders({ argument }: { argument: string }) {
   const query = new URLSearchParams({ ...(list === 'mine' ? { who: 'me' } : list in LISTS ? { view: list } : list && { status: list }), ...(q && { q }), sort: SORTS[sort.key], ...(sort.up && { up: '1' }) });
   const { data, error, reload } = useLive<List>(`ops/orders?${query}&page=${page}`);
   const close = useCallback(() => go(`orders/${list}`.replace(/\/$/, '')), [list]);
-  if (!data) return <Loading error={error} />;
-  const picked = data.rows.filter(({ id }) => chosen.has(id));
-  const toPick = picked.length ? picked : data.rows.filter(({ status }) => status === 'new');
-  const all = Object.values(data.counts).reduce((sum, n) => sum + n, 0);
+  if (!data && error) return <Loading error={error} />;
+  const { rows = [], counts = {}, views, total = 0, pageSize = 1 } = data ?? {};
+  const picked = rows.filter(({ id }) => chosen.has(id));
+  const toPick = picked.length ? picked : rows.filter(({ status }) => status === 'new');
+  const all = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const finish = async () => { setChosen(new Set()); await reload(); };
   const move = async (status: OrderStatus) => {
     const { moved, refused } = await api<{ moved: string[]; refused: string[] }>('ops/orders/bulk', 'POST', { ids: picked.map(({ id }) => id), status });
@@ -164,21 +169,21 @@ export function Orders({ argument }: { argument: string }) {
       </PageTitle>
       <div className="workstation">
         <Views chosen={list} onChoose={(id) => go(`orders/${id}`.replace(/\/$/, ''))} groups={[
-          { title: 'Lists', items: [{ id: '', label: 'All orders', count: all }, ...Object.entries(LISTS).map(([id, label]) => ({ id, label, count: data.views[id], dot: id }))] },
-          { title: 'Status', items: FILTERS.map((id) => ({ id, label: STATUS[id], count: data.counts[id] ?? 0, dot: id })) },
+          { title: 'Lists', items: [{ id: '', label: 'All orders', count: data && all }, ...Object.entries(LISTS).map(([id, label]) => ({ id, label, count: views?.[id], dot: id }))] },
+          { title: 'Status', items: FILTERS.map((id) => ({ id, label: STATUS[id], count: data && (counts[id] ?? 0), dot: id })) },
         ]} />
-        <DataTable name="orders" rows={data.rows} id={(order) => order.id} onOpen={(order) => go(`orders/${order.id}`)} chosen={chosen} onChosen={mayChange ? setChosen : undefined}
+        <DataTable name="orders" rows={rows} loading={!data} view={`${query}&page=${page}`} id={(order) => order.id} onOpen={(order) => go(`orders/${order.id}`)} chosen={chosen} onChosen={mayChange ? setChosen : undefined}
           sort={{ ...sort, keys: Object.keys(SORTS), onSort: (key, up) => { setSort({ key, up }); setPage(1); } }}
           empty={q ? 'No orders here. Try other words.' : 'No orders here.'}
           tools={<label className="search"><Icon name="search" /><input value={q} onChange={(event) => { setQ(event.target.value); setPage(1); }} placeholder="Search by order, customer, city or product" aria-label="Search orders" /></label>}
-          footer={<Pages page={page} total={data.total} size={data.pageSize} name="orders" onPage={(next) => { setPage(next); setChosen(new Set()); }} />}
+          footer={<Pages page={page} total={total} size={pageSize} name="orders" onPage={(next) => { setPage(next); setChosen(new Set()); }} />}
           columns={[
             { key: 'order', label: 'Order', cell: (order) => <div className="cell"><Thumb id={order.lines[0].id} /><div><a href={`#/orders/${order.id}`} onClick={(event) => event.stopPropagation()}>{itemNames(order)}</a><small>{order.id}{order.notes.length > 0 && ` · ${order.notes.length} ${order.notes.length === 1 ? 'note' : 'notes'}`}</small></div></div> },
             { key: 'customer', label: 'Customer', cell: (order) => <>{order.name}<small>{order.city}</small></> },
             { key: 'total', label: 'Total', right: true, cell: (order) => <b>{rupees(order.total)}</b> },
             { key: 'status', label: 'Status', cell: (order) => <><Badge kind={order.status}>{STATUS[order.status]}</Badge>{rescueText(order) && <small>{rescueText(order)}</small>}</> },
-            { key: 'who', label: 'Done by', cell: (order) => (order.assigned ? <span className="by"><Avatar name={order.assigned.name} />{order.assigned.name}</span> : <small>Nobody yet</small>) },
-            { key: 'date', label: 'Placed', cell: (order) => <small>{when(order.at)}</small> },
+            { key: 'who', label: 'Done by', cell: (order) => (order.assigned ? <span className="by"><Avatar name={order.assigned.name} />{order.assigned.name}</span> : <small>–</small>) },
+            { key: 'date', label: 'Placed', cell: (order) => <small className="one-line">{when(order.at)}</small> },
             { key: 'coupon', label: 'Coupon', extra: true, cell: (order) => order.coupon ?? '–' },
             { key: 'step', label: 'Next step', stick: true, cell: (order) => { const step = nextStep(order); return mayChange && step ? <StepButton order={order} status={step} className="small" onDone={reload} /> : order.status === 'failed' && <small>Wait for the customer</small>; } },
           ]} />

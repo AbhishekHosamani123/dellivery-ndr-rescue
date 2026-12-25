@@ -5,6 +5,41 @@ import { landing, MOVE, pillAt, resist, type Edges } from './pill';
 
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
+const SMOOTH = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+/**
+ * Elements with a `data-slide` name inside this box glide to their new place when their order changes, also from one column to another.
+ * `view` says what the list shows. One that arrives while it stays the same lights up for a moment, because it is news.
+ */
+export function useSlides<Box extends HTMLElement>(order: string, view?: string) {
+  const box = useRef<Box>(null);
+  const last = useRef({ order, view, places: new Map<string, [x: number, y: number]>() });
+  useLayoutEffect(() => {
+    if (!box.current) return;
+    const before = last.current;
+    const items = [...box.current.querySelectorAll<HTMLElement>('[data-slide]')];
+    last.current = { order, view, places: new Map(items.map((item) => [item.dataset.slide!, [item.offsetLeft, item.offsetTop]])) };
+    if (before.order === order || calm.matches) return;
+    for (const item of items) {
+      const was = before.places.get(item.dataset.slide!);
+      if (!was) {
+        if (view !== undefined && view === before.view && before.places.size) (item.matches('tr') ? [...item.children] : [item]).forEach((part) => part.animate({ backgroundColor: ['#dfdbf3', '#dfdbf3', '#fff'] }, { duration: 2400, easing: 'ease-in-out' }));
+        continue;
+      }
+      item.getAnimations().forEach((one) => one.cancel()); // The browser starts them again when an element moves in the page.
+      const [x, y] = [was[0] - item.offsetLeft, was[1] - item.offsetTop];
+      if (x || y) item.animate({ transform: [`translate(${x}px, ${y}px)`, 'none'] }, { duration: 340, easing: SMOOTH });
+    }
+  });
+  return box;
+}
+
+/** A soft ring runs out of a button after a click, so that the click is seen. */
+export function ringOnClick(event: MouseEvent) {
+  const button = (event.target as Element).closest('.main, .plain, .danger, .small, .chips button');
+  if (button && !calm.matches) button.animate({ boxShadow: ['0 0 0 0 rgb(75 63 158 / 0.45)', '0 0 0 7px rgb(75 63 158 / 0)'] }, { duration: 420, easing: 'ease-out', composite: 'add' });
+}
+
 const CHOSEN = '[aria-current], [aria-pressed="true"]';
 
 /** Keeps a pill under the chosen option of a row of links or buttons. It stretches on its way, and can be dragged to another option. The style reads --x and --w. */

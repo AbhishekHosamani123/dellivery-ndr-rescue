@@ -87,7 +87,7 @@ const askMerchant = (app: ConsentDescription, handle: string, problem: string) =
     ${problem ? html`<p class="problem" role="alert">${problem}</p>` : ''}
     <div class="buttons"><button class="main" name="decision" value="allow">Connect</button><button name="decision" value="deny">Cancel</button></div>
   </form>
-  <p>You can disconnect it at any time in the dashboard, under Ask AI.</p>`);
+  <p>You can disconnect it at any time in the dashboard, under AI apps.</p>`);
 
 export const authorize = new Hono<{ Bindings: Env }>();
 

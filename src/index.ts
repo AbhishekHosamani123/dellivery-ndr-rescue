@@ -338,9 +338,9 @@ ops.delete('/team/:id', async (c) => {
 ops.get('/activity', async (c) => c.json(await shop(c.env).activity({ who: c.req.query('who'), page: Math.max(1, Number(c.req.query('page')) || 1) })));
 
 ops.get('/report', async (c) => {
-  const { by, days = '30', city, status, product } = c.req.query();
+  const { by, days = '30', to, city, status, product } = c.req.query();
   if (!isGrouping(by) || !whole(Number(days), 1, 180)) return c.json({ error: 'Choose a grouping, and 1 to 180 days.' }, 400);
-  return c.json(await shop(c.env).report({ by, days: Number(days), city, status, product }));
+  return c.json(await shop(c.env).report({ by, days: Number(days), to, city, status, product }));
 });
 
 // AI apps that are connected through MCP. The owner sees all of them, others only their own.

@@ -1,5 +1,5 @@
 /**
- * Step-by-step jobs that an AI app can do for the shop. Shown on the Ask AI page, and given to the app through MCP
+ * Step-by-step jobs that an AI app can do for the shop. Shown on the AI apps page, and given to the app through MCP
  * as prompts and with the `get_skill` tool, because not every app shows prompts.
  */
 

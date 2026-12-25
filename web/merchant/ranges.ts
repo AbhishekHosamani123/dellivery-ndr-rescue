@@ -17,11 +17,33 @@ export function addMonths(month: string, count: number): string {
 }
 const monthOf = (month: string): Range => ({ from: `${month}-01`, to: addDays(`${addMonths(month, 1)}-01`, -1) });
 
-/** The days of a month. Null fills the first week up to its first day. Weeks begin on Monday. */
+/** 0 is Monday, because weeks begin there. */
+const weekdayOf = (day: string) => (new Date(time(day)).getUTCDay() + 6) % 7;
+
+/** The days of a month. Null fills the first week up to its first day. */
 export function monthDays(month: string): (string | null)[] {
   const all = monthOf(month);
-  const blanks = (new Date(time(all.from)).getUTCDay() + 6) % 7;
-  return [...Array<null>(blanks).fill(null), ...Array.from({ length: daysIn(all) }, (_, index) => addDays(all.from, index))];
+  return [...Array<null>(weekdayOf(all.from)).fill(null), ...Array.from({ length: daysIn(all) }, (_, index) => addDays(all.from, index))];
+}
+
+/** The same date in another month, or its last day when that month is shorter. */
+function inMonth(day: string, count: number): string {
+  const { to } = monthOf(addMonths(day.slice(0, 7), count));
+  const same = `${to.slice(0, 8)}${day.slice(8)}`;
+  return same > to ? to : same;
+}
+/** Where a key leads from a day in the calendar. */
+export function walk(day: string, key: string): string | undefined {
+  switch (key) {
+    case 'ArrowLeft': return addDays(day, -1);
+    case 'ArrowRight': return addDays(day, 1);
+    case 'ArrowUp': return addDays(day, -7);
+    case 'ArrowDown': return addDays(day, 7);
+    case 'Home': return addDays(day, -weekdayOf(day));
+    case 'End': return addDays(day, 6 - weekdayOf(day));
+    case 'PageUp': return inMonth(day, -1);
+    case 'PageDown': return inMonth(day, 1);
+  }
 }
 
 export const QUICK = [7, 14, 30, 90];

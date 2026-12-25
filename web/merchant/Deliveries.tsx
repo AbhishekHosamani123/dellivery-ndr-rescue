@@ -1,7 +1,10 @@
 /** Failed deliveries of every brand, with the agent's chats. A person can take over at any time. */
 
 import { useEffect, useRef, useState } from 'react';
+import { PHRASES } from '../../src/replies';
+import type { Language } from '../../src/understand';
 import { api, useLive } from './api';
+import { Switch, Timeline } from './kit';
 import { useMe } from './me';
 import { Badge, Do, go, Icon, Loading, PageTitle, rupees, Tabs, toast, when } from './ui';
 
@@ -21,7 +24,7 @@ interface Detail {
 const STATUS: Record<string, string> = { open: 'Chatting', rescued: 'Rescued', cancelled: 'Cancelled', closed: 'Closed', opted_out: 'Opted out', needs_ops: 'Needs a person', none: 'Not contacted' };
 /** A chat that ended with an answer: the customer takes the order after all, or cancelled it. */
 const stateOf = (chat: { status: string | null; rescued: number } | null) => (chat?.status === 'resolved' ? (chat.rescued ? 'rescued' : 'cancelled') : chat?.status ?? 'none');
-const LANGUAGE: Record<string, string> = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil' };
+const LANGUAGE: Record<Language, string> = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil' };
 const SENDER: Record<string, string> = { agent: 'AI agent', customer: 'Customer', ops: 'Your team' };
 const VIEWS: [string, string][] = [['', 'All'], ['needs_ops', 'Needs a person'], ['open', 'Chatting'], ['rescued', 'Rescued'], ['closed', 'Closed'], ['waiting', 'Not contacted']];
 const CALLS: Record<string, string> = { CALL_STARTED: 'The agent rings the customer', CALL_ANSWERED: 'The customer picked up', CALL_MISSED: 'No answer', CALL_DECLINED: 'The customer declined the call', CALL_ENDED: 'The call ended' };
@@ -91,7 +94,7 @@ function Chat({ awb, onChange }: { awb: string; onChange: () => unknown }) {
         </form>
       )}
       <details><summary>Delivery details</summary>
-        <dl className="sums"><dt>Tracking number</dt><dd>{awb}</dd><dt>Address</dt><dd>{event.address.line1}, {event.address.city}, {event.address.pincode}</dd><dt>Phone</dt><dd>{event.customer.phone}</dd>{chat && <><dt>Language</dt><dd>{LANGUAGE[chat.language]}</dd></>}</dl>
+        <dl className="sums"><dt>Tracking number</dt><dd>{awb}</dd><dt>Address</dt><dd>{event.address.line1}, {event.address.city}, {event.address.pincode}</dd><dt>Phone</dt><dd>{event.customer.phone}</dd>{chat && <><dt>Language</dt><dd>{LANGUAGE[chat.language as Language]}</dd></>}</dl>
       </details>
       <details><summary>Everything that happened</summary><ol className="history">{data.timeline.map((step, index) => <li key={index}>{EVENTS[step.kind] ?? words(step.kind)}<small>{when(step.at)}{step.detail && ` · ${step.detail}`}</small></li>)}</ol></details>
     </div>
@@ -145,14 +148,40 @@ export function Deliveries({ awb }: { awb: string }) {
           {!data.rows.length && <p className="empty">Nothing here.</p>}
           <footer><span>Page {page} of {pages}</span><button className="small" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><button className="small" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></footer>
         </div>
-        {awb ? <Chat key={awb} awb={awb} onChange={() => Promise.all([reload(), metrics.reload()])} /> : <p className="empty choose"><Icon name="truck" />Choose a delivery to see its chat.</p>}
+        {awb ? <Chat key={awb} awb={awb} onChange={() => Promise.all([reload(), metrics.reload()])} /> : <div className="nothing choose"><Icon name="chat" /><b>Choose a delivery</b><p>Its chat with the AI agent opens here.</p></div>}
       </div>
     </>
   );
 }
 
-interface Policy { tone: string; languages: string[]; allowPrepaid: boolean; allowCancel: boolean; calls: boolean }
-const USUAL: Policy = { tone: 'formal', languages: Object.keys(LANGUAGE), allowPrepaid: true, allowCancel: true, calls: true };
+interface Policy { tone: string; languages: Language[]; allowPrepaid: boolean; allowCancel: boolean; calls: boolean }
+const LANGUAGES = Object.keys(LANGUAGE) as Language[];
+const USUAL: Policy = { tone: 'formal', languages: LANGUAGES, allowPrepaid: true, allowCancel: true, calls: false };
+const MAY: [rule: 'allowPrepaid' | 'allowCancel' | 'calls', label: string, about: string][] = [
+  ['allowPrepaid', 'Send a link to pay online', 'For customers who had no cash at the door.'],
+  ['allowCancel', 'Accept a cancellation', 'If not, a customer who wants to cancel is passed to your team.'],
+  ['calls', 'Call when nobody answers the chat', 'It rings on the chat page, and the agent speaks.'],
+];
+
+/** The first message in the words that the agent really uses, and what happens after it. */
+function Preview({ brand, policy }: { brand: string; policy: Policy }) {
+  const [language, setLanguage] = useState<string>('en');
+  const shown = policy.languages.find((one) => one === language) ?? policy.languages[0];
+  const { hello, opener, askWant, stopHint } = PHRASES[shown];
+  const fixes = ['a new day', 'the right address', policy.allowPrepaid && 'an online payment', policy.allowCancel && 'a cancellation'].filter(Boolean);
+  return (
+    <section className="panel rules-preview">
+      <header><h2>What a customer reads</h2><Tabs label="Language" options={policy.languages.map((one) => [one, LANGUAGE[one]])} chosen={shown} onChoose={setLanguage} /></header>
+      <div className="thread"><div className="message agent" key={`${shown} ${policy.tone}`}>{policy.tone === 'friendly' && '👋 '}{hello({ name: 'Priya', brand, item: 'White Linen Shirt', amount: 599 })} {opener.unreachable}{'\n'}{askWant}{'\n'}{stopHint}</div></div>
+      <h3>What happens then</h3>
+      <Timeline items={[
+        { id: 'answer', icon: 'chat', tone: 'good', title: 'The customer answers', at: `The agent agrees ${fixes.slice(0, -1).join(', ')} or ${fixes.at(-1)}, and tells the courier.` },
+        { id: 'silent', icon: policy.calls ? 'call' : 'bell', title: 'Nobody answers', at: `The agent sends one reminder${policy.calls ? ' and calls' : ''}.` },
+        { id: 'team', icon: 'team', tone: 'warn', title: 'Still nothing, or too difficult', at: 'The chat comes to your team, in Tasks.' },
+      ]} />
+    </section>
+  );
+}
 
 export function Rules() {
   const mayChange = useMe().can('PUT', '/brands');
@@ -169,19 +198,19 @@ export function Rules() {
   return (
     <>
       <PageTitle title="Agent rules" about="Decide how the AI agent talks for each brand, and what it may offer." />
-      <section className="panel rules">
-        <label>Brand<select value={chosen} onChange={(event) => { setBrand(event.target.value); setChanged(null); }}>{brands.map((one) => <option key={one}>{one}</option>)}</select></label>
-        <fieldset><legend>Tone</legend>{['formal', 'friendly'].map((tone) => <label key={tone}><input type="radio" name="tone" checked={policy.tone === tone} onChange={() => change({ tone })} />{words(tone)}</label>)}</fieldset>
-        <fieldset><legend>Languages</legend>{Object.entries(LANGUAGE).map(([code, name]) => (
-          <label key={code}><input type="checkbox" checked={policy.languages.includes(code)} onChange={(event) => change({ languages: event.target.checked ? [...policy.languages, code] : policy.languages.filter((one) => one !== code) })} />{name}</label>
-        ))}</fieldset>
-        <fieldset><legend>The agent may</legend>
-          <label><input type="checkbox" checked={policy.allowPrepaid} onChange={(event) => change({ allowPrepaid: event.target.checked })} />Send a link to pay online</label>
-          <label><input type="checkbox" checked={policy.allowCancel} onChange={(event) => change({ allowCancel: event.target.checked })} />Accept a cancellation</label>
-          <label><input type="checkbox" checked={policy.calls} onChange={(event) => change({ calls: event.target.checked })} />Call when nobody answers the chat</label>
-        </fieldset>
-        {mayChange && <Do className="main" done={`Saved the rules for ${chosen}. New chats use them.`} action={async () => { await api(`ops/brands/${encodeURIComponent(chosen)}`, 'PUT', policy); await saved.reload(); setChanged(null); }}>Save rules</Do>}
-      </section>
+      <div className="two">
+        <section className="panel rules">
+          <label>Brand<select value={chosen} onChange={(event) => { setBrand(event.target.value); setChanged(null); }}>{brands.map((one) => <option key={one}>{one}</option>)}</select></label>
+          <fieldset><legend>Tone</legend>{[['formal', 'Formal'], ['friendly', 'Friendly, with a wave']].map(([tone, name]) => <label key={tone}><input type="radio" name="tone" checked={policy.tone === tone} onChange={() => change({ tone })} />{name}</label>)}</fieldset>
+          <fieldset><legend>Languages</legend>{LANGUAGES.map((one) => {
+            const on = policy.languages.includes(one);
+            return <label key={one}><input type="checkbox" checked={on} disabled={on && policy.languages.length === 1} onChange={() => change({ languages: LANGUAGES.filter((code) => (code === one ? !on : policy.languages.includes(code))) })} />{LANGUAGE[one]}</label>;
+          })}</fieldset>
+          <div><h3>The agent may</h3><ul className="rows">{MAY.map(([rule, label, about]) => <li key={rule}><span><b>{label}</b><small>{about}</small></span><Switch on={policy[rule]} label={label} onChange={(on) => change({ [rule]: on })} disabled={!mayChange} /></li>)}</ul></div>
+          {mayChange && <Do className="main" disabled={!changed} done={`Saved the rules for ${chosen}. New chats use them.`} action={async () => { await api(`ops/brands/${encodeURIComponent(chosen)}`, 'PUT', policy); await saved.reload(); setChanged(null); }}>Save rules</Do>}
+        </section>
+        <Preview brand={chosen} policy={policy} />
+      </div>
     </>
   );
 }
