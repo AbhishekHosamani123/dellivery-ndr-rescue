@@ -1,29 +1,16 @@
 /** The frame of the dashboard: login, menu, top bar, search and guide. */
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { may, ROLES } from '../../src/roles';
 import { skillsFor } from '../../src/skills';
 import { useSlider } from '../shop/motion';
-import { Activity } from './Activity';
-import { AskAi } from './AskAi';
 import { api, LOGGED_OUT, useLive } from './api';
-import { Board } from './Board';
-import { Campaigns } from './Campaigns';
-import { Customers } from './Customers';
-import { Deliveries, Rules } from './Deliveries';
-import { Ideas } from './Ideas';
 import { MeContext, useMe, type Me } from './me';
-import { Money } from './Money';
 import { pageFor, SECTIONS } from './nav';
-import { NewOrderAlert, Orders } from './Orders';
-import { Overview } from './Overview';
+import { NewOrderAlert } from './Orders';
+import { VIEWS } from './pages';
 import { Palette } from './Palette';
-import { Products, Reviews } from './Products';
-import { Reports } from './Reports';
-import { Tasks } from './Tasks';
-import { Team } from './Team';
 import { Avatar, Drawer, Icon, Loading, Toast } from './ui';
-import { WhatsApp } from './WhatsApp';
 
 function Login({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState('');
@@ -133,27 +120,7 @@ const Clock = ({ error }: { error: string }) => <span className={`live ${error ?
 
 function PageBody({ address }: { address: string }) {
   const { path } = pageFor(address);
-  const argument = address.slice(path.length).replace(/^\//, '');
-  switch (path) {
-    case 'tasks': return <Tasks argument={argument} />;
-    case 'activity': return <Activity />;
-    case 'orders': return <Orders argument={argument} />;
-    case 'board': return <Board />;
-    case 'deliveries': return <Deliveries awb={argument} />;
-    case 'rules': return <Rules />;
-    case 'products': return <Products argument={argument} />;
-    case 'ideas': return <Ideas />;
-    case 'reviews': return <Reviews />;
-    case 'customers': return <Customers argument={argument} />;
-    case 'campaigns': return <Campaigns tab="" argument={argument} />;
-    case 'campaigns/approve': case 'campaigns/results': case 'campaigns/coupons': return <Campaigns tab={path.slice(10)} argument="" />;
-    case 'whatsapp': return <WhatsApp />;
-    case 'money': return <Money />;
-    case 'reports': return <Reports />;
-    case 'ai': return <AskAi argument={argument} />;
-    case 'team': return <Team />;
-    default: return <Overview />;
-  }
+  return <Suspense fallback={<Loading />}>{VIEWS[path](address.slice(path.length).replace(/^\//, ''))}</Suspense>;
 }
 
 export function Dashboard() {

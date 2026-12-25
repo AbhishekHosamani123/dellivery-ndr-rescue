@@ -7,13 +7,15 @@
 
 import { chooseProducts } from './advice.ts';
 import { productById, searchProducts, type CartLine } from './catalogue.ts';
-import { daysStart, istDate } from './dates.ts';
+import { istDate } from './dates.ts';
 import type { Env } from './desk.ts';
-import { couponOff, fill, GROUPS, health, ideas, messageProblem, money, people, productFor, safePercent, type Group, type Idea, type Person } from './growth.ts';
+import { couponOff, fill, GROUPS, messageProblem, people, productFor, safePercent, type Group, type Person } from './growth.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
 import { sampleVisits } from './samples.ts';
-import { DAY, LOW_STOCK, Store, type Discount } from './shop.ts';
-import { GatewayError, hasGateway, send, TIMED_OUT, type Incoming } from './whatsapp.ts';
+import type { Details } from './contacts.ts';
+import { Mail } from './mail.ts';
+import { DAY, type Discount, type Row } from './shop.ts';
+import { GatewayError, send, TIMED_OUT, type Incoming } from './whatsapp.ts';
 
 /** Nobody gets more than one offer in this time. */
 const REST_BETWEEN_OFFERS = 7 * DAY;
@@ -34,11 +36,8 @@ CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY, campaign INTEGER, who
 CREATE INDEX IF NOT EXISTS outbox_status ON outbox (status, due);
 CREATE TABLE IF NOT EXISTS subscribers (phone TEXT PRIMARY KEY, who TEXT, name TEXT, order_id TEXT, at INTEGER, out INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS received (id TEXT PRIMARY KEY, phone TEXT, at INTEGER);
-CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY, product TEXT, who TEXT, stars INTEGER, text TEXT, at INTEGER, hidden INTEGER DEFAULT 0, UNIQUE (product, who));
-CREATE TABLE IF NOT EXISTS changes (id INTEGER PRIMARY KEY, at INTEGER, kind TEXT, product TEXT, was INTEGER, became INTEGER, undone INTEGER DEFAULT 0);
 `;
 
-type Row = Record<string, SqlStorageValue>;
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const newCode = (group: Group) => `${{ checkout: 'FINISH', cart: 'CART', interested: 'YOURS', best: 'THANKS', sleeping: 'MISSYOU', repeat: 'AGAIN', once: 'WELCOME' }[group]}-${[...crypto.getRandomValues(new Uint8Array(4))].map((byte) => LETTERS[byte % 32]).join('')}`;
 const day = (at: number) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
@@ -50,14 +49,14 @@ const NEWS: Partial<Record<OrderStatus, string>> = {
 };
 const STEP: Record<OrderStatus, string> = { new: 'is waiting to be packed', packed: 'is packed', shipped: 'is out for delivery', delivered: 'was delivered', failed: 'could not be delivered yet', returned: 'went back to the shop', cancelled: 'was cancelled' };
 
-export class Marketing extends Store {
+export class Marketing extends Mail {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql.exec(SCHEMA);
+    this.jobs.push({ next: () => this.nextMessage(), run: (now) => this.sendNext(now) });
   }
 
-  protected rows = (query: string, ...values: SqlStorageValue[]) => this.sql.exec(query, ...values).toArray() as Row[];
-  private site = () => this.get('site') ?? '';
+  protected site = () => this.get('site') ?? '';
 
   /** Links in messages need the shop's address. */
   setSite(site: string): void {
@@ -111,47 +110,19 @@ export class Marketing extends Store {
   }
 
   /** An order with an optional coupon code. */
-  checkout(lines: CartLine[], who: string, code?: string): ShopOrder | string {
+  checkout(lines: CartLine[], who: string, code?: string, details?: Details): ShopOrder | string {
     const coupon = code ? this.coupon(code, who) : undefined;
     if (typeof coupon === 'string') return coupon;
-    const order = this.placeOrder(lines, who, coupon);
+    const order = this.placeOrder(lines, who, coupon, details);
     if (typeof order === 'string') return order;
     if (order.coupon) this.sql.exec('INSERT OR IGNORE INTO coupon_uses VALUES (?, ?, ?)', order.coupon, who, order.id);
     this.sql.exec('DELETE FROM carts WHERE who = ?', who);
     return order;
   }
 
-  // Reviews
-
-  /** Only someone whose order arrived may review a product, once. Sending it again changes it, and no stars deletes it. Returns the problem as text, or null. */
-  review(who: string, product: string, stars: number, text: string): string | null {
-    if (!this.mayReview(who, product)) return 'You can review a product after it was delivered to you.';
-    if (!this.allow('visit')) return 'Too many visitors right now. Please try later.';
-    if (!stars) this.sql.exec('DELETE FROM reviews WHERE product = ? AND who = ?', product, who);
-    else this.sql.exec('INSERT INTO reviews (product, who, stars, text, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (product, who) DO UPDATE SET stars = excluded.stars, text = excluded.text, at = excluded.at', product, who, stars, text, Date.now());
-    return null;
-  }
-
-  private mayReview = (who: string, product: string) => this.rows(`SELECT data FROM orders WHERE sample = 0 AND status = 'delivered'`)
-    .map((row) => JSON.parse(row.data as string) as ShopOrder).some((order) => order.customer === who && order.lines.some(({ id }) => id === product));
-
-  reviews(product: string, who: string) {
-    const list = this.rows('SELECT * FROM reviews WHERE product = ? AND hidden = 0 ORDER BY at DESC LIMIT 50', product)
-      .map((row) => ({ stars: row.stars as number, text: row.text as string, at: row.at as number, mine: row.who === who }));
-    return { list, average: list.length ? list.reduce((sum, { stars }) => sum + stars, 0) / list.length : 0, may: this.mayReview(who, product) };
-  }
-
-  allReviews() {
-    return this.rows('SELECT * FROM reviews ORDER BY at DESC LIMIT 100').map((row) => ({ id: row.id as number, product: row.product as string, name: productById(row.product as string)?.name ?? '', stars: row.stars as number, text: row.text as string, at: row.at as number, hidden: !!row.hidden }));
-  }
-
-  hideReview(id: number, hidden: boolean): void {
-    this.sql.exec('UPDATE reviews SET hidden = ? WHERE id = ?', hidden ? 1 : 0, id);
-  }
-
   // Customers
 
-  private everyone(): Person[] {
+  protected everyone(): Person[] {
     const orders = this.ordersSince(0);
     const samples = this.samplesOn() ? 1 : 0;
     this.addSampleVisits();
@@ -238,7 +209,7 @@ export class Marketing extends Store {
   async startCampaign({ group, percent, message, whatsapp, starts, days }: { group: Group; percent: number; message: string; whatsapp: boolean; starts?: number; days: number }): Promise<{ id: number } | string> {
     const wrong = messageProblem(message);
     if (wrong) return wrong;
-    if (whatsapp && !hasGateway(this.env)) return 'Connect WhatsApp first, or send the offer in the shop only.';
+    if (whatsapp && !this.shopPhone()) return 'Connect WhatsApp first, or send the offer in the shop only.';
     const { ready, most } = this.audience(group);
     if (!ready.length) return 'Nobody in this group can get an offer now. Everyone gets one offer a week at most.';
     if (percent > most) return `${percent}% is too much. More than ${most}% would leave you too little on one of the products.`;
@@ -318,58 +289,6 @@ export class Marketing extends Store {
 
   endCoupon(code: string): void {
     this.sql.exec('UPDATE coupons SET active = 0 WHERE code = ? AND campaign IS NULL', code);
-  }
-
-  // Ideas for stock and prices, with undo
-
-  ideas() {
-    return {
-      ideas: ideas(this.products(), this.sold()),
-      done: this.rows('SELECT * FROM changes ORDER BY id DESC LIMIT 20').map((row) => ({ id: row.id as number, at: row.at as number, kind: row.kind as Idea['kind'], name: productById(row.product as string)?.name ?? '', product: row.product as string, was: row.was as number, became: row.became as number, undone: !!row.undone })),
-    };
-  }
-
-  useIdea(kind: string, product: string): boolean {
-    const idea = ideas(this.products(), this.sold()).find((one) => one.kind === kind && one.product === product);
-    if (!idea) return false;
-    this.changeProduct(product, { [idea.kind]: idea.then });
-    this.sql.exec('INSERT INTO changes (at, kind, product, was, became) VALUES (?, ?, ?, ?, ?)', Date.now(), kind, product, idea.now, idea.then);
-    return true;
-  }
-
-  /** Returns the problem as text, or null. */
-  undo(id: number): string | null {
-    const change = this.rows('SELECT * FROM changes WHERE id = ? AND undone = 0', id)[0];
-    if (!change) return 'This change was undone already.';
-    const product = this.products().find((one) => one.id === change.product)!;
-    if (change.kind === 'price') {
-      if (product.price !== change.became) return 'The price was changed again after this. Please set it on the Products page.';
-      this.changeProduct(product.id, { price: change.was as number });
-    } else this.changeProduct(product.id, { stock: Math.max(0, product.stock - ((change.became as number) - (change.was as number))) }); // Pieces sold since then stay sold.
-    this.sql.exec('UPDATE changes SET undone = 1 WHERE id = ?', id);
-    return null;
-  }
-
-  // Money
-
-  money(days: number) {
-    const start = daysStart(days);
-    const orders = this.ordersSince(daysStart(days * 2));
-    const products = this.products();
-    const current = money(orders.filter(({ at }) => at >= start), products);
-    return { ...current, before: money(orders.filter(({ at }) => at < start), products).total };
-  }
-
-  health(days: number) {
-    const { total, before } = this.money(days);
-    const { totals: { now } } = this.overview(days);
-    const products = this.products().filter(({ hidden }) => !hidden);
-    const buyers = this.everyone().filter(({ orders }) => orders);
-    return health({
-      sales: total.sales, salesBefore: before.sales, delivered: now.delivered, ended: now.ended, profit: total.profit,
-      products: products.length, low: products.filter(({ stock }) => stock <= LOW_STOCK).length,
-      customers: buyers.length, returning: buyers.filter(({ orders }) => orders > 1).length,
-    });
   }
 
   // WhatsApp
@@ -466,30 +385,27 @@ export class Marketing extends Store {
   }
 
   private queue(phone: string, text: string, { campaign = null, who = null, image = null }: { campaign?: number | null; who?: string | null; image?: string | null } = {}): void {
-    if (!hasGateway(this.env)) return;
+    if (!this.shopPhone()) return;
     this.sql.exec(`INSERT INTO outbox (campaign, who, phone, text, image, status, due) VALUES (?, ?, ?, ?, ?, 'queued', ?)`, campaign, who, phone, text, image, Date.now());
   }
 
-  /** Sets the alarm for the next message or planned campaign. */
-  private async wake(): Promise<void> {
-    const now = Date.now();
+  /** When the next message or planned campaign is due. */
+  private nextMessage(): number | null {
     const at = (query: string) => this.rows(query)[0].at as number | null;
     const news = at(`SELECT MIN(due) AS at FROM outbox WHERE status = 'queued' AND campaign IS NULL`);
     const offer = at(`SELECT MIN(due) AS at FROM outbox WHERE status = 'queued' AND campaign IS NOT NULL`);
     const plan = at(`SELECT MIN(starts) AS at FROM campaigns WHERE status = 'planned'`);
     const times = [news, plan, offer && Math.max(offer, Number(this.get('next_offer') ?? 0))].filter((time) => time !== null);
-    if (times.length) await this.ctx.storage.setAlarm(Math.max(now, Math.min(...times)));
+    return times.length ? Math.min(...times) : null;
   }
 
   /** Sends one message at a time: news and replies first, then offers with a pause between them. */
-  override async alarm(): Promise<void> {
-    const now = Date.now();
+  private async sendNext(now: number): Promise<void> {
     for (const { id } of this.rows(`SELECT id FROM campaigns WHERE status = 'planned' AND starts <= ?`, now)) this.begin(id as number);
     // A message that was being sent when the server stopped may have arrived. It is not sent again.
     this.sql.exec(`UPDATE outbox SET status = 'failed' WHERE status = 'sending'`);
     const next = this.rows(`SELECT * FROM outbox WHERE status = 'queued' AND due <= ? AND (campaign IS NULL OR ? >= ?) ORDER BY campaign IS NOT NULL, id LIMIT 1`, now, now, Number(this.get('next_offer') ?? 0))[0];
     if (next) await this.deliver(next, now);
-    await this.wake();
   }
 
   private async deliver(message: Row, now: number): Promise<void> {

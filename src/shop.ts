@@ -6,7 +6,8 @@
  */
 
 import { DurableObject } from 'cloudflare:workers';
-import { priceCart, PRODUCTS, productById, type CartLine, type Product } from './catalogue.ts';
+import { priceCart, PRODUCTS, productById, setProducts, type CartLine, type Product } from './catalogue.ts';
+import type { Contact, Details } from './contacts.ts';
 import { istDate } from './dates.ts';
 import { couponOff } from './growth.ts';
 import type { Env } from './desk.ts';
@@ -32,6 +33,9 @@ CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, price INTEGER, was INT
 CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, at INTEGER, status TEXT, sample INTEGER, search TEXT, data TEXT);
 CREATE INDEX IF NOT EXISTS orders_at ON orders (at);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS own_products (id TEXT PRIMARY KEY, data TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS stock_moves (id INTEGER PRIMARY KEY, at INTEGER, product TEXT, change INTEGER, stock INTEGER, why TEXT);
+CREATE TABLE IF NOT EXISTS contacts (who TEXT PRIMARY KEY, name TEXT, email TEXT, phone TEXT, address TEXT, city TEXT, pincode TEXT, offers INTEGER, confirmed INTEGER, at INTEGER);
 `;
 
 /** Ready-made order lists. The text goes into SQL, so it never comes from a request. */
@@ -45,9 +49,15 @@ const VIEWS: Record<string, string> = {
 
 export interface ProductChange { price?: number; stock?: number; cost?: number; hidden?: boolean }
 export interface Discount { code: string; percent: number }
+/** `own` is set for a product that the merchant added. */
+export type LiveProduct = Product & { stock: number; cost: number; hidden: boolean; own?: boolean };
+/** Work that must be done at a certain time. `next` says when, or null for nothing to do. */
+export interface Job { next: () => number | null; run: (now: number) => Promise<void> | void }
 
 export class Store extends DurableObject<Env> {
   protected sql: SqlStorage;
+  /** Each part of the shop adds its own timed work. One alarm serves them all. */
+  protected jobs: Job[] = [];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -66,16 +76,22 @@ export class Store extends DurableObject<Env> {
 
   // Products
 
-  products(): (Product & { stock: number; cost: number; hidden: boolean })[] {
+  /** `own_products` holds what the merchant added, and new names or texts for our own products. */
+  products(): LiveProduct[] {
     const live = new Map(this.sql.exec('SELECT * FROM products').toArray().map((row) => [row.id as string, row]));
-    return PRODUCTS.map((product) => {
-      const row = live.get(product.id)!;
-      return { ...product, price: row.price as number, was: row.was as number, stock: row.stock as number, cost: row.cost as number, hidden: !!row.hidden };
+    const changed = this.sql.exec('SELECT data FROM own_products ORDER BY at').toArray().map((row) => JSON.parse(row.data as string) as Product);
+    setProducts(changed);
+    const added = changed.filter(({ id }) => !PRODUCTS.some((product) => product.id === id));
+    return [...PRODUCTS, ...added].map(({ id }) => {
+      const row = live.get(id)!;
+      return { ...productById(id)!, price: row.price as number, was: row.was as number, stock: row.stock as number, cost: row.cost as number, hidden: !!row.hidden, own: added.some((product) => product.id === id) || undefined };
     });
   }
 
   changeProduct(id: string, { price, stock, cost, hidden }: ProductChange): boolean {
-    if (!productById(id)) return false;
+    const old = this.products().find((product) => product.id === id);
+    if (!old) return false;
+    if (stock !== undefined && stock !== old.stock) this.noteStock(id, stock - old.stock, stock, 'merchant');
     if (price !== undefined) this.sql.exec('UPDATE products SET price = ?, was = MAX(was, ?) WHERE id = ?', price, price, id);
     if (stock !== undefined) this.sql.exec('UPDATE products SET stock = ? WHERE id = ?', stock, id);
     if (cost !== undefined) this.sql.exec('UPDATE products SET cost = ? WHERE id = ?', cost, id);
@@ -85,8 +101,8 @@ export class Store extends DurableObject<Env> {
 
   // Orders
 
-  /** Prices the order here, so a price sent by the browser is never used. Returns a problem as text. */
-  placeOrder(lines: CartLine[], who?: string, coupon?: Discount): ShopOrder | string {
+  /** Prices the order here, so a price sent by the browser is never used. Returns a problem as text. Without details it is a demo order. */
+  placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Details): ShopOrder | string {
     if (!this.allow('order')) return 'Too many orders this hour. Please try later.';
     const products = this.products().filter((product) => !product.hidden);
     const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0));
@@ -98,7 +114,8 @@ export class Store extends DurableObject<Env> {
     }
     const now = Date.now();
     const order: ShopOrder = {
-      id: `SH-${newCode()}`, at: now, name: 'Demo Customer', city: 'Mumbai', customer: who,
+      id: `SH-${newCode()}`, at: now, name: details?.name ?? 'Demo Customer', city: details?.city ?? 'Mumbai', customer: who,
+      to: details && { phone: details.phone, email: details.email, address: details.address, pincode: details.pincode },
       lines: items.map(({ product, qty }) => ({ id: product.id, qty, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
       status: 'new', chat: null, awb: null, history: [{ status: 'new', at: now }], sample: false,
     };
@@ -239,7 +256,61 @@ export class Store extends DurableObject<Env> {
     return true;
   }
 
+  // Contact details of shoppers
+
+  contact(who: string): Contact | null {
+    const row = this.sql.exec('SELECT * FROM contacts WHERE who = ?', who).toArray()[0];
+    return row ? readContact(row) : null;
+  }
+
+  contacts(): Contact[] {
+    return this.sql.exec('SELECT * FROM contacts ORDER BY at DESC').toArray().map(readContact);
+  }
+
+  /** A new email address has to be confirmed again. */
+  saveContact(who: string, { name, email, phone, address, city, pincode, offers }: Details): void {
+    const old = this.contact(who);
+    const confirmed = old?.email === email ? old.confirmed : null;
+    this.sql.exec('INSERT OR REPLACE INTO contacts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', who, name, email, phone, address, city, pincode, offers ? 1 : 0, confirmed, Date.now());
+  }
+
+  forgetContact(who: string): void {
+    this.sql.exec('DELETE FROM contacts WHERE who = ?', who);
+  }
+
+  // Timed work
+
+  /** A job that failed waits a minute, so it cannot run again and again. */
+  private held = new Map<Job, number>();
+  private due(job: Job): number | null {
+    const next = job.next();
+    return next === null ? null : Math.max(next, this.held.get(job) ?? 0);
+  }
+
+  /** Sets the alarm for the next job. Call it after adding work. */
+  protected async wake(): Promise<void> {
+    const times = this.jobs.map((job) => this.due(job)).filter((time) => time !== null);
+    if (times.length) await this.ctx.storage.setAlarm(Math.max(Date.now(), Math.min(...times)));
+  }
+
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    for (const job of this.jobs) {
+      const due = this.due(job);
+      if (due === null || due > now) continue;
+      try {
+        await job.run(now);
+      } catch (error) {
+        console.error('A timed job failed:', (error as Error).message);
+        this.held.set(job, now + 60_000);
+      }
+    }
+    await this.wake();
+  }
+
   // Storage helpers
+
+  protected rows = (query: string, ...values: SqlStorageValue[]) => this.sql.exec(query, ...values).toArray() as Row[];
 
   /** Every order since then, with the samples unless they are switched off. */
   protected ordersSince(at: number): ShopOrder[] {
@@ -282,7 +353,15 @@ export class Store extends DurableObject<Env> {
   }
 
   protected moveStock(order: ShopOrder, sign: 1 | -1): void {
-    for (const { id, qty } of order.lines) this.sql.exec('UPDATE products SET stock = MAX(0, stock + ?) WHERE id = ?', sign * qty, id);
+    for (const { id, qty } of order.lines) {
+      const row = this.sql.exec('UPDATE products SET stock = MAX(0, stock + ?) WHERE id = ? RETURNING stock', sign * qty, id).toArray()[0];
+      if (row) this.noteStock(id, sign * qty, row.stock as number, sign < 0 ? 'order' : 'back');
+    }
+  }
+
+  /** Writes down why the stock changed: an order, a parcel that came back, or the merchant. */
+  protected noteStock(product: string, change: number, stock: number, why: 'order' | 'back' | 'merchant'): void {
+    this.sql.exec('INSERT INTO stock_moves (at, product, change, stock, why) VALUES (?, ?, ?, ?, ?)', Date.now(), product, change, stock, why);
   }
 
   protected get(key: string): string | null {
@@ -293,6 +372,12 @@ export class Store extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
   }
 }
+
+export type Row = Record<string, SqlStorageValue>;
+const readContact = (row: Row): Contact => ({
+  who: row.who as string, name: row.name as string, email: row.email as string | null, phone: row.phone as string | null, address: row.address as string | null,
+  city: row.city as string, pincode: row.pincode as string | null, offers: !!row.offers, confirmed: row.confirmed as number | null, at: row.at as number,
+});
 
 /** Order numbers cannot be guessed, because they open the order's page. */
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';

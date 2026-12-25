@@ -30,8 +30,8 @@ const LANGUAGES = ['en', 'hinglish', 'hi', 'ta'] as const;
 
 const date = (at: number) => new Date(at).toISOString();
 
-/** An order without the customer's name. */
-export const showOrder = ({ chat, name, customer, notes = [], ...order }: ShopOrder & Row) => ({
+/** An order without the customer's name, address and contact details. */
+export const showOrder = ({ chat, name, customer, to, notes = [], ...order }: ShopOrder & Row) => ({
   ...order,
   notes: notes.map(({ text, at }: Row) => ({ text: maskPersonalData(text, name ?? ''), at: date(at) })),
   at: date(order.at),

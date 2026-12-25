@@ -2,6 +2,7 @@
 
 import { productById } from './catalogue.ts';
 import { GROUPS, type Group } from './growth.ts';
+import type { Words } from './http.ts';
 import { ROLES, type Role } from './roles.ts';
 
 const STATUS: Record<string, string> = { packed: 'Packed', shipped: 'Handed to the courier', delivered: 'Marked as delivered', returned: 'Took back', cancelled: 'Cancelled' };
@@ -9,8 +10,9 @@ const product = (id: unknown) => productById(String(id))?.name ?? 'a product';
 const group = (id: unknown) => GROUPS[id as Group]?.name ?? 'a group';
 
 /** Returns the text and the page it belongs to, or null for things nobody needs to read later. */
-export function describe(method: string, path: string, body: Record<string, unknown>): [string, string] | null {
+export function describe(method: string, path: string, body: Record<string, unknown>, more: Words = {}): [string, string] | null {
   const [area, id = '', what = ''] = path.slice(1).split('/').map(decodeURIComponent);
+  if (more[area]) return more[area]({ method, id, what, body });
   const orders = (count: number) => `${count} ${count === 1 ? 'order' : 'orders'}`;
   switch (area) {
     case 'orders': {

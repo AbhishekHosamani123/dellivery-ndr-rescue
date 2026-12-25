@@ -16,6 +16,10 @@ export interface Product {
   stock?: number;
   hidden?: boolean;
   about: string;
+  /** Plain facts that the shop's assistant and the product page use. */
+  colour?: string;
+  material?: string;
+  occasions?: string[];
 }
 
 export const PRODUCTS: Product[] = [
@@ -55,9 +59,25 @@ export const PRODUCTS: Product[] = [
   { id: 'black-watch', name: 'Black Marble Watch', kind: 'watch', group: 'accessories', gender: 'all', price: 1899, was: 3199, photos: 1, about: 'A marble-pattern dial on a black strap.' },
 ];
 
-export const productById = (id: string) => PRODUCTS.find((product) => product.id === id);
+/** Products the merchant added, and names or texts they changed. The server and the browser put them here after loading them. */
+const changed = new Map<string, Product>();
+export function setProducts(list: Product[]): void {
+  changed.clear();
+  for (const product of list) changed.set(product.id, product);
+}
+export const productById = (id: string) => changed.get(id) ?? PRODUCTS.find((product) => product.id === id);
+/** Every product, also the ones the merchant added. */
+export const allProducts = () => [...PRODUCTS.map(({ id }) => productById(id)!), ...[...changed.values()].filter(({ id }) => !PRODUCTS.some((product) => product.id === id))];
 
-export interface CartLine { id: string; qty: number }
+/** `size` is one of sizesOf(product), and is missing for products without sizes. */
+export interface CartLine { id: string; qty: number; size?: string }
+
+const LETTER_SIZES = ['S', 'M', 'L', 'XL', 'XXL'];
+const SIZES: Partial<Record<Kind, string[]>> = {
+  shirt: LETTER_SIZES, 't-shirt': LETTER_SIZES, jacket: LETTER_SIZES, dress: LETTER_SIZES,
+  jeans: ['28', '30', '32', '34', '36'], sneaker: ['6', '7', '8', '9', '10', '11'], 'formal-shoe': ['6', '7', '8', '9', '10', '11'],
+};
+export const sizesOf = ({ kind }: Pick<Product, 'kind'>): string[] => SIZES[kind] ?? [];
 
 export const MAX_QTY = 5;
 const COD_FEE = 15;

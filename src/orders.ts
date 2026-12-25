@@ -11,6 +11,8 @@ export interface ShopOrder {
   city: string;
   /** The visitor who ordered. Orders from before campaigns existed have none. */
   customer?: string;
+  /** Where to send it. Demo orders have none. Never show this to an AI app that may not see contact details. */
+  to?: { phone: string | null; email: string | null; address: string | null; pincode: string | null };
   lines: (CartLine & { price: number })[];
   subtotal: number;
   discount?: number;
