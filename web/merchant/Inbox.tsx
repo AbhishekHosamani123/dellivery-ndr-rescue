@@ -20,7 +20,7 @@ const dayOf = (at: number) => (date(at) === date(Date.now()) ? 'Today' : date(at
 export function Inbox({ argument: chosen }: { argument: string }) {
   const [view, setView] = useState('');
   const [search, setSearch] = useState('');
-  const { data, error, reload } = useLive<{ linked: boolean; counts: ChatCounts; chats: ChatRow[] }>(`ops/inbox?view=${view}&q=${encodeURIComponent(search)}`, 5);
+  const { data, error } = useLive<{ linked: boolean; counts: ChatCounts; chats: ChatRow[] }>(`ops/inbox?view=${view}&q=${encodeURIComponent(search)}`);
   if (!data) return <Loading error={error} />;
   const { linked, counts, chats } = data;
   const title = (
@@ -41,7 +41,7 @@ export function Inbox({ argument: chosen }: { argument: string }) {
           <ul>{chats.map((chat) => <Row key={chat.id} chat={chat} here={chat.id === chosen} />)}</ul>
           {!chats.length && <p className="empty">{search ? 'No chat has these words.' : view === 'unread' ? 'You have read everything.' : 'The AI answers in all chats.'}</p>}
         </div>
-        {chosen ? <Chat key={chosen} id={chosen} linked={linked} onChange={reload} /> : <div className="in-none"><Icon name="chat" /><b>Choose a chat</b><p>You can read along while the AI answers, or take over.</p></div>}
+        {chosen ? <Chat key={chosen} id={chosen} linked={linked} /> : <div className="in-none"><Icon name="chat" /><b>Choose a chat</b><p>You can read along while the AI answers, or take over.</p></div>}
       </section>
     </>
   );
@@ -59,16 +59,15 @@ function Row({ chat: { id, name, unread, person, out, last }, here }: { chat: Ch
   );
 }
 
-function Chat({ id, linked, onChange }: { id: string; linked: boolean; onChange: () => Promise<void> }) {
-  const { data: chat, error, reload } = useLive<ChatDetail>(`ops/inbox/${id}`, 5);
+function Chat({ id, linked }: { id: string; linked: boolean }) {
+  const { data: chat, error, reload } = useLive<ChatDetail>(`ops/inbox/${id}`);
   const mayWrite = useMe().can('POST', `/inbox/${id}/messages`);
   const thread = useRef<HTMLUListElement>(null);
   const atEnd = useRef(true);
-  const update = async () => { await Promise.all([reload(), onChange()]); };
   const unread = chat?.unread ?? 0;
   useEffect(() => {
-    if (unread && mayWrite) void api(`ops/inbox/${id}/read`, 'POST').then(update, () => {});
-  }, [unread]);
+    if (unread && mayWrite) api(`ops/inbox/${id}/read`, 'POST').catch(() => {});
+  }, [id, unread, mayWrite]);
   useLayoutEffect(() => { if (thread.current && atEnd.current) thread.current.scrollTop = thread.current.scrollHeight; }, [chat]);
   if (!chat) return <Loading error={error} />;
   const { name, phone, person, out, lines } = chat;
@@ -79,13 +78,13 @@ function Chat({ id, linked, onChange }: { id: string; linked: boolean; onChange:
         <Avatar name={name} />
         <div><h2>{name}</h2><small>{phone}</small></div>
         <Badge kind={person ? 'needs_ops' : 'open'}><Icon name={person ? 'user' : 'spark'} />{person ? 'A person answers' : 'The AI answers'}</Badge>
-        {mayWrite && <Do key={String(person)} className={person ? 'small' : 'small strong'} action={async () => { await api(`ops/inbox/${id}/person`, 'POST', { on: !person }); await update(); }} done={person ? 'The AI answers again.' : 'You answer now. The AI is quiet in this chat.'}>{person ? 'Give back to the AI' : 'Take over'}</Do>}
+        {mayWrite && <Do key={String(person)} className={person ? 'small' : 'small strong'} action={() => api(`ops/inbox/${id}/person`, 'POST', { on: !person })} done={person ? 'The AI answers again.' : 'You answer now. The AI is quiet in this chat.'}>{person ? 'Give back to the AI' : 'Take over'}</Do>}
       </header>
       <Customer id={id} />
       <ul className="in-thread" ref={thread} onScroll={({ currentTarget: box }) => { atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60; }}><Lines lines={lines} /></ul>
       {out ? <Note icon="close" title="This customer said STOP">You can write again when they send START.</Note>
         : !linked ? <Note tone="warn" icon="plug" title="WhatsApp is not linked"><a href="#/whatsapp">Link it</a> to write.</Note>
-          : mayWrite && <Write id={id} person={person} onSent={update} />}
+          : mayWrite && <Write id={id} person={person} onSent={() => setTimeout(reload, 3000)} />}
     </div>
   );
 }
@@ -113,7 +112,7 @@ function Line({ line: { by, text, at, tick } }: { line: ChatLine }) {
 }
 
 /** Enter sends, and Shift with Enter starts a new line. */
-function Write({ id, person, onSent }: { id: string; person: boolean; onSent: () => Promise<void> }) {
+function Write({ id, person, onSent }: { id: string; person: boolean; onSent: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const send = async (event?: FormEvent) => {
@@ -123,7 +122,7 @@ function Write({ id, person, onSent }: { id: string; person: boolean; onSent: ()
     try {
       await api(`ops/inbox/${id}/messages`, 'POST', { text });
       setText('');
-      await onSent();
+      onSent(); // The first tick comes a moment later.
     } catch (problem) {
       toast((problem as Error).message, true);
     }

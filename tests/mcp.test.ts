@@ -22,10 +22,10 @@ async function ask(canChange: boolean, method: string, params: object, answer: (
 describe('tools for AI apps', () => {
   it('shows only reading tools to an app that may only look', async () => {
     const { tools } = (await ask(false, 'tools/list', {})).result;
-    expect(tools.length).toBe(22);
+    expect(tools.length).toBe(24);
     expect(tools.every((tool: any) => tool.annotations.readOnlyHint)).toBe(true);
     const all = (await ask(true, 'tools/list', {})).result.tools;
-    expect(all.length).toBe(46);
+    expect(all.length).toBe(49);
     expect(all.filter((tool: any) => tool.annotations.destructiveHint).map((tool: any) => tool.name)).toEqual(expect.arrayContaining(['send_message', 'approve_campaign', 'move_orders']));
   });
   it('saves a campaign without starting it, and starts it only when it is approved', async () => {

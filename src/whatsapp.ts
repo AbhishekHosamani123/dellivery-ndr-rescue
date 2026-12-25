@@ -42,9 +42,9 @@ export async function send(env: Env, phone: string, text: string, picture?: stri
 
 /** What the WhatsApp Worker posts, checked again here. Null for anything else. */
 export function readIncoming(body: unknown): Incoming | null {
-  const { kind, id, phone, name, text, seen } = (body ?? {}) as Record<string, unknown>;
+  const { kind, id, phone, name, text, seen, removed } = (body ?? {}) as Record<string, unknown>;
   const number = typeof phone === 'string' && /^(\d{8,15})?$/.test(phone) ? phone : null;
-  if (kind === 'number' && number !== null) return { kind, phone: number };
+  if (kind === 'number' && number !== null) return { kind, phone: number, removed: removed === true };
   if (typeof id !== 'string' || !id) return null;
   if (kind === 'receipt' && (seen === 'delivered' || seen === 'read')) return { kind, id, seen };
   if (kind === 'message' && number && typeof name === 'string' && typeof text === 'string') return { kind, id, phone: number, name, text };

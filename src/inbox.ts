@@ -9,6 +9,8 @@ import { DAY, type Row } from './shop.ts';
 import type { Incoming } from './whatsapp.ts';
 
 const KEEP = 90 * DAY;
+/** The daily limit for offers in marketing.ts. */
+const OFFERS_A_DAY = 100;
 const LIST = 100;
 const LINES = 200;
 
@@ -18,10 +20,10 @@ CREATE INDEX IF NOT EXISTS chats_phone ON chats (phone, id);
 CREATE TABLE IF NOT EXISTS talks (phone TEXT PRIMARY KEY, id TEXT UNIQUE, name TEXT, person INTEGER DEFAULT 0, unread INTEGER DEFAULT 0, last INTEGER);
 `;
 /** The name from the last order is better than the one from WhatsApp. */
-const TALKS = `SELECT t.id, t.phone, COALESCE(k.name, NULLIF(t.name, ''), 'Customer') AS name, t.person, t.unread, t.last, COALESCE(s.out, 0) AS out, s.who FROM talks t LEFT JOIN subscribers s ON s.phone = t.phone LEFT JOIN contacts k ON k.who = s.who`;
+const TALKS = `SELECT t.id, t.rowid AS nth, t.phone, COALESCE(k.name, NULLIF(t.name, ''), 'Customer') AS name, t.person, t.unread, t.last, COALESCE(s.out, 0) AS out, s.who FROM talks t LEFT JOIN subscribers s ON s.phone = t.phone LEFT JOIN contacts k ON k.who = s.who`;
 const VIEWS: Record<string, string> = { unread: 't.unread > 0', person: 't.person = 1' };
 
-const chatOf = (row: Row): Chat => ({ id: row.id as string, name: row.name as string, phone: row.phone as string, person: !!row.person, out: !!row.out, unread: row.unread as number });
+const chatOf = (row: Row): Chat => ({ id: row.id as string, nth: row.nth as number, name: row.name as string, phone: row.phone as string, person: !!row.person, out: !!row.out, unread: row.unread as number });
 
 export class Inbox extends Marketing {
   private writer: Writer = 'ai';
@@ -59,6 +61,7 @@ export class Inbox extends Marketing {
     this.writer = person ? 'person' : 'ai';
     const done = super.say(phone, text);
     this.writer = 'ai';
+    this.tell();
     return done;
   }
 
@@ -76,8 +79,7 @@ export class Inbox extends Marketing {
 
   /** The customer said STOP somewhere else, for example in the rescue chat. It counts here too, also for a number that never wrote to us. */
   stopFor(phone: string): void {
-    const digits = phone.replace(/\D/g, '');
-    const number = digits.length === 10 ? `91${digits}` : digits;
+    const number = phone.replace(/\D/g, '').replace(/^0+/, '').replace(/^(?=\d{10}$)/, '91');
     this.sql.exec('INSERT INTO subscribers (phone, at, out) VALUES (?, ?, 1) ON CONFLICT (phone) DO UPDATE SET out = 1', number, Date.now());
     this.sql.exec(`UPDATE outbox SET status = 'skipped' WHERE phone = ? AND status = 'queued'`, number);
   }
@@ -103,9 +105,11 @@ export class Inbox extends Marketing {
       return answer;
     }
     this.note(phone, 'customer', text, { name });
-    const person = !!this.rows('SELECT person FROM talks WHERE phone = ?', phone)[0].person;
+    const [talk] = this.rows('SELECT id, person FROM talks WHERE phone = ?', phone);
+    const person = !!talk.person;
     const rescued = !!this.rescueOf(phone);
     const asks = !person && !rescued && !customer.out && wantsPerson(text);
+    this.tell({ title: asks ? 'A customer asks for a person on WhatsApp' : 'New WhatsApp message', detail: asks || person ? 'The AI does not answer this chat.' : undefined, link: `inbox/${talk.id}`, tone: asks || person ? 'warn' : undefined });
     if (rescued || (!asks && forAi(person, text))) {
       const rescue = await super.incoming(message);
       return rescue && { ...rescue, person };
@@ -149,7 +153,7 @@ export class Inbox extends Marketing {
     const [talk] = this.rows(`${TALKS} WHERE t.id = ?`, id);
     if (!talk) return null;
     const orders = this.ordersOf(talk.phone as string).slice(0, 4);
-    return { who: talk.who as string | null, orders: orders.map(({ id: order, at, status, total, lines }) => ({ id: order, at, status, total, items: lines.map((line) => productById(line.id)?.name).filter(Boolean).join(', ') })) };
+    return { who: talk.who as string | null, orders: orders.map(({ id: order, at, status, total, lines }) => ({ id: order, at, status, total, items: lines.map((line) => line.name ?? productById(line.id)?.name).join(', ') })) };
   }
 
   inboxRead(id: string): void {
@@ -162,6 +166,7 @@ export class Inbox extends Marketing {
     if (!talk) return null;
     const phone = talk.phone as string;
     if (!!talk.person !== person) this.handOver(phone, person, person ? 'A person answers now.' : 'The AI answers again.');
+    this.tell();
     return { phone, rescue: this.rescueOf(phone) };
   }
 
@@ -176,9 +181,21 @@ export class Inbox extends Marketing {
     return { phone, rescue };
   }
 
+  /** Offers go out in bulk, so their ticks wait until somebody looks again. */
+  override receipt(event: Extract<Incoming, { kind: 'receipt' }>): void {
+    super.receipt(event);
+    if (this.rows('SELECT 1 FROM outbox WHERE wa_id = ? AND campaign IS NULL AND id > (SELECT MAX(id) FROM outbox) - 50', event.id).length) this.tell();
+  }
+
+  /** The shop's number was linked, or its link has ended. */
+  numberChanged(phone: string, removed: boolean): void {
+    this.setShopPhone(phone);
+    this.tell(removed ? { title: 'WhatsApp is not linked any more', detail: 'Customers get no messages until you link it again.', link: 'whatsapp', tone: 'bad' } : null);
+  }
+
   /** Adds what went out in the last 24 hours. */
   override whatsappCounts() {
     const [day] = this.rows(`SELECT COUNT(*) AS sent, COALESCE(SUM(campaign IS NOT NULL), 0) AS offers, COALESCE(SUM(seen IS NOT NULL), 0) AS arrived, COALESCE(SUM(seen = 'read'), 0) AS "read" FROM (SELECT * FROM outbox ORDER BY id DESC LIMIT 500) WHERE status = 'sent' AND sent_at > ?`, Date.now() - DAY);
-    return { ...super.whatsappCounts(), day: day as unknown as { sent: number; offers: number; arrived: number; read: number } };
+    return { ...super.whatsappCounts(), day: { ...(day as unknown as { sent: number; offers: number; arrived: number; read: number }), limit: OFFERS_A_DAY } };
   }
 }

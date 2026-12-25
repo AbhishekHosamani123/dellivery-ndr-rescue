@@ -198,7 +198,7 @@ export class WhatsApp extends DurableObject<Env> implements WhatsAppMethods {
     const { phone = '' } = this.#link;
     this.#link = next(this.#link, step);
     this.ctx.storage.kv.put('removed', this.#link.state === 'logged_out');
-    if ((this.#link.phone ?? '') !== phone) this.#keep([{ kind: 'number', phone: this.#link.phone ?? '' }]);
+    if ((this.#link.phone ?? '') !== phone) this.#keep([{ kind: 'number', phone: this.#link.phone ?? '', removed: this.#link.state === 'logged_out' }]);
   }
 
   #closed(code: number) {

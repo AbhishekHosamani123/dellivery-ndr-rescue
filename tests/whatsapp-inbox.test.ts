@@ -109,6 +109,23 @@ describe('the inbox', () => {
     await shop.inboxWrite(id, 'Here I am.');
     expect(shop.inboxCounts()).toMatchObject({ person: 1, waiting: 0 });
   });
+  it('tells open dashboards what is new, without the name, the number or the words', async () => {
+    const { shop, write, id, told } = await open();
+    const titles = () => told.splice(0).map((news) => news?.title).filter(Boolean);
+    titles();
+    await write('Where is my order? Asha');
+    expect(JSON.stringify(told)).not.toMatch(/Asha|98000|order/);
+    expect(told.find((news) => news)).toEqual({ title: 'New WhatsApp message', link: `inbox/${id}` });
+    expect(told.at(-1)).toBeNull(); // The answer of the AI only makes the page load again.
+    titles();
+    await write('A person please');
+    expect(titles()).toEqual(['A customer asks for a person on WhatsApp']);
+    shop.numberChanged('', false);
+    expect(titles()).toEqual([]);
+    shop.numberChanged('', true);
+    expect(titles()).toEqual(['WhatsApp is not linked any more']);
+    expect(shop.shopPhone()).toBeNull();
+  });
   it('saves nothing from strangers, and a repeated message only once', async () => {
     const { shop, said, write } = await open();
     expect(await write('Hi, is this Ravi?', '919800000009')).toBeNull();
@@ -136,7 +153,7 @@ describe('the inbox', () => {
     expect(tick()).toBe('sent');
     shop.receipt({ kind: 'receipt', id: 'W1', seen: 'read' });
     expect(tick()).toBe('read');
-    expect(shop.whatsappCounts().day).toEqual({ sent: 0, offers: 0, arrived: 0, read: 0 }); // No time was written down.
+    expect(shop.whatsappCounts().day).toEqual({ sent: 0, offers: 0, arrived: 0, read: 0, limit: 100 }); // No time was written down.
   });
 });
 
@@ -151,7 +168,7 @@ describe('the rules of the inbox', () => {
     for (const text of ['please stop by', 'hello', '', 'SH-1']) expect([forAi(true, text), forAi(false, text)]).toEqual([false, true]);
   });
   it('hears when a customer wants a person', () => {
-    for (const text of ['Are you human?', 'I want to speak to someone', 'talk with the owner', 'CUSTOMER CARE number?', 'kisi se baat karni hai', 'मुझे किसी से बात करनी है']) expect(wantsPerson(text)).toBe(true);
+    for (const text of ['Are you human?', 'A person please.', 'agent', 'I want to speak to someone', 'talk with the owner', 'CUSTOMER CARE number?', 'kisi se baat karni hai', 'मुझे किसी से बात करनी है']) expect(wantsPerson(text)).toBe(true);
     for (const text of ['shirt for a tall person', 'Where is my order?', 'aadmi ke liye shirt', 'I want to talk about my order', '']) expect(wantsPerson(text)).toBe(false);
   });
   it('turns the state of a message into ticks', () => {

@@ -8,7 +8,7 @@ export type Writer = 'customer' | 'ai' | 'person' | 'news' | 'offer' | 'mark';
 export type Tick = 'waiting' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export interface ChatLine { id: number; at: number; by: Writer; text: string; tick?: Tick }
-export interface Chat { id: string; name: string; phone: string; /** A person answers, not the AI. */ person: boolean; /** They said STOP. */ out: boolean; unread: number }
+export interface Chat { id: string; /** For an AI that may not know the name: customer 1, 2 and so on. */ nth: number; name: string; phone: string; /** A person answers, not the AI. */ person: boolean; /** They said STOP. */ out: boolean; unread: number }
 export interface ChatRow extends Chat { last: Pick<ChatLine, 'at' | 'by' | 'text'> }
 export interface ChatDetail extends Chat { lines: ChatLine[] }
 export interface ChatCustomer { who: string | null; orders: { id: string; at: number; status: OrderStatus; total: number; items: string }[] }
@@ -27,7 +27,7 @@ export const forAi = (person: boolean, text: string) =>
 
 /** The customer does not want to talk to the AI. */
 export const wantsPerson = (text: string) =>
-  /\b(human|real person|customer (care|support)|(talk|speak|chat) (to|with) (a |an |the )?(person|someone|somebody|agent|owner|manager|staff)|insaan|(kisi|aadmi|malik) se baat)\b|इंसान|(किसी|आदमी|मालिक) से बात/iu.test(text);
+  /^(a |an )?(person|agent)( please)?\W*$|\b(human|real person|customer (care|support)|(talk|speak|chat) (to|with) (a |an |the )?(person|someone|somebody|agent|owner|manager|staff)|insaan|(kisi|aadmi|malik) se baat)\b|इंसान|(किसी|आदमी|मालिक) से बात/iu.test(text);
 
 /** What WhatsApp shows as ticks. */
 export function tickOf(status: string | null, seen: string | null): Tick {

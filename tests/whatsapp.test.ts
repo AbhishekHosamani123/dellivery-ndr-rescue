@@ -107,7 +107,7 @@ describe('the shop and its WhatsApp Worker', () => {
   });
   it('takes only what it knows', () => {
     const message = { kind: 'message', id: 'A1', phone: '919876543210', name: '', text: '' };
-    for (const good of [message, { kind: 'receipt', id: 'A1', seen: 'read' }, { kind: 'number', phone: '' }]) expect(readIncoming(good)).toEqual(good);
+    for (const good of [message, { kind: 'receipt', id: 'A1', seen: 'read' }, { kind: 'number', phone: '', removed: true }]) expect(readIncoming(good)).toEqual(good);
     for (const bad of [null, 'x', {}, { ...message, phone: '12' }, { ...message, phone: '' }, { ...message, id: '' }, { ...message, text: 5 }, { kind: 'receipt', id: 'A1', seen: 'sent' }, { kind: 'number', phone: '<b>' }]) expect(readIncoming(bad)).toBeNull();
   });
 });

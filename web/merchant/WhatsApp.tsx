@@ -16,7 +16,7 @@ interface Data extends Link {
   now?: number;
   subscribers: number;
   out: number;
-  day: { sent: number; offers: number; arrived: number; read: number };
+  day: { sent: number; offers: number; limit: number; arrived: number; read: number };
   messages: { id: number; offer: boolean; text: string; status: string; seen: string | null; at: number }[];
 }
 
@@ -45,13 +45,10 @@ const LIMITS: [IconName, string, string][] = [
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export function WhatsApp() {
-  const { data, error, reload } = useLive<Data>('ops/whatsapp?watch=1', 5);
-  const waiting = data?.state === 'connecting';
-  useEffect(() => { // Codes change, and a scan should show at once.
-    if (!waiting) return;
-    const timer = setInterval(() => document.hidden || reload(), 1500);
-    return () => clearInterval(timer);
-  }, [waiting, reload]);
+  const [seconds, setSeconds] = useState(60);
+  const { data, error } = useLive<Data>('ops/whatsapp?watch=1', seconds);
+  const waiting = data?.state === 'connecting' || data?.state === 'reconnecting';
+  useEffect(() => setSeconds(waiting ? 2 : 60), [waiting]); // Codes change, and a scan should show at once.
   if (!data) return <Loading error={error} />;
   const { state, phone, subscribers, out, day } = data;
   const [name, tone] = STATE[state];
@@ -60,11 +57,11 @@ export function WhatsApp() {
       <Hero icon="phone" title="WhatsApp" about="Order news, offers, a shopping helper and the rescue chat, from your own number." tiles={[
         { label: 'Your number', value: name, note: phone ? phoneText(phone) : 'Link it once with a QR code', tone },
         { label: 'People who joined', value: subscribers.toLocaleString('en-IN'), note: out ? `${out} said STOP` : 'They wrote to you first', href: '#/inbox' },
-        { label: 'Sent in 24 hours', value: day.sent.toLocaleString('en-IN'), note: `${day.offers} of them offers` },
+        { label: 'Sent in 24 hours', value: day.sent.toLocaleString('en-IN'), note: `${day.offers} of at most ${day.limit} offers` },
         { label: 'Read', value: day.sent ? `${Math.round((day.read / day.sent) * 100)}%` : '–', note: day.sent ? `${day.arrived} of ${day.sent} arrived` : 'Nothing sent in 24 hours' },
       ]}><a className="plain" href="#/inbox"><Icon name="chat" />Open the inbox</a></Hero>
       <div className="wa-top">
-        {phone ? <Linked link={data} reload={reload} /> : <Scan link={data} reload={reload} />}
+        {phone ? <Linked link={data} /> : <Scan link={data} />}
         <section className="panel wa-limits">
           <h2>Who gets messages, and how many</h2>
           <ul>{LIMITS.map(([icon, title, text]) => <li key={title}><Icon name={icon} /><div><b>{title}</b><small>{text}</small></div></li>)}</ul>
@@ -81,13 +78,13 @@ export function WhatsApp() {
 }
 
 /** The card with the code, and what to do on the phone. */
-function Scan({ link, reload }: { link: Data; reload: () => Promise<void> }) {
+function Scan({ link }: { link: Data }) {
   const [asking, setAsking] = useState(false);
   const isOwner = useMe().can('POST', '/whatsapp/connect');
   const { state, problem, scanned } = link;
   const start = async () => {
     setAsking(true);
-    try { await api('ops/whatsapp/connect', 'POST'); await reload(); } finally { setAsking(false); }
+    try { await api('ops/whatsapp/connect', 'POST'); } finally { setAsking(false); }
   };
   if (state === 'off') return <section className="panel wa-scan"><Note icon="plug" title="WhatsApp is not set up on this server yet, and everything else in the shop works." /></section>;
   const ready = state === 'connecting' && !scanned && !asking && link.qr;
@@ -110,7 +107,7 @@ function Scan({ link, reload }: { link: Data; reload: () => Promise<void> }) {
             </>}
           </div>}
         </div>
-        {ready && <Age key={link.madeAt} link={link}><Do className="small" action={start}><Icon name="spark" />New code</Do></Age>}
+        {ready && <Age link={link}><Do className="small" action={start}><Icon name="spark" />New code</Do></Age>}
         {!busy && problem && <p className="problem" role="alert">{problem}</p>}
       </div>
     </section>
@@ -126,12 +123,13 @@ function Code({ text, label }: { text: string; label?: string }) {
 
 /** How old the code is, and how long it can still be scanned. The clock of this computer can be wrong, so only the difference counts. */
 function Age({ link, children }: { link: Data; children: ReactNode }) {
-  const [shift] = useState(() => link.now! - Date.now());
-  const [now, setNow] = useState(link.now!);
+  const shift = useMemo(() => link.now! - Date.now(), [link]);
+  const [, count] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now() + shift), 1000);
+    const timer = setInterval(() => count((seconds) => seconds + 1), 1000);
     return () => clearInterval(timer);
-  }, [shift]);
+  }, []);
+  const now = Date.now() + shift;
   const age = Math.max(0, Math.round((now - link.madeAt!) / 1000));
   const left = Math.max(0, Math.round((link.until! - now) / 1000));
   return (
@@ -141,14 +139,13 @@ function Age({ link, children }: { link: Data; children: ReactNode }) {
   );
 }
 
-function Linked({ link, reload }: { link: Data; reload: () => Promise<void> }) {
+function Linked({ link }: { link: Data }) {
   const [ask, setAsk] = useState<'switch' | 'leave' | null>(null);
   const isOwner = useMe().can('POST', '/whatsapp/connect');
   const leave = async () => {
     await api('ops/whatsapp/disconnect', 'POST');
     if (ask === 'switch') await api('ops/whatsapp/connect', 'POST');
     setAsk(null);
-    await reload();
   };
   const online = link.state === 'connected';
   return (

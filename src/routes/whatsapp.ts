@@ -45,7 +45,7 @@ whatsapp.post('/whatsapp/test', async (c) => {
 
 async function take(env: Env, event: Incoming) {
   const store = shop(env);
-  if (event.kind === 'number') return store.setShopPhone(event.phone);
+  if (event.kind === 'number') return store.numberChanged(event.phone, event.removed);
   if (event.kind === 'receipt') return store.receipt(event);
   const rescue = await store.incoming(event);
   if (!rescue) return;

@@ -23,8 +23,8 @@ export type Sent = { id: string } | { problem: string; again: boolean };
 export type Incoming =
   | { kind: 'message'; id: string; phone: string; name: string; text: string }
   | { kind: 'receipt'; id: string; seen: 'delivered' | 'read' }
-  /** The linked number has changed. Empty when the phone removed the shop. */
-  | { kind: 'number'; phone: string };
+  /** The linked number has changed. Without a number, `removed` says that the phone did it and not the shop. */
+  | { kind: 'number'; phone: string; removed: boolean };
 
 /** The methods of the one object in the WhatsApp Worker. */
 export interface WhatsAppMethods {

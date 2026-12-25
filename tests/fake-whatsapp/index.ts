@@ -1,30 +1,17 @@
 /**
  * Stands in for the WhatsApp Worker in tests: the same names and methods, and never any contact with WhatsApp.
- *
- * A test plays the phones through a small door. It is on the address of the shop, with one extra header:
- *   fetch(BASE + '/scan', { method: 'POST', headers: { 'MF-Route-Override': 'dellivery-ndr-rescue-whatsapp' }, body: '{}' })
- *
- *   /scan    { phone, name }        the merchant scans the code
- *   /write   { phone, name, text }  a customer writes to the shop
- *   /seen    { id, seen }           ticks: "delivered" or "read". Without `id`, for every message so far
- *   /sent                           what the shop has sent: [{ id, phone, text, picture, at }]
- *   /lose, /remove, /expire         the connection breaks, the phone removes the shop, nobody scans
- *   /refuse  { times }              WhatsApp does not take the next messages
+ * The other methods play the phones. A test script calls them through `phones.ts`.
  */
 
 import { DurableObject } from 'cloudflare:workers';
 import type { Incoming, Link, Sent, WhatsAppMethods } from '../../src/link.ts';
 import { next, SCAN_TIME, type Step } from '../../whatsapp/src/state.ts';
 
-interface Env {
-  WHATSAPP: DurableObjectNamespace<WhatsApp>;
-}
-
-interface Play { phone?: string; name?: string; text?: string; id?: string; seen?: 'delivered' | 'read'; times?: number }
-
 const RENEW = 20_000;
 
-export class WhatsApp extends DurableObject<Env> implements WhatsAppMethods {
+export interface SentMessage { id: string; phone: string; text: string; picture: string | null; at: number }
+
+export class WhatsApp extends DurableObject implements WhatsAppMethods {
   #kv = this.ctx.storage.kv;
 
   get #link(): Link {
@@ -69,46 +56,65 @@ export class WhatsApp extends DurableObject<Env> implements WhatsAppMethods {
       this.#kv.put('refuse', refuse - 1);
       return { problem: 'WhatsApp did not take the message (test).', again: false };
     }
-    const sent = this.#sent;
+    const sent = await this.sent();
     const id = `TEST-${Date.now()}-${sent.length}`;
     this.#kv.put('sent', [...sent, { id, phone, text, picture: picture ?? null, at: Date.now() }].slice(-200));
     return { id };
   }
 
-  get #sent(): { id: string; phone: string; text: string; picture: string | null; at: number }[] {
-    return this.#kv.get('sent') ?? [];
+  // The phones
+
+  /** The merchant scans the code. */
+  async scan(phone = '919000000001', name = 'Test shop'): Promise<void> {
+    this.#kv.put('name', name);
+    await this.#phone({ type: 'open', phone });
   }
 
-  async #post(event: Incoming) {
-    const { status } = await fetch(`${this.#kv.get('site')}/api/webhooks/whatsapp`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-webhook-key': this.#kv.get<string>('key') ?? '' }, body: JSON.stringify(event) });
-    return status;
+  /** The merchant removes the shop on the phone. */
+  async remove(): Promise<void> {
+    await this.#phone({ type: 'closed', code: 401 });
   }
 
-  /** The other side of the door. */
-  async play(what: string, { phone = '919000000001', name = 'Test shop', text = '', id, seen = 'read', times = 1 }: Play) {
-    switch (what) {
-      case 'sent': return this.#sent;
-      case 'refuse': return this.#kv.put('refuse', times);
-      case 'write': return this.#post({ kind: 'message', id: `CUSTOMER-${crypto.randomUUID()}`, phone, name, text });
-      case 'seen': return Promise.all(this.#sent.filter((one) => !id || one.id === id).map((one) => this.#post({ kind: 'receipt', id: one.id, seen })));
-      case 'scan':
-        this.#kv.put('name', name);
-        this.#step({ type: 'open', phone });
-        break;
-      case 'lose': this.#step({ type: 'closed', code: 428 }); break;
-      case 'remove': this.#step({ type: 'closed', code: 401 }); break;
-      case 'expire': this.#step({ type: 'closed', code: 408 }); break;
-      default: throw new Error(`Nothing here: ${what}`);
-    }
-    await this.#post({ kind: 'number', phone: this.#link.phone ?? '' });
-    return this.#link;
+  /** The connection breaks. */
+  async lose(): Promise<void> {
+    await this.#phone({ type: 'closed', code: 428 });
+  }
+
+  /** Nobody scans the code in time. */
+  async expire(): Promise<void> {
+    await this.#phone({ type: 'closed', code: 408 });
+  }
+
+  /** A customer writes to the shop. */
+  async write(phone: string, text: string, name = 'Test customer'): Promise<void> {
+    await this.#post({ kind: 'message', id: `CUSTOMER-${crypto.randomUUID()}`, phone, name, text });
+  }
+
+  /** What the shop has sent, oldest first. */
+  async sent(): Promise<SentMessage[]> {
+    return this.#kv.get<SentMessage[]>('sent') ?? [];
+  }
+
+  /** The ticks for one message, or for all so far. */
+  async seen(seen: 'delivered' | 'read' = 'read', id?: string): Promise<void> {
+    for (const one of await this.sent()) if (!id || one.id === id) await this.#post({ kind: 'receipt', id: one.id, seen });
+  }
+
+  /** WhatsApp does not take the next messages. */
+  async refuse(times = 1): Promise<void> {
+    this.#kv.put('refuse', times);
+  }
+
+  async #phone(step: Step) {
+    this.#step(step);
+    await this.#post({ kind: 'number', phone: this.#link.phone ?? '', removed: this.#link.state === 'logged_out' });
+  }
+
+  async #post(event: Incoming): Promise<void> {
+    const headers = { 'content-type': 'application/json', 'x-webhook-key': this.#kv.get<string>('key') ?? '' };
+    const { ok, status } = await fetch(`${this.#kv.get('site')}/api/webhooks/whatsapp`, { method: 'POST', headers, body: JSON.stringify(event) });
+    if (!ok) throw new Error(`The shop answered ${status}.`);
   }
 }
 
-export default {
-  async fetch(request, { WHATSAPP }) {
-    const body = await request.json<Play>().catch(() => ({}));
-    const result = await WHATSAPP.get(WHATSAPP.idFromName('shop')).play(new URL(request.url).pathname.slice(1), body);
-    return Response.json(result ?? { ok: true });
-  },
-} satisfies ExportedHandler<Env>;
+export default { fetch: () => new Response(null, { status: 404 }) } satisfies ExportedHandler;
