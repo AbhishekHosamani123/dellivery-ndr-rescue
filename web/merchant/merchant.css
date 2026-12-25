@@ -261,16 +261,6 @@ button.kpi[aria-pressed='true'] > span:first-child { color: var(--accent); }
 .builder label, .builder > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
 .builder select { font-weight: 500; max-width: 190px; }
 .builder .plain { margin-left: auto; }
-.health { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: center; margin-bottom: 12px; }
-.health > div { position: relative; display: flex; align-items: center; gap: 14px; font-weight: 600; }
-.health svg { width: 76px; transform: rotate(-90deg); }
-.health circle { fill: none; stroke: #eef0f3; stroke-width: 9; }
-.health circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray var(--slow) var(--smooth); }
-.health > div b { position: absolute; width: 76px; text-align: center; font: 600 20px var(--head); }
-.health small { display: block; font-weight: 400; }
-.health ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 18px; }
-.health li { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-content: start; }
-.health li > i, .health li small { grid-column: 1 / -1; }
 .rows li { display: flex; align-items: center; gap: 11px; padding: 8px 0; border-top: 1px solid var(--edge); }
 .rows li:first-child { border-top: 0; }
 .rows span:not(.badge) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
