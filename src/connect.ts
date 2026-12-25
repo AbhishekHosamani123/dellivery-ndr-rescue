@@ -1,4 +1,4 @@
-/** Lets AI apps such as ChatGPT, Claude and Gemini log in with OAuth. The merchant approves each app with the dashboard password. */
+/** Lets AI apps such as ChatGPT, Claude and Gemini log in with OAuth. The merchant approves each app with the dashboard password. The demo needs none. */
 
 import { AuthorizationError, CimdFetchError, OAuthProvider, type ConsentDescription, type OAuthResourceContext } from '@cloudflare/workers-oauth-provider';
 import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
@@ -62,6 +62,10 @@ const page = (content: unknown) => html`<!doctype html>
   button { flex: 1; min-height: 44px; font: inherit; font-weight: 600; border: 1px solid #cfd9e6; border-radius: 10px; background: #fff; color: inherit; cursor: pointer; }
   button.main { background: #4b3f9e; border-color: #4b3f9e; color: #fff; }
   :focus-visible { outline: 3px solid #4b3f9e; outline-offset: 2px; }
+  .demo { padding: 12px; background: #eeecf8; border-radius: 10px; color: #3a3180; }
+  details { padding-top: 14px; border-top: 1px solid #e3e6ea; }
+  summary { color: #5b6b82; cursor: pointer; }
+  details form { margin-top: 14px; }
   .problem { color: #b42318; }
   .warning { padding: 12px; background: #fff6e5; border-radius: 10px; color: #8a5300; }
 </style>
@@ -69,26 +73,39 @@ const page = (content: unknown) => html`<!doctype html>
 </html>`;
 
 const demoIsOpen = (env: Env) => env.SHOP.get(env.SHOP.idFromName('main')).guests();
-const askMerchant = (app: ConsentDescription, handle: string, problem: string, demo: boolean) => page(html`
-  <h1>Connect ${app.clientName} to your shop?</h1>
-  <p>${app.clientDomain ? html`This app is published by <b>${app.clientDomain}</b>.` : 'This app gave its own name, so we could not check it.'} Access goes to <b>${app.redirectHost}</b>.</p>
-  ${app.redirectIsLoopback ? html`<p class="warning">This is an app on your computer. Go on only if you just started connecting it yourself.</p>` : ''}
-  <form method="post">
+
+const accessChoice = (handle: string, change: boolean) => html`
     <input type="hidden" name="handle" value="${handle}">
     <fieldset>
       <legend>What may it do?</legend>
-      <label class="choice"><input type="radio" name="access" value="view" checked><span>Only look<small>Sales, orders, products and customer chats. Names, phone numbers and addresses stay hidden.</small></span></label>
-      <label class="choice"><input type="radio" name="access" value="change"><span>Look and make changes<small>Also update orders, prices and stock, start campaigns, and message customers. Your role still limits it.</small></span></label>
-    </fieldset>
+      <label class="choice"><input type="radio" name="access" value="view" ${change ? '' : 'checked'}><span>Only look<small>Sales, orders, products and customer chats. Names, phone numbers and addresses stay hidden.</small></span></label>
+      <label class="choice"><input type="radio" name="access" value="change" ${change ? 'checked' : ''}><span>Look and make changes<small>Also update orders, prices and stock, and start campaigns. Your role still limits it.</small></span></label>
+    </fieldset>`;
+
+const loginForm = (handle: string, problem: string) => html`
+  <form method="post">
+    ${accessChoice(handle, false)}
     <fieldset>
       <legend>Contact details of customers</legend>
       <label class="choice"><input type="checkbox" name="contacts"><span>It may read them<small>Names, phone numbers, email and home addresses, for example for a contact list. Only the owner and managers can allow this. Each time is written in your activity log.</small></span></label>
     </fieldset>
-    <label class="password">Dashboard password or your login code<input type="password" name="password" autocomplete="current-password" autofocus></label>
+    <label class="password">Dashboard password or your login code<input type="password" name="password" autocomplete="current-password"></label>
     ${problem ? html`<p class="problem" role="alert">${problem}</p>` : ''}
     <div class="buttons"><button class="main" name="decision" value="allow">Connect</button><button name="decision" value="deny">Cancel</button></div>
-    ${demo ? html`<button name="decision" value="demo">Connect to the demo, without a password</button>` : ''}
+  </form>`;
+
+/** The demo asks for no password. The owner's login has a form of its own, so that Enter or a password filled in by the browser never mixes the two up. */
+const askMerchant = (app: ConsentDescription, handle: string, problem: string, demo: boolean) => page(html`
+  <h1>Connect ${app.clientName} to ${demo ? 'the demo shop' : 'your shop'}?</h1>
+  <p>${app.clientDomain ? html`This app is published by <b>${app.clientDomain}</b>.` : 'This app gave its own name, so we could not check it.'} Access goes to <b>${app.redirectHost}</b>.</p>
+  ${app.redirectIsLoopback ? html`<p class="warning">This is an app on your computer. Go on only if you just started connecting it yourself.</p>` : ''}
+  ${demo ? html`
+  <form method="post">
+    ${accessChoice(handle, true)}
+    <p class="demo"><b>This is a demo. No password is needed.</b> Just press Connect.</p>
+    <div class="buttons"><button class="main" name="decision" value="demo">Connect</button><button name="decision" value="deny">Cancel</button></div>
   </form>
+  <details ${problem ? 'open' : ''}><summary>I am the owner or on the team</summary>${loginForm(handle, problem)}</details>` : loginForm(handle, problem)}
   <p>You can disconnect it at any time in the dashboard, under AI apps.</p>`);
 
 export const authorize = new Hono<{ Bindings: Env }>();

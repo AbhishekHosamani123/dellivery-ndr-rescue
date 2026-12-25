@@ -69,7 +69,7 @@ Only people who asked for news get a message: those who wrote to the shop on Wha
 
 The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **MCP** at the top of the dashboard has the steps for each app, and shows when it is connected.
 
-1. The app opens a login page of the shop. Press **Connect to the demo, without a password**, or enter the dashboard password or your own login code.
+1. The app opens a login page of the shop. For the demo, press **Connect**: no password is needed. The owner and the team open **I am the owner or on the team** and log in there.
 2. Choose **Only look** (48 tools) or **Look and make changes** (88 tools), and whether it may read contact details.
 3. Ask, for example, "Give me an in-depth report of the last 30 days", "Which orders should I pack today?", "Create a campaign for people who left a cart", or "Give me the contact details of my best customers as a table".
 
