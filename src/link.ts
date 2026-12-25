@@ -1,4 +1,36 @@
-/** How the shop's WhatsApp is doing. Shared by the server and the dashboard. */
+/** What the shop and its WhatsApp Worker (`whatsapp/`) say to each other. Plain data, also used by the dashboard. */
 
-export type LinkState = 'off' | 'sleeping' | 'refused' | 'disconnected' | 'connecting' | 'connected';
-export interface Link { state: LinkState; phone?: string; qr?: string; pairingCode?: string }
+/** `off`: the WhatsApp Worker is not there. */
+export type LinkState = 'off' | 'disconnected' | 'connecting' | 'expired' | 'connected' | 'reconnecting' | 'logged_out';
+
+export interface Link {
+  state: LinkState;
+  /** The newest code, as the text inside the QR picture, and when WhatsApp made it. */
+  qr?: string;
+  madeAt?: number;
+  /** When this try ends if nobody scans the code. */
+  until?: number;
+  /** The phone has scanned the code, and WhatsApp is finishing. */
+  scanned?: boolean;
+  phone?: string;
+  name?: string;
+  problem?: string;
+}
+
+/** `again`: it was surely not sent, so another try is safe. */
+export type Sent = { id: string } | { problem: string; again: boolean };
+
+export type Incoming =
+  | { kind: 'message'; id: string; phone: string; name: string; text: string }
+  | { kind: 'receipt'; id: string; seen: 'delivered' | 'read' }
+  /** The linked number has changed. Empty when the phone removed the shop. */
+  | { kind: 'number'; phone: string };
+
+/** The methods of the one object in the WhatsApp Worker. */
+export interface WhatsAppMethods {
+  /** `watched`: somebody has the page open, so stay online. */
+  status(watched?: boolean): Promise<Link>;
+  link(site: string, key: string): Promise<Link>;
+  unlink(): Promise<Link>;
+  send(phone: string, text: string, picture?: string | null): Promise<Sent>;
+}

@@ -391,7 +391,7 @@ export class Marketing extends Mail {
     this.sql.exec(`UPDATE outbox SET seen = ? WHERE wa_id = ? AND COALESCE(seen, '') != 'read'`, seen, id);
   }
 
-  private queue(phone: string, text: string, { campaign = null, who = null, image = null }: { campaign?: number | null; who?: string | null; image?: string | null } = {}): void {
+  protected queue(phone: string, text: string, { campaign = null, who = null, image = null }: { campaign?: number | null; who?: string | null; image?: string | null } = {}): void {
     if (!this.shopPhone()) return;
     this.sql.exec(`INSERT INTO outbox (campaign, who, phone, text, image, status, due) VALUES (?, ?, ?, ?, ?, 'queued', ?)`, campaign, who, phone, text, image, Date.now());
   }

@@ -4,36 +4,37 @@ import { Hono } from 'hono';
 import type { Env } from '../desk.ts';
 import { sha256 } from '../hash.ts';
 import { deskOf, shop, type App, type Ops, type Words } from '../http.ts';
-import { connect, disconnect, linkStatus, readWebhook, send, webhookKey } from '../whatsapp.ts';
+import type { Link } from '../link.ts';
+import type { Actor } from '../roles.ts';
+import { linkStatus, readIncoming, send, startLink, unlink, webhookKey, type Incoming } from '../whatsapp.ts';
 
 export const whatsapp = new Hono<Ops>();
 export const whatsappPublic = new Hono<App>();
 
-/** Shoppers see the number only while WhatsApp is connected. */
-async function withCounts(env: Env, link: Awaited<ReturnType<typeof linkStatus>>) {
+/** Whoever scans the code gets the shop's WhatsApp. So only the owner sees it, and never an AI app. */
+async function page(env: Env, link: Link, { role, app }: Actor) {
   const store = shop(env);
-  if (link.state === 'connected' || link.state === 'disconnected' || link.state === 'off') await store.setShopPhone(link.phone ?? '');
-  return { ...link, ...(await store.whatsappCounts()) };
+  await store.setShopPhone(link.phone ?? ''); // Shoppers see the number only while it is linked.
+  const counts = await store.whatsappCounts();
+  if (!link.qr) return { ...link, ...counts };
+  return { ...link, ...counts, now: Date.now(), qr: role === 'owner' && !app ? link.qr : undefined }; // The page counts the age of the code with our clock.
 }
 
-whatsapp.get('/whatsapp', async (c) => c.json(await withCounts(c.env, await linkStatus(c.env))));
+/** The open page asks with `?watch=1`, which keeps WhatsApp online. */
+whatsapp.get('/whatsapp', async (c) => c.json(await page(c.env, await linkStatus(c.env, !!c.req.query('watch')), c.get('actor'))));
 
 whatsapp.post('/whatsapp/connect', async (c) => {
   const site = new URL(c.req.url).origin;
   await shop(c.env).setSite(site);
-  return c.json(await withCounts(c.env, await connect(c.env, site)));
+  return c.json(await page(c.env, await startLink(c.env, site), c.get('actor')));
 });
 
-whatsapp.post('/whatsapp/disconnect', async (c) => {
-  await disconnect(c.env);
-  await shop(c.env).setShopPhone('');
-  return c.json({ ok: true });
-});
+whatsapp.post('/whatsapp/disconnect', async (c) => c.json(await page(c.env, await unlink(c.env), c.get('actor'))));
 
 /** A test goes only to the shop's own number, so nobody can use the shop to write to strangers. */
 whatsapp.post('/whatsapp/test', async (c) => {
-  const { state, phone } = await linkStatus(c.env);
-  if (state !== 'connected' || !phone) return c.json({ error: 'WhatsApp is not connected.' }, 409);
+  const { phone } = await linkStatus(c.env);
+  if (!phone) return c.json({ error: 'WhatsApp is not connected.' }, 409);
   try {
     await send(c.env, phone, 'This is a test from your Shopi dashboard. WhatsApp works.');
     return c.json({ ok: true });
@@ -42,20 +43,24 @@ whatsapp.post('/whatsapp/test', async (c) => {
   }
 });
 
+async function take(env: Env, event: Incoming) {
+  const store = shop(env);
+  if (event.kind === 'number') return store.setShopPhone(event.phone);
+  if (event.kind === 'receipt') return store.receipt(event);
+  const rescue = await store.incoming(event);
+  if (!rescue) return;
+  const desk = deskOf(env, rescue.chat);
+  await desk.linkWhatsapp(rescue.chat, event.phone);
+  if (rescue.person) await desk.control(rescue.chat, 'human');
+  if (!rescue.link) await desk.receive(rescue.chat, event.text || '(not a text message)'); // The replies go out through the linked number.
+}
+
+/** The WhatsApp Worker posts here, and sends an event again until it gets a yes. */
 whatsappPublic.post('/api/webhooks/whatsapp', async (c) => {
   const [given, wanted] = await Promise.all([sha256(c.req.header('x-webhook-key') ?? ''), webhookKey(c.env).then(sha256)]);
   if (given !== wanted) return c.json({ error: 'Wrong key.' }, 401);
-  const store = shop(c.env);
-  for (const one of readWebhook(await c.req.json().catch(() => null))) {
-    if (one.kind === 'receipt') await store.receipt(one);
-    else {
-      const rescue = await store.incoming(one);
-      if (!rescue) continue;
-      const desk = deskOf(c.env, rescue.chat);
-      await desk.linkWhatsapp(rescue.chat, one.phone);
-      if (!rescue.link) await desk.receive(rescue.chat, one.text || '(not a text message)'); // The replies go out through the linked number.
-    }
-  }
+  const event = readIncoming(await c.req.json().catch(() => null));
+  if (event) await take(c.env, event);
   return c.json({ ok: true });
 });
 

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const REFRESH_MS = 5000;
 export const LOGGED_OUT = 'logged-out';
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -17,8 +16,8 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   return data;
 }
 
-/** Loads `path` now and every few seconds. While a new path loads, the old data stays on screen. */
-export function useLive<T>(path: string | null) {
+/** Loads `path` now and again every `seconds`. While a new path loads, the old data stays on screen. */
+export function useLive<T>(path: string | null, seconds = 60) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState('');
   const latest = useRef(path);
@@ -37,8 +36,8 @@ export function useLive<T>(path: string | null) {
   }, []);
   useEffect(() => {
     load();
-    const timer = setInterval(() => document.hidden || load(), REFRESH_MS);
+    const timer = setInterval(() => document.hidden || load(), seconds * 1000);
     return () => clearInterval(timer);
-  }, [path, load]);
+  }, [path, load, seconds]);
   return { data, error, reload: load };
 }

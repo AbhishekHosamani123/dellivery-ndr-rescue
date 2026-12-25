@@ -14,6 +14,7 @@ import {
 import { askModel, USD_PER_TOKEN } from './llm.ts';
 import { savedText } from './replies.ts';
 import { sha256 } from './hash.ts';
+import type { WhatsAppMethods } from './link.ts';
 import type { Shop } from './team.ts';
 import { RateLimiter, TmsClient, TmsRefused, TmsUnavailable, type NdrEvent, type Write } from './tms.ts';
 import { readWithRules, type Llm } from './understand.ts';
@@ -28,9 +29,8 @@ export interface Env {
   REMINDER_MINUTES: string;
   CONSOLE_PASSWORD: string;
   SESSION_SECRET: string;
-  /** The WhatsApp gateway. Without these two, everything works except WhatsApp. */
-  EVOLUTION_API_URL?: string;
-  EVOLUTION_API_KEY?: string;
+  /** The object in the WhatsApp Worker (`whatsapp/`). Without that Worker, everything works except WhatsApp. */
+  WHATSAPP: DurableObjectNamespace<WhatsAppMethods & Rpc.DurableObjectBranded>;
   LOGIN_LIMIT: RateLimit;
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: OAuthHelpers;
@@ -163,7 +163,7 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO phones VALUES (?, ?)', id, phone);
     const messages = this.messages(id);
     const unanswered = messages.slice(messages.findLastIndex(({ sender }) => sender === 'customer') + 1);
-    for (const { text } of unanswered) this.ctx.waitUntil(this.whatsapp.say(phone, text));
+    for (const { text, sender } of unanswered) this.ctx.waitUntil(this.whatsapp.say(phone, text, sender === 'ops'));
   }
 
   /** Handles one customer message. Returns our replies once every TMS write has finished. */
@@ -561,7 +561,7 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT INTO messages (conversation_id, sender, text, at) VALUES (?, ?, ?, ?)', id, sender, text, now);
     this.sql.exec('UPDATE conversations SET updated_at = ? WHERE id = ?', now, id);
     const phone = sender !== 'customer' && (this.first('SELECT phone FROM phones WHERE conversation_id = ?', id)?.phone as string | undefined);
-    if (phone) this.ctx.waitUntil(this.whatsapp.say(phone, text));
+    if (phone) this.ctx.waitUntil(this.whatsapp.say(phone, text, sender === 'ops'));
     return this.first('SELECT MAX(id) AS id FROM messages WHERE conversation_id = ?', id)!.id as number;
   }
 
