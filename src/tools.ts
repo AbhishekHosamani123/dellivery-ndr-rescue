@@ -3,6 +3,7 @@
  * dashboard through `routes/ask.ts`. Each tool calls the same route as the dashboard, so the same checks apply.
  */
 
+import { automationTools } from './tools/automation.ts';
 import { businessTools } from './tools/business.ts';
 import { customerTools } from './tools/customers.ts';
 import { toolbox, type Call, type Tool } from './tools/kit.ts';
@@ -18,5 +19,6 @@ export function toolsFor(call: Call, contacts = false): Tool[] {
   orderTools(box, contacts);
   productTools(box);
   customerTools(box);
+  automationTools(box);
   return box.tools;
 }

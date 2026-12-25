@@ -372,7 +372,7 @@ export class Automations extends FestivalPlans {
   async draftRule(text: string): Promise<(Draft & { by: 'ai' | 'words' }) | string> {
     if (!this.allow('advice')) return 'Too many questions in this hour. Please try later, or choose a rule below.';
     const products = this.products();
-    const draft = await askModel(this.env.AI, rulePrompt(products), maskContacts(text), 200).then((answer) => readDraft(answer.text, products)).catch(() => null);
+    const draft = await askModel(this.env, rulePrompt(products), maskContacts(text), 200).then((answer) => readDraft(answer.text, products)).catch(() => null);
     return draft ? { ...draft, by: 'ai' } : { ...guessDraft(text, products), by: 'words' };
   }
 

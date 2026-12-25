@@ -2,7 +2,6 @@
 
 import { ALERTS, type Alert, type AlertKind, type Tone } from './alerts.ts';
 import type { Watched, Watchlist } from './automation-views.ts';
-import { productById } from './catalogue.ts';
 import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
 import { GROUPS } from './growth.ts';
@@ -42,6 +41,8 @@ export class Alerting extends Team {
     if (open) this.sql.exec('UPDATE alerts SET at = ?, title = ?, detail = ?, link = ?, tone = ? WHERE id = ?', now, title, detail, link, tone, open.id);
     else this.sql.exec('INSERT INTO alerts (key, kind, since, at, title, detail, link, tone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', key, kind, now, now, title, detail, link, tone);
     this.sql.exec('DELETE FROM alerts WHERE id <= (SELECT MAX(id) FROM alerts) - ?', KEEP_ALERTS);
+    // The shop itself already tells open dashboards about new orders and rescue chats.
+    if (!open && kind !== 'order' && kind !== 'delivery') this.tell({ title, detail, link, tone: tone === 'calm' ? undefined : tone }, !!ALERTS[kind].team);
     if (email) this.mailAlert(title, detail, link);
   }
 
@@ -62,7 +63,8 @@ export class Alerting extends Team {
     this.set('alert_emails', `${today} ${sent + 1}`);
     this.queueMail({ to, who: null, kind: 'report', subject: title, text: detail, button: { label: 'Open it', url: `${this.site()}/dashboard#/${link}` } });
   }
-  protected alertAddress = (): string | null => null;
+  /** `mailAddress` belongs to the email part, which may not be there yet. */
+  protected alertAddress = (): string | null => (this as { mailAddress?: () => string | null }).mailAddress?.() ?? null;
 
   protected alertSetting(kind: AlertKind): AlertSetting {
     return (JSON.parse(this.get('alert_settings') ?? '{}') as Partial<Record<AlertKind, AlertSetting>>)[kind] ?? { on: true, email: false };
@@ -88,7 +90,7 @@ export class Alerting extends Team {
 
   // What happens in the shop
 
-  protected realOrders = (since: number) => this.rows('SELECT data FROM orders WHERE sample = 0 AND at >= ? ORDER BY at', since).map(({ data }) => JSON.parse(data as string) as ShopOrder);
+  protected realOrders = (since: number) => this.ordersSince(since).filter(({ sample }) => !sample);
 
   protected override placed(order: ShopOrder): void {
     super.placed(order);
@@ -96,12 +98,12 @@ export class Alerting extends Team {
     const total = rupees(orders.reduce((sum, one) => sum + one.total, 0));
     this.alert('order', orders.length > 1
       ? { key: 'orders', title: `${orders.length} new orders`, detail: `${total} together. Pack them soon.`, link: 'orders/new', tone: 'good' }
-      : { key: 'orders', title: `New order for ${total}`, detail: order.lines.map(({ id, qty }) => `${qty} × ${productById(id)?.name}`).join(', '), link: `orders/${order.id}`, tone: 'good' });
+      : { key: 'orders', title: `New order for ${total}`, detail: order.lines.map(({ name, qty }) => `${qty} × ${name}`).join(', '), link: `orders/${order.id}`, tone: 'good' });
   }
 
   protected override moved(order: ShopOrder): void {
     super.moved(order);
-    if (order.sample || this.rows(`SELECT 1 FROM orders WHERE sample = 0 AND status = 'new' LIMIT 1`).length) return;
+    if (order.sample || this.realOrders(0).some(({ status }) => status === 'new')) return;
     this.settle('orders');
     this.settle('order-waits late');
   }

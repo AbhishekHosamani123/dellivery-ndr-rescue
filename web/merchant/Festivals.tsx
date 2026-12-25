@@ -119,7 +119,7 @@ function Large({ one, isNext, view, onChange }: { one: Coming & { inShop: Festiv
           {plan ? <Made plan={plan} name={festival.name} />
             : !days ? <Note icon="clock" title="It is running now.">You can still <a className="link" href="#/campaigns">start an offer</a> today.</Note>
               : late ? <Note tone="warn" icon="clock" title="It is too late to plan this one.">A parcel would not arrive in time. Look at the next festival.</Note>
-                : mayPlan && <div className="fe-plan"><Do className="main" action={async () => { await api(`ops/festivals/${key}/plan`, 'POST', { language }); await onChange(); }} done={`${festival.name} is planned.`}><Icon name="tasks" />Plan {festival.name}</Do><small>Makes a task for each day above, and prepares an offer in this language. Nobody gets it before you say yes.</small></div>}
+                : mayPlan && <div className="fe-plan"><Do className="main" action={async () => { await api(`ops/festivals/${key}/plan`, 'POST', { language }); await onChange(); }} done={`${festival.name} is planned.`}><Icon name="tasks" />Plan {festival.name}</Do><small>Makes tasks with these dates, and prepares the offer in this language. Nobody gets it before you say yes.</small></div>}
         </div>
       </div>
     </section>

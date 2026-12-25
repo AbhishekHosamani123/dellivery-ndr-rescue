@@ -19,7 +19,7 @@ const ABOUT = 'What needs you now. The shop looks every 15 minutes, and tells yo
 /** `argument` is `settings` or empty. */
 export function Alerts({ argument }: { argument: string }) {
   const { data, error, reload } = useLive<{ unread: number; items: Alert[] }>('ops/alerts');
-  const maySet = useMe().can('PUT', '/alerts') && useMe().actor.role !== 'orders';
+  const maySet = useMe().can('PUT', '/alerts');
   const [all, setAll] = useState(false);
   if (!data) return <Loading error={error} />;
   const { items, unread } = data;

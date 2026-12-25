@@ -60,6 +60,12 @@ export const SKILLS: Skill[] = [
     steps: ['Call list_campaigns and list_customer_groups.', 'For each proposal say who gets it, the discount, the message, and what similar campaigns sold before.', 'Say what you would do and why. Ask the merchant to decide each one.', 'Call approve_campaign or reject_campaign for exactly what they decided.'],
   },
   {
+    id: 'plan-festival', area: 'campaigns', changes: true, title: 'Plan the next festival', about: 'Stock, tasks with dates, and an offer that waits for your yes.',
+    ask: 'Help me get ready for the next festival.',
+    plain: ['Finds the next festival that your parcels can still reach in time.', 'Compares your stock with what you may need.', 'After your yes, makes the tasks and prepares an offer.'],
+    steps: ['Call list_festivals. Take the festival that the merchant named, or the next one whose last day to ship is not over.', 'Call list_festivals again with its id. Say the day (with the word "about" if about is true), the days left and what people buy.', 'Show a table: product, pieces in stock, pieces needed. Say that the need is an estimate, and whether made-up samples count.', 'Show the steps with their dates and the message, and ask for the language: English, Hinglish, Hindi or Tamil.', APPROVE, 'Use plan_festival. Say that nobody gets the offer before the merchant approves it on the page “To approve”.'],
+  },
+  {
     id: 'campaign-results', area: 'campaigns', changes: false, title: 'See what campaigns sold', about: 'Which offers worked, and what to try next.',
     ask: 'Which of my campaigns worked, and what should I try next?',
     plain: ['Compares who saw each offer with what it sold.', 'Leaves out made-up sample customers.', 'Suggests one next campaign.'],

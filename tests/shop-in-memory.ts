@@ -3,6 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { vi } from 'vitest';
 import type { Env } from '../src/desk.ts';
+import type { News } from '../src/news.ts';
 import type { ShopOrder } from '../src/orders.ts';
 
 vi.mock('cloudflare:workers', () => ({
@@ -34,7 +35,11 @@ export function openShop() {
       return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
     },
   };
+  /** What an open dashboard of each role hears. */
+  const heard: Record<string, (News | null)[]> = { owner: [], orders: [] };
+  const lines = Object.keys(heard).map((role) => ({ role, send: (text: string) => heard[role].push(JSON.parse(text)) }));
   const ctx = {
+    getWebSockets: () => lines, getTags: ({ role }: { role: string }) => [role],
     storage: { sql, transactionSync: (run: () => void) => run(), getAlarm: async () => alarm, setAlarm: async (at: number) => { alarm = at; } },
     blockConcurrencyWhile: (run: () => Promise<void>) => run(), waitUntil: () => {},
   };
@@ -45,5 +50,5 @@ export function openShop() {
   const env = { TMS_API_KEY: 'test', DESK: { idFromName: () => '', get: () => stub }, AI: { run: async () => { throw new Error('No model here.'); } } };
   const shop = new OpenShop(ctx as unknown as DurableObjectState, env as unknown as Env);
   shop.showSamples(false);
-  return { shop, alarm: () => alarm };
+  return { shop, alarm: () => alarm, heard };
 }

@@ -13,7 +13,7 @@ export interface Actor { id: string; name: string; role: Role; /** The AI app th
 export const OWNER: Actor = { id: 'owner', name: 'Owner', role: 'owner' };
 
 /** The first part of each route that the order team uses. */
-const ORDER_TEAM = ['me', 'live', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox'];
+const ORDER_TEAM = ['me', 'live', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox', 'alerts'];
 const ORDER_TEAM_CHANGES = ['orders', 'shipments', 'conversations', 'contact-next', 'tasks', 'connections', 'inbox', 'ask'];
 /** The owner's own accounts. */
 const OWNER_ONLY = ['whatsapp', 'email'];
@@ -22,7 +22,7 @@ const OWNER_ONLY = ['whatsapp', 'email'];
 export function may(role: Role, method: string, path: string): boolean {
   const area = path.split('/')[1] ?? '';
   const looks = method === 'GET';
-  if (role === 'owner') return true;
+  if (role === 'owner' || path === '/alerts/read') return true; // Everyone marks alerts for themselves.
   if (area === 'team') return looks && role === 'manager';
   if (area === 'contacts') return role === 'manager'; // Phone numbers, email and home addresses.
   if (role === 'manager') return looks || !OWNER_ONLY.includes(area);

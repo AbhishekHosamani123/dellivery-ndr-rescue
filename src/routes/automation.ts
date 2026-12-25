@@ -89,7 +89,6 @@ automation.get('/alerts/settings', async (c) => c.json(await shop(c.env).alertSe
 
 automation.put('/alerts/settings', async (c) => {
   const { kind, on, email, settings } = await body(c);
-  if (c.get('actor').role === 'orders') return c.json({ error: 'Only the owner and managers choose the alerts.' }, 403);
   if (!isAlertKind(kind) || (on !== undefined && typeof on !== 'boolean') || (email !== undefined && typeof email !== 'boolean') || (settings !== undefined && !isObject(settings))) return c.json({ error: 'Please choose one of the alerts.' }, 400);
   const store = shop(c.env);
   await store.setSite(new URL(c.req.url).origin);

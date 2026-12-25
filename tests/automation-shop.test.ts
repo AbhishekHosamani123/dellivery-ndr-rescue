@@ -9,11 +9,11 @@ const DAY = 24 * HOUR;
 const start = Date.parse('2026-12-25T12:00:00+05:30');
 const owner = { id: 'owner', role: 'owner' as const };
 
-let { shop, alarm } = openShop();
+let { shop, alarm, heard } = openShop();
 beforeEach(() => {
   vi.useFakeTimers({ now: start });
   Object.assign(desk, { waiting: [], needsOps: 0, started: [] });
-  ({ shop, alarm } = openShop());
+  ({ shop, alarm, heard } = openShop());
 });
 afterEach(() => vi.useRealTimers());
 
@@ -194,6 +194,20 @@ describe('alerts', () => {
     expect(unread).toBe(1);
   });
 
+  it('reach every open dashboard once, but the order team hears nothing about stock or sales', async () => {
+    const said = (role: string) => heard[role].flatMap((news) => news?.title ?? []);
+    shop.changeProduct('blue-tee', { stock: 2 });
+    order({ ago: 30 * HOUR });
+    await wait(0);
+    await wait(15 * MINUTE);
+    expect(said('owner')).toEqual(expect.arrayContaining(['Washed Blue T-Shirt: only 2 left', '1 order waits to be packed']));
+    expect(said('owner').filter((title) => title.startsWith('Washed Blue'))).toHaveLength(1);
+    expect(said('orders')).toEqual(['1 order waits to be packed']);
+
+    shop.placeOrder([{ id: 'red-tee', qty: 1 }], 'a');
+    expect(said('owner').filter((title) => title.startsWith('New order'))).toHaveLength(1);
+  });
+
   it('share the switch and the number with their rule', async () => {
     expect(await shop.setAlert('stock', { on: false, settings: { pieces: 9 } })).toBeNull();
     expect(shop.automations().rules.find(({ id }) => id === 'few-left')).toMatchObject({ mode: 'off', settings: { pieces: 9 } });
@@ -259,7 +273,7 @@ describe('the festival plan', () => {
     expect(plan.tasks.map(({ step }) => step)).toEqual(['ship']);
     expect(plan.offer.state).toBe('waiting');
     vi.setSystemTime(start + 4 * DAY);
-    ({ shop, alarm } = openShop());
+    ({ shop, alarm, heard } = openShop());
     expect(await shop.planFestival('new-year-2027', 'en', 'Asha')).toMatch(/too late/);
     expect(await shop.planFestival('diwali-2019', 'en', 'Asha')).toMatch(/not in the next 12 months/);
   });
