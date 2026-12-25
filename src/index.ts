@@ -289,7 +289,7 @@ ops.put('/samples', async (c) => {
 // The team, tasks, activity and reports
 
 /** A line that stays open. The shop says on it that something has changed. */
-ops.get('/live', (c) => (c.req.header('Upgrade') === 'websocket' ? shop(c.env).fetch(c.req.raw) : c.json({ error: 'Open this address as a WebSocket.' }, 426)));
+ops.get('/live', (c) => (c.req.header('Upgrade') === 'websocket' ? shop(c.env).fetch(new Request(c.req.raw, { headers: [...c.req.raw.headers, ['role', c.get('actor').role]] })) : c.json({ error: 'Open this address as a WebSocket.' }, 426)));
 
 /** What every page of the dashboard needs: who is logged in, and what waits. */
 ops.get('/me', async (c) => {
