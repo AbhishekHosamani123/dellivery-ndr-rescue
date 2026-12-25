@@ -1,4 +1,3 @@
-import { setProducts } from '../../src/catalogue';
 import { createRoot } from 'react-dom/client';
 import { setProducts } from '../../src/catalogue';
 import { Dashboard } from './Dashboard';
