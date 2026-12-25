@@ -23,7 +23,7 @@
 .choice:hover:not(:disabled) .icon { border-color: var(--blue-text); }
 .choice[aria-pressed='true'] { font-weight: 600; }
 .choice[aria-pressed='true'] .icon { background: var(--blue-text); border-color: var(--blue-text); color: #fff; }
-.choice .gold { color: #c27803; letter-spacing: 1px; }
+.choice .gold { color: #9a5b00; letter-spacing: 1px; }
 .price-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
 .price-boxes label { font-size: 13px; color: var(--soft); }
 .price-boxes input { width: 100%; min-height: 42px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 15px; }

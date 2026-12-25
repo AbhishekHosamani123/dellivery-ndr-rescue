@@ -217,12 +217,11 @@ const keep = (order: MyOrder) => {
   return order;
 };
 
-/** Without details it is a demo order. */
+/** With details this is the whole cart, which is empty afterwards. Without them it is a demo order. */
 export async function placeOrder(lines: CartLine[], details?: Details, paid = false): Promise<MyOrder> {
   const order = await call<MyOrder>('orders', { lines, who: shop.who, code: shop.code || undefined, details, key: orderKey, paid });
-  const wholeCart = lines === shop.cart;
-  save({ orders: [{ ...order, to: details }, ...shop.orders].slice(0, 20), ...(wholeCart && { cart: [], code: '' }) });
-  if (wholeCart) clearTimeout(tellCart); // The server has emptied this cart already.
+  save({ orders: [{ ...order, to: details }, ...shop.orders].slice(0, 20), ...(details && { cart: [], code: '' }) });
+  if (details) clearTimeout(tellCart); // The server has emptied this cart already.
   loadProducts().catch(() => {});
   return order;
 }
