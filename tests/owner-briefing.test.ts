@@ -8,6 +8,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const now = Date.parse('2026-12-25T12:00:00+05:30'); // A Friday, so yesterday was a Thursday.
 const products = [{ id: 'linen-shirt', name: 'Linen Shirt', kind: 'shirts', group: 'clothing', price: 1000, cost: 600, stock: 2, hidden: false }] as unknown as LiveProduct[];
+const costs = { courier: 0, cash: 0, packing: 0, fixed: 0 };
 let number = 0;
 const order = (customer: string, daysAgo: number, more: Partial<ShopOrder> = {}): ShopOrder => ({
   id: `SH-${++number}`, at: now - daysAgo * DAY, name: 'Demo', city: 'Pune', customer, lines: [{ id: 'linen-shirt', qty: 1, price: 1000 }], subtotal: 1000, shipping: 0, codFee: 0, total: 1000, status: 'delivered', chat: null, awb: null, history: [], sample: false, ...more,
@@ -17,7 +18,7 @@ const sorted = (orders: ShopOrder[]) => orders.sort((a, b) => a.at - b.at);
 describe('yesterday', () => {
   // One order on each of the last four Thursdays, and three orders yesterday.
   const thursdays = [8, 15, 22, 29].map((ago) => order('a', ago));
-  const day = yesterday(sorted([...thursdays, order('a', 1), order('b', 1), order('c', 1), order('a', 0.1)]), products, now);
+  const day = yesterday(sorted([...thursdays, order('a', 1), order('b', 1), order('c', 1), order('a', 0.1)]), products, costs, now);
   it('is compared with a usual day of the same weekday', () => {
     expect(day).toMatchObject({ date: '2026-12-24', weekday: 'Thursday', weeks: 4, headline: 'Yesterday you sold ₹3,000 from 3 orders, 200% more than on a usual Thursday.' });
     expect(day.figures.map(({ label, value, before }) => [label, value, before])).toEqual([['Sales', 3000, 1000], ['Orders', 3, 1], ['Average order', 1000, 1000], ['Profit', 1200, 400], ['New customers', 2, 0.25]]);
@@ -26,13 +27,13 @@ describe('yesterday', () => {
     expect(day.good).toEqual(['Yesterday brought 200% more than a usual Thursday.', 'The last 7 days brought 200% more than the 7 days before.', '2 people bought from you for the first time yesterday.']);
   });
   it('compares nothing before there are three such weekdays', () => {
-    const young = yesterday(sorted([order('a', 8), order('b', 1)]), products, now);
+    const young = yesterday(sorted([order('a', 8), order('b', 1)]), products, costs, now);
     expect(young).toMatchObject({ weeks: 0, headline: 'Yesterday you sold ₹1,000 from 1 order.' });
     expect(young.figures[0].before).toBeUndefined();
   });
   it('says when nobody ordered', () => {
-    expect(yesterday(sorted([...thursdays]), products, now).headline).toBe('Nobody ordered yesterday. On a usual Thursday you sell about ₹1,000.');
-    expect(yesterday([], products, now)).toMatchObject({ headline: 'Nobody ordered yesterday.', good: [], facts: ['Nobody ordered yesterday.'] });
+    expect(yesterday(sorted([...thursdays]), products, costs, now).headline).toBe('Nobody ordered yesterday. On a usual Thursday you sell about ₹1,000.');
+    expect(yesterday([], products, costs, now)).toMatchObject({ headline: 'Nobody ordered yesterday.', good: [], facts: ['Nobody ordered yesterday.'] });
   });
 });
 

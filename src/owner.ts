@@ -15,6 +15,7 @@ import type { Actor } from './roles.ts';
 import { explain, goalText, measure, monthStart, partsOf, pointsOf, progress, suggestGoals, totalOf, type Goals, type Points, type ScoreReport } from './score.ts';
 import { COST_SHARE } from './shop.ts';
 import type { Language } from './understand.ts';
+import { linkStatus } from './whatsapp.ts';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS memory (id INTEGER PRIMARY KEY, kind TEXT, text TEXT, at INTEGER, by TEXT, app TEXT, ends TEXT, active INTEGER, accepted INTEGER);
@@ -35,6 +36,13 @@ export class Shop extends Automations {
     this.jobs.push({ next: () => this.reportPlan().next, run: (now) => this.sendPlanned(now) });
   }
 
+  /** The news that WhatsApp is not linked any more can get lost, so the shop also asks. A Worker that does not answer, or connects again, says nothing about the link. */
+  protected override async lookAround(now: number): Promise<void> {
+    const { state, phone } = this.shopPhone() ? await linkStatus(this.env) : { state: 'off' };
+    if (state !== 'off' && state !== 'reconnecting') this.setShopPhone(phone ?? '');
+    await super.lookAround(now);
+  }
+
   // Owner report
 
   /** `now` can be in the past, so that a report by email covers full days. */
@@ -42,7 +50,7 @@ export class Shop extends Automations {
     const products = this.products();
     const rescue = await (await mainDesk(this.env)).work(daysStart(days, now));
     return ownerReport({
-      now, days, products, orders: this.ordersSince(0).filter(({ at }) => at <= now), people: this.everyone(), campaigns: this.campaigns(),
+      now, days, products, costs: this.costs(), orders: this.ordersSince(0).filter(({ at }) => at <= now), people: this.everyone(), campaigns: this.campaigns(),
       codes: new Map(this.rows('SELECT code, campaign FROM coupons WHERE campaign IS NOT NULL').map(({ code, campaign }) => [code as string, campaign as number])),
       assumed: products.filter(({ id, cost }) => cost === Math.round(productById(id)!.price * COST_SHARE)).length,
       reviews: this.allReviews(), cash: this.cash(), rescue: rescue.filter(({ chats }) => chats),
@@ -82,7 +90,7 @@ export class Shop extends Automations {
 
   private async today(orders: ShopOrder[], now: number) {
     const { needsOps } = await (await mainDesk(this.env)).metrics();
-    const measures = measure({ orders, products: this.products(), reviews: this.allReviews(), waiting: needsOps, now });
+    const measures = measure({ orders, products: this.products(), costs: this.costs(), reviews: this.allReviews(), waiting: needsOps, now });
     const parts = partsOf(measures);
     return { measures, parts, points: pointsOf(parts) };
   }
@@ -104,7 +112,7 @@ export class Shop extends Automations {
       score: totalOf(points), parts, samples: orders.some(({ sample }) => sample),
       change: weekAgo ? { by: (totalOf(points) ?? 0) - weekAgo.score, why: explain(points, weekAgo.points, ' in a week') } : null,
       history: history.map(({ points: _, ...day }) => day),
-      goals, progress: progress(goals, orders.filter(({ at }) => at >= monthStart(now)), this.products(), now), suggested: suggestGoals(measures),
+      goals, progress: progress(goals, orders.filter(({ at }) => at >= monthStart(now)), this.products(), this.costs(), now), suggested: suggestGoals(measures),
     };
   }
 
@@ -120,7 +128,7 @@ export class Shop extends Automations {
     for (let ago = 1; ago < SCORE_DAYS; ago++) {
       const end = daysStart(ago, now) - 1;
       if (saved.has(istDate(now, -ago)) || !orders.length || orders[0].at > end) continue;
-      save(istDate(now, -ago), pointsOf(partsOf(measure({ orders, products: this.productsAt(end), reviews, waiting: 0, now: end }))), true);
+      save(istDate(now, -ago), pointsOf(partsOf(measure({ orders, products: this.productsAt(end), costs: this.costs(), reviews, waiting: 0, now: end }))), true);
     }
     const days = this.rows('SELECT day, points, later FROM scores WHERE samples = ? AND day > ? ORDER BY day', samples, istDate(now, -SCORE_DAYS)).flatMap((row) => {
       const points = JSON.parse(row.points as string) as Points;
@@ -198,7 +206,7 @@ export class Shop extends Automations {
 
     const { open } = this.tasks({ chats: needsOps, again, business: true });
     const about = { orders, products, sold: this.sold(), again, carts: Object.fromEntries(this.suggestions().map(({ group, waiting }) => [group, waiting])) };
-    const { facts, ...day } = yesterday(orders, products, now);
+    const { facts, ...day } = yesterday(orders, products, this.costs(), now);
     const apps = this.rows('SELECT at, name, app, text, link FROM activity WHERE app IS NOT NULL AND at >= ? ORDER BY id DESC', since);
     const add = (key: 'chats' | 'saved' | 'waiting') => work.reduce((all, one) => all + one[key], 0);
     return {

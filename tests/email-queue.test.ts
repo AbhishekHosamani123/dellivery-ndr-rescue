@@ -193,6 +193,16 @@ describe('offers', () => {
     expect(await shop.mailChoice('stop', ticket)).toEqual({ address: 'a•••@mail.in', on: true });
   });
 
+  it('ask again when somebody else types the address of a person who wants no offers any more', async () => {
+    await agree();
+    shop.saveContact('asha', { ...asha, offers: false });
+    shop.saveContact('somebody', asha);
+    shop.queueMail(offer({ who: 'somebody' }));
+    await minutes(5);
+    expect(list('offer')[0].problem).toBe('The address is not confirmed.');
+    expect(subjects().at(-1)).toBe('Please confirm your email');
+  });
+
   it('wait for the morning, while order news does not', async () => {
     await agree();
     vi.setSystemTime(india('21:30'));

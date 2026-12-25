@@ -55,7 +55,7 @@ export function people(orders: ShopOrder[], carts: ({ who: string; name: string;
     person.last = Math.max(person.last, order.at);
     if (order.status === 'cancelled' || order.status === 'returned') continue;
     person.orders++;
-    person.spent += order.total;
+    person.spent += order.subtotal - (order.discount ?? 0); // Delivery and cash fees are not sales.
     for (const { id } of order.lines) if (!person.bought.includes(id)) person.bought.push(id);
   }
   for (const { who, name, city, sample, lines, at, checkout } of carts) {
@@ -145,54 +145,4 @@ export function ideas(products: Costed[], sold: Record<string, number>): Idea[] 
     }
   }
   return list.sort((a, b) => b.weight - a.weight).slice(0, 8).map(({ weight, ...idea }) => idea);
-}
-
-/** Sales, costs and returns, in total and for each product. */
-export function money(orders: ShopOrder[], products: Costed[]) {
-  const total = { sales: 0, cost: 0, discounts: 0, returns: 0, cancelled: 0, lost: 0, orders: orders.length, profit: 0 };
-  const rows = new Map(products.map(({ id, name }) => [id, { id, name, units: 0, sales: 0, profit: 0, returned: 0 }]));
-  const cities = new Map<string, { city: string; orders: number; returned: number }>();
-  for (const { status, lines, subtotal, discount = 0, city } of orders) {
-    const place = cities.get(city) ?? { city, orders: 0, returned: 0 };
-    cities.set(city, place);
-    place.orders++;
-    if (status === 'cancelled') { total.cancelled++; continue; }
-    if (status === 'returned') {
-      total.returns++;
-      total.lost += RETURN_COST;
-      place.returned++;
-      for (const { id, qty } of lines) rows.get(id)!.returned += qty;
-      continue;
-    }
-    total.discounts += discount;
-    for (const { id, qty, price } of lines) {
-      const row = rows.get(id)!;
-      const paid = price * qty * (1 - (subtotal ? discount / subtotal : 0));
-      const cost = products.find((product) => product.id === id)!.cost * qty;
-      row.units += qty;
-      row.sales += paid;
-      row.profit += paid - cost;
-      total.sales += paid;
-      total.cost += cost;
-    }
-  }
-  total.profit = total.sales - total.cost - total.lost;
-  return { total, products: [...rows.values()].filter(({ units, returned }) => units || returned).sort((a, b) => b.profit - a.profit), cities: [...cities.values()].sort((a, b) => b.returned / b.orders - a.returned / a.orders) };
-}
-
-const score = (value: number) => Math.round(Math.min(100, Math.max(0, value)));
-
-/** Five simple scores out of 100. The shop's health is their average. */
-export function health(input: { sales: number; salesBefore: number; delivered: number; ended: number; profit: number; products: number; low: number; customers: number; returning: number }) {
-  const change = input.salesBefore ? ((input.sales - input.salesBefore) / input.salesBefore) * 100 : 0;
-  const share = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
-  const margin = share(input.profit, input.sales);
-  const parts = [
-    { name: 'Sales', score: score(70 + change), note: `${change >= 0 ? 'Up' : 'Down'} ${Math.abs(Math.round(change))}% on the period before` },
-    { name: 'Deliveries', score: score(input.ended ? share(input.delivered, input.ended) : 100), note: input.ended ? `${Math.round(share(input.delivered, input.ended))}% arrived` : 'None finished yet' },
-    { name: 'Profit', score: score(margin * 2.5), note: `${Math.round(margin)}% of sales is left. 40% or more scores 100` },
-    { name: 'Stock', score: score(100 - share(input.low, input.products)), note: input.low ? `${input.low} of ${input.products} products are running out` : 'Nothing is running out' },
-    { name: 'Loyalty', score: score(share(input.returning, input.customers) * 2), note: `${Math.round(share(input.returning, input.customers))}% of customers ordered again` },
-  ];
-  return { score: Math.round(parts.reduce((sum, part) => sum + part.score, 0) / parts.length), parts };
 }

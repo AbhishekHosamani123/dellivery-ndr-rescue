@@ -1,6 +1,7 @@
 /** From sales down to what is left, with every cost of an order. All amounts are whole rupees that add up exactly. */
 
 import type { Kind } from './catalogue.ts';
+import { isSale } from './figures.ts';
 import { RETURN_COST } from './growth.ts';
 import type { ShopOrder } from './orders.ts';
 
@@ -36,6 +37,17 @@ function partsOf({ status, lines, subtotal, discount = 0, shipping, codFee, paid
 }
 const left = ({ gross, discounts, fees, cost, courier, cash, packing, lost }: Parts) => gross - discounts + fees - cost - courier - cash - packing - lost;
 
+/** What each line of an order brings. What belongs to the whole parcel is shared between its products by their price. */
+export function linesOf(order: Order, costOf: (id: string) => number, costs: Costs): { sales: number; profit: number }[] {
+  const parts = partsOf(order, costOf, costs);
+  const prices = order.lines.map(({ price, qty }) => price * qty);
+  const discounts = split(parts.discounts, prices);
+  const rest = split(left(parts) - parts.gross + parts.cost, prices);
+  return order.lines.map(({ id, qty }, index) => (isSale(order)
+    ? { sales: prices[index] - discounts[index], profit: rest[index] + prices[index] - costOf(id) * qty }
+    : { sales: 0, profit: rest[index] }));
+}
+
 /** How much more would be left if this parcel had not come back. */
 export const returnLoss = (order: Order, costOf: (id: string) => number, costs: Costs) =>
   left(partsOf({ ...order, status: 'delivered' }, costOf, costs)) - left(partsOf(order, costOf, costs));
@@ -62,19 +74,14 @@ export function statement(orders: Order[], products: Bought[], costs: Costs, day
     city.sales += parts.gross - parts.discounts;
     city.profit += left(parts);
     if (order.status === 'returned') city.returned++;
-    // What belongs to the whole parcel is shared between its products by their price.
-    const prices = order.lines.map(({ price, qty }) => price * qty);
-    const discounts = split(parts.discounts, prices);
-    const rest = split(left(parts) - parts.gross + parts.cost, prices);
+    const brought = linesOf(order, costOf, costs);
     order.lines.forEach(({ id, qty }, index) => {
       const row = rows.get(id) ?? { id, name: known.get(id)!.name, kind: known.get(id)!.kind, units: 0, sales: 0, profit: 0, returned: 0 };
       rows.set(id, row);
-      if (order.status === 'cancelled') return;
-      row.profit += rest[index];
-      if (order.status === 'returned') { row.returned += qty; return; }
-      row.units += qty;
-      row.sales += prices[index] - discounts[index];
-      row.profit += prices[index] - costOf(id) * qty;
+      row.sales += brought[index].sales;
+      row.profit += brought[index].profit;
+      if (order.status === 'returned') row.returned += qty;
+      else if (isSale(order)) row.units += qty;
     });
   }
   total.sales = total.gross - total.discounts;

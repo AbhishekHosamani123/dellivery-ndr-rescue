@@ -23,15 +23,19 @@ const object = (env: Env) => env.WHATSAPP.get(env.WHATSAPP.idFromName('shop'));
 export const webhookKey = (env: Env) => sha256(`${env.SESSION_SECRET}:whatsapp`);
 
 /** Everything else in the shop also works without the WhatsApp Worker. */
-const orOff = (error: unknown): Link => {
-  console.warn('No answer from the WhatsApp Worker:', (error as Error).message);
-  return { state: 'off' };
-};
+async function linkFrom(ask: () => Promise<Link>): Promise<Link> {
+  try {
+    return await ask();
+  } catch (error) {
+    console.warn('No answer from the WhatsApp Worker:', (error as Error).message);
+    return { state: 'off' };
+  }
+}
 
 /** `watched`: somebody has the page open, so WhatsApp stays online. */
-export const linkStatus = (env: Env, watched = false): Promise<Link> => Promise.resolve(object(env).status(watched)).catch(orOff);
-export const startLink = async (env: Env, site: string): Promise<Link> => Promise.resolve(object(env).link(site, await webhookKey(env))).catch(orOff);
-export const unlink = (env: Env): Promise<Link> => Promise.resolve(object(env).unlink()).catch(orOff);
+export const linkStatus = (env: Env, watched = false): Promise<Link> => linkFrom(async () => object(env).status(watched));
+export const startLink = (env: Env, site: string): Promise<Link> => linkFrom(async () => object(env).link(site, await webhookKey(env)));
+export const unlink = (env: Env): Promise<Link> => linkFrom(async () => object(env).unlink());
 
 /** Returns WhatsApp's id of the message. */
 export async function send(env: Env, phone: string, text: string, picture?: string | null): Promise<string> {

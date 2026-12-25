@@ -138,7 +138,7 @@ export function OwnerReport({ argument }: { argument: string }) {
           </section>
           <footer>
             <h3>How we count</h3>
-            <p>Sales are what shoppers paid for the products, after discounts. Delivery and cash fees are not in them. An order that was returned or cancelled brings no sales. Profit is sales minus product costs and ₹175 for each parcel that came back. Every figure comes from the orders in this shop.</p>
+            <p>Sales are what shoppers paid for the products, after discounts. Delivery and cash fees are not in them. An order that was returned or cancelled brings no sales. Profit is what is left after all costs, as on the page “Profit”. Every figure comes from the orders in this shop.</p>
           </footer>
         </article>
       </div>

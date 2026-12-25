@@ -42,7 +42,7 @@ shopper.post('/visit', async (c) => {
   const { lines, who, product, search } = readShopper(sent);
   const seen = product ? { product } : search ? { search: maskContacts(search), found: whole(sent.found, 0, 1000) ? sent.found : undefined }
     : sent.opened === true ? { opened: true } : { lines, checkout: sent.checkout === true };
-  await shop(c.env).visit(who, seen);
+  await shop(c.env).visit(who, seen, visitor(c));
   return c.json({ ok: true });
 });
 
@@ -68,7 +68,7 @@ shopper.post('/review', async (c) => {
 
 shopper.post('/coupon', async (c) => {
   const { code, lines, who } = readShopper(await body(c));
-  const result = await shop(c.env).tryCoupon(code ?? '', lines, who);
+  const result = await shop(c.env).tryCoupon(code ?? '', lines, who, visitor(c));
   return typeof result === 'string' ? c.json({ error: result }, 409) : c.json(result);
 });
 

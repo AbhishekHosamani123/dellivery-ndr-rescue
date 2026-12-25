@@ -189,9 +189,9 @@ export class Inbox extends Marketing {
   }
 
   /** The shop's number was linked, or its link has ended. */
-  numberChanged(phone: string, removed: boolean): void {
-    this.setShopPhone(phone);
-    this.tell(removed ? { title: 'WhatsApp is not linked any more', detail: 'Customers get no messages until you link it again.', link: 'whatsapp', tone: 'bad' } : null);
+  numberChanged(phone: string): void {
+    this.setShopPhone(phone); // Also makes the alert when the link has ended.
+    this.tell();
   }
 
   /** Adds what went out in the last 24 hours. */

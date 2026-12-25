@@ -120,10 +120,7 @@ describe('the inbox', () => {
     titles();
     await write('A person please');
     expect(titles()).toEqual(['A customer asks for a person on WhatsApp']);
-    shop.numberChanged('', false);
-    expect(titles()).toEqual([]);
-    shop.numberChanged('', true);
-    expect(titles()).toEqual(['WhatsApp is not linked any more']);
+    shop.numberChanged('');
     expect(shop.shopPhone()).toBeNull();
   });
   it('saves nothing from strangers, and a repeated message only once', async () => {

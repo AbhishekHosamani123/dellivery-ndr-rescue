@@ -6,9 +6,10 @@
 
 import { daysStart, istDate, weekday } from './dates.ts';
 import { buyer, count, DAY, dayTotals, dayWord, firstSales, grouped, isEnded, isSale, names, paid, rupees, share, sum, type StockedProduct } from './figures.ts';
-import { GROUPS, money, RETURN_COST, type Group, type Person } from './growth.ts';
+import { GROUPS, RETURN_COST, type Group, type Person } from './growth.ts';
 import type { ShopOrder } from './orders.ts';
 import type { PayoutDay } from './payouts.ts';
+import { statement, type Costs, type Statement } from './profit.ts';
 import { WEEKDAYS } from './reports.ts';
 
 export type Unit = 'rupees' | 'number' | 'percent' | 'hours' | 'stars';
@@ -30,8 +31,9 @@ export interface Facts {
   products: StockedProduct[];
   /** How many products still have the cost that the shop assumed for them. */
   assumed: number;
+  costs: Costs;
   people: Person[];
-  campaigns: { id: number; group: Group; percent: number; status: string; starts: number; ends: number; people: number; samples: number; seen: number }[];
+  campaigns: { id: number; group: Group; percent: number; status: string; starts: number; ends: number; people: number; samples: number; /** Real people who got no offer, so that the result can be compared. */ held: number; seen: number }[];
   /** Which campaign a coupon code belongs to. */
   codes: Map<string, number>;
   reviews: { name: string; stars: number; at: number }[];
@@ -44,8 +46,8 @@ interface Period extends Facts {
   start: number;
   current: ShopOrder[];
   before: ShopOrder[];
-  made: ReturnType<typeof money>;
-  madeBefore: ReturnType<typeof money>;
+  made: Statement;
+  madeBefore: Statement;
   /** Pieces sold in the last 30 days, by product. They say how long the stock lasts. */
   month: Record<string, number>;
 }
@@ -84,7 +86,7 @@ function sales({ days, start, orders, current, before, products, made }: Period)
   const [now, then] = [read(current), read(before)];
   const headline = now.orders ? `${rupees(now.total)} in sales from ${count(now.orders, 'order')}. ${against(now.total, then.total, days)}` : `Nobody bought anything in these ${days} days.${then.total ? ` In the ${days} days before, sales were ${rupees(then.total)}.` : ''}`;
   const left = made.total.profit;
-  const news: News = { text: `${headline} ${now.orders ? `After product costs and returned parcels you ${left >= 0 ? 'kept' : 'lost'} ${rupees(Math.abs(left))}.` : ''}`.trim(), rupees: Infinity, tone: now.total >= then.total ? 'good' : 'bad' };
+  const news: News = { text: `${headline} ${now.orders ? `After all costs you ${left >= 0 ? 'kept' : 'lost'} ${rupees(Math.abs(left))}.` : ''}`.trim(), rupees: Infinity, tone: now.total >= then.total ? 'good' : 'bad' };
   if (!now.orders) return { title: 'Sales', text: [headline], news };
 
   const text = [headline];
@@ -132,15 +134,17 @@ function profit({ days, products, assumed, made: { total, products: rows }, made
   const kept = share(total.profit, total.sales);
   const keptBefore = share(earlier.profit, earlier.sales);
   const text = [total.profit >= 0
-    ? `You kept ${rupees(total.profit)} after product costs and returned parcels. That is ${rupees(kept)} of every ₹100 in sales${!earlier.sales ? '' : Math.round(kept) === Math.round(keptBefore) ? `, the same as in the ${days} days before` : `. In the ${days} days before it was ${rupees(keptBefore)}`}.`
-    : `You lost ${rupees(-total.profit)}. Product costs and returned parcels were higher than your sales.`];
-  text.push(`Your products cost ${rupees(total.cost)}. ${total.lost ? `Returned parcels cost ${rupees(total.lost)}` : 'No parcel came back'}, and ${total.discounts ? `discounts took ${rupees(total.discounts)}` : 'you gave no discounts'}.`);
+    ? `You kept ${rupees(total.profit)} after all costs. That is ${rupees(kept)} of every ₹100 in sales${!earlier.sales ? '' : Math.round(kept) === Math.round(keptBefore) ? `, the same as in the ${days} days before` : `. In the ${days} days before it was ${rupees(keptBefore)}`}.`
+    : `You lost ${rupees(-total.profit)}. Your costs were higher than what came in.`];
+  const parcels = total.courier + total.cash + total.packing;
+  text.push(`Your products cost ${rupees(total.cost)}. Courier, cash handling and packing cost ${rupees(parcels)}.${total.fixed ? ` Your monthly costs took ${rupees(total.fixed)}.` : ''} ${total.lost ? `Returned parcels cost ${rupees(total.lost)}` : 'No parcel came back'}, and ${total.discounts ? `discounts took ${rupees(total.discounts)}` : 'you gave no discounts'}.`);
   const sold = rows.filter(({ units }) => units).map((row) => ({ ...row, kept: share(row.profit, row.sales) }));
   if (sold.length) text.push(`${sold[0].name} earned the most: ${rupees(sold[0].profit)}.`);
   const thin = sold.filter((row) => row.kept < 25).sort((a, b) => a.kept - b.kept);
   if (thin.length) text.push(`${count(thin.length, 'product keeps', 'products keep')} less than ₹25 of every ₹100: ${names(thin.map((row) => `${row.name} (${rupees(row.kept)})`))}.`);
   if (assumed) text.push(`${assumed} of ${products.length} products still cost exactly 55% of their price. The shop assumes that until you type the real cost, so this profit is an estimate.`);
-  text.push('Courier fees, packing, ads, rent and tax are not in it, because the shop does not know them.');
+  if (total.fees) text.push(`Your customers also paid ${rupees(total.fees)} for delivery and cash handling. That is part of your profit.`);
+  text.push('Tax and ads are not in it, unless you type them as monthly costs on the page “Profit”. The costs of the courier and of packing are there too.');
   const steps: Step[] = [];
   if (thin.length) steps.push({ id: 'thin', text: `Raise the price of ${thin[0].name}, or find a cheaper supplier`, why: `It keeps only ${rupees(thin[0].kept)} of every ₹100.`, link: 'products' });
   if (assumed) steps.push({ id: 'costs', text: 'Type what your products really cost you', why: `${assumed} of ${products.length} products use an assumed cost, so your profit is only an estimate.`, link: 'products' });
@@ -150,7 +154,7 @@ function profit({ days, products, assumed, made: { total, products: rows }, made
       { label: 'Profit', value: total.profit, unit: 'rupees', before: earlier.profit }, { label: 'Left of ₹100 in sales', value: kept, unit: 'rupees', note: earlier.sales ? `${rupees(keptBefore)} in the ${days} days before` : undefined },
       { label: 'Discounts', value: total.discounts, unit: 'rupees', before: earlier.discounts, good: 'down' }, { label: 'Cost of returned parcels', value: total.lost, unit: 'rupees', before: earlier.lost, good: 'down' },
     ],
-    charts: [{ kind: 'split', title: 'Where the money goes', unit: 'rupees', rows: [{ label: 'Product costs', value: total.cost }, { label: 'Discounts', value: total.discounts }, { label: 'Returned parcels', value: total.lost }, { label: 'You keep', value: Math.max(0, total.profit) }].filter(({ value }) => value).map(({ label, value }) => ({ label, value: Math.round(value) })) }],
+    charts: [{ kind: 'split', title: 'Where the money goes', unit: 'rupees', rows: [{ label: 'Product costs', value: total.cost }, { label: 'Discounts', value: total.discounts }, { label: 'Courier, cash handling and packing', value: parcels }, { label: 'Returned parcels', value: total.lost }, { label: 'Monthly costs', value: total.fixed }, { label: 'You keep', value: Math.max(0, total.profit) }].filter(({ value }) => value).map(({ label, value }) => ({ label, value: Math.round(value) })) }],
     tables: [{ title: 'Products that earned the most', columns: [{ label: 'Product' }, { label: 'Pieces', unit: 'number' }, { label: 'Sales', unit: 'rupees' }, { label: 'Profit', unit: 'rupees' }, { label: 'Left of ₹100', unit: 'rupees' }], rows: sold.slice(0, 8).map((row) => [row.name, row.units, Math.round(row.sales), Math.round(row.profit), Math.round(row.kept)]) }],
     news: total.profit < 0 ? { text: text[0], rupees: -total.profit, tone: 'bad' } : undefined,
   };
@@ -200,7 +204,7 @@ function products({ products: all, month, made, madeBefore }: Period): Draft {
   if (slow.length) text.push(`${count(slow.length, 'product')} sold one piece or none in 30 days, with ${SLOW_STOCK} or more in stock: ${names(slow.map(({ name }) => name))}. ${rupees(sum(slow.map(({ stock, cost }) => stock * cost)))} of your money is in them.`);
 
   const steps: Step[] = [];
-  if (ending.length) steps.push({ id: 'restock', text: `Restock ${names(ending.map(({ name }) => name))}`, why: `${ending.length === 1 ? 'It lasts' : 'They last'} less than ${RUNS_OUT} days.`, link: 'stock/plan', ...(missed && { rupees: Math.round(sum(ending.map((row) => row.missed * (row.price - row.cost)))), how: `Your profit on ${count(missed, 'piece')} that you could not sell in the next 30 days.` }) });
+  if (ending.length) steps.push({ id: 'restock', text: `Restock ${names(ending.map(({ name }) => name))}`, why: `${ending.length === 1 ? 'It lasts' : 'They last'} less than ${RUNS_OUT} days.`, link: 'stock/plan', ...(missed && { rupees: Math.round(sum(ending.map((row) => row.missed * (row.price - row.cost)))), how: `What ${count(missed, 'piece')} would bring in the next 30 days, after their product costs.` }) });
   if (slow.length) steps.push({ id: 'slow', text: `Lower the price of ${slow[0].name}, or sell it together with a favourite`, why: `${slow[0].sold ? 'Only one piece' : 'No piece'} was sold in 30 days, and ${slow[0].stock} are in stock.`, link: 'ideas' });
   return {
     title: 'Products', text, steps,
@@ -242,7 +246,7 @@ function customers({ days, start, orders, current, people, products: all }: Peri
   if (waiting) text.push(`${count(left.length, 'person', 'people')} left something in the cart. It is worth ${rupees(waiting)}.${samples(left)}`);
   if (quiet.length) text.push(`${count(quiet.length, 'customer')} went quiet: no order for more than 60 days. Before that they spent ${rupees(quietSpent)} with you.${samples(quiet)}`);
   const steps: Step[] = [];
-  if (waiting) steps.push({ id: 'carts', text: `Remind the ${count(left.length, 'person', 'people')} who left a cart`, why: `Their carts hold ${rupees(waiting)}.${samples(left)}`, rupees: Math.round(sum(inCarts.map(({ profit: one }) => one))), how: 'At most: your profit if all of them finish their order.', link: 'campaigns/cart' });
+  if (waiting) steps.push({ id: 'carts', text: `Remind the ${count(left.length, 'person', 'people')} who left a cart`, why: `Their carts hold ${rupees(waiting)}.${samples(left)}`, rupees: Math.round(sum(inCarts.map(({ profit: one }) => one))), how: 'At most: what is left after product costs if all of them finish their order.', link: 'campaigns/cart' });
   if (quiet.length) steps.push({ id: 'quiet', text: `Win back the ${count(quiet.length, 'customer')} who went quiet`, why: `They spent ${rupees(quietSpent)} with you, but nothing for more than 60 days.${samples(quiet)}`, link: 'campaigns/sleeping' });
   return {
     title, text, steps,
@@ -256,24 +260,24 @@ function customers({ days, start, orders, current, people, products: all }: Peri
   };
 }
 
-function campaigns({ days, now, start, orders, current, campaigns: all, codes, products: list }: Period): Draft {
+function campaigns({ days, now, start, orders, current, campaigns: all, codes, products: list, costs }: Period): Draft {
   const title = 'Campaigns, and what they brought';
   const ran = all.filter(({ status, starts, ends }) => status !== 'planned' && starts <= now && ends >= start);
-  const { total: coupons } = money(current.filter(({ coupon }) => coupon && !codes.has(coupon)), list);
+  const { total: coupons } = statement(current.filter(({ coupon }) => coupon && !codes.has(coupon)), list, costs, 0);
   const others = coupons.sales ? [`Coupons outside of campaigns brought ${rupees(coupons.sales)} in sales and took off ${rupees(coupons.discounts)}.`] : [];
   if (!ran.length) return { title, text: [`No campaign ran in these ${days} days.`, ...others] };
   const rows = ran.map((one) => {
-    const { total } = money(orders.filter(({ coupon }) => coupon && codes.get(coupon) === one.id), list);
-    return { ...one, real: one.people - one.samples, orders: total.orders - total.cancelled - total.returns, sales: total.sales, discounts: total.discounts, profit: total.profit };
+    const { total } = statement(orders.filter(({ coupon }) => coupon && codes.get(coupon) === one.id), list, costs, 0);
+    return { ...one, real: one.people - one.samples - one.held, orders: total.orders - total.cancelled - total.returns, sales: total.sales, discounts: total.discounts, profit: total.profit };
   });
-  const add = (key: 'real' | 'samples' | 'seen' | 'orders' | 'sales' | 'discounts' | 'profit') => sum(rows.map((row) => row[key]));
-  const text = [`${count(ran.length, 'campaign')} ran, and ${count(add('seen'), 'real shopper')} saw an offer. ${add('orders') ? `${count(add('orders'), 'order')} used a code and brought ${rupees(add('sales'))}. The discounts took ${rupees(add('discounts'))}, and ${rupees(add('profit'))} was left after product costs.` : 'No order used one of the codes yet.'}`];
-  if (add('orders')) text.push('Some of these shoppers may have bought without an offer too. That is not known, because everyone in the group got it.');
+  const add = (key: 'real' | 'samples' | 'held' | 'seen' | 'orders' | 'sales' | 'discounts' | 'profit') => sum(rows.map((row) => row[key]));
+  const text = [`${count(ran.length, 'campaign')} ran, and ${count(add('seen'), 'real shopper')} saw an offer. ${add('orders') ? `${count(add('orders'), 'order')} used a code and brought ${rupees(add('sales'))}. The discounts took ${rupees(add('discounts'))}, and ${rupees(add('profit'))} was left after their costs.` : 'No order used one of the codes yet.'}`];
+  if (add('orders')) text.push(`Some of these shoppers may have bought without an offer too. ${add('held') ? `So ${count(add('held'), 'person', 'people')} got no offer on purpose. The page “Campaigns” compares them with the others.` : 'That is not known, because everyone in the group got it.'}`);
   if (add('samples')) text.push(`${count(add('samples'), 'made-up customer')} in these groups can never see an offer, so ${add('samples') === 1 ? 'it is' : 'they are'} not counted.`);
   text.push(...others);
   return {
     title, text,
-    tables: [{ title: 'Each campaign, from its start to today', columns: [{ label: 'Campaign' }, { label: 'Real people', unit: 'number' }, { label: 'Saw it', unit: 'number' }, { label: 'Orders', unit: 'number' }, { label: 'Sales', unit: 'rupees' }, { label: 'Discounts', unit: 'rupees' }, { label: 'Profit', unit: 'rupees' }], rows: rows.map((row) => [`${row.percent}% off for “${GROUPS[row.group].name}”`, row.real, row.seen, row.orders, Math.round(row.sales), row.discounts, Math.round(row.profit)]) }],
+    tables: [{ title: 'Each campaign, from its start to today', columns: [{ label: 'Campaign' }, { label: 'Got the offer', unit: 'number' }, { label: 'Saw it', unit: 'number' }, { label: 'Orders', unit: 'number' }, { label: 'Sales', unit: 'rupees' }, { label: 'Discounts', unit: 'rupees' }, { label: 'Profit', unit: 'rupees' }], rows: rows.map((row) => [`${row.percent}% off for “${GROUPS[row.group].name}”`, row.real, row.seen, row.orders, Math.round(row.sales), row.discounts, Math.round(row.profit)]) }],
     news: add('sales') ? { text: `Your campaigns brought ${count(add('orders'), 'order')} and ${rupees(add('sales'))}.`, rupees: add('sales'), tone: 'good' } : undefined,
   };
 }
@@ -359,13 +363,13 @@ export function forecast(orders: ShopOrder[], now: number) {
   return { weeks, week: { sales: week, ...range(week, 1) }, likely, ...range(likely, 30 / 7) };
 }
 
-function next({ now, orders, products: all }: Period): Draft {
+function next({ now, orders, products: all, costs }: Period): Draft {
   const title = 'What the next 30 days may bring';
   const found = forecast(orders, now);
   if (!found) return { title, text: ['There are fewer than four full weeks of sales. That is too little to look ahead. This chapter fills in by itself.'] };
   const { weeks, week, likely, low, high } = found;
   const past = orders.filter(({ at }) => at >= Date.parse(`${weeks[0].from}T00:00:00+05:30`) && at < daysStart(1, now));
-  const { total } = money(past, all);
+  const { total } = statement(past, all, costs, weeks.length * 7);
   const average = total.sales / past.filter(isSale).length;
   const [older, newer] = [weeks.slice(0, weeks.length / 2), weeks.slice(-weeks.length / 2)].map((list) => sum(list.map((one) => one.sales)));
   const trend = Math.round(share(newer - older, older));
@@ -389,14 +393,14 @@ const CHAPTERS: Record<string, (period: Period) => Draft> = { sales, profit, cas
 export const CHAPTER_IDS = Object.keys(CHAPTERS);
 
 export function ownerReport(facts: Facts) {
-  const { now, days, orders, products: all } = facts;
+  const { now, days, orders, products: all, costs } = facts;
   const start = daysStart(days, now);
   const earlier = daysStart(days * 2, now);
   const current = orders.filter(({ at }) => at >= start);
   const before = orders.filter(({ at }) => at >= earlier && at < start);
   const month: Record<string, number> = {};
   for (const order of orders) if (order.at >= now - 30 * DAY && isSale(order)) for (const { id, qty } of order.lines) month[id] = (month[id] ?? 0) + qty;
-  const period = { ...facts, start, current, before, month, made: money(current, all), madeBefore: money(before, all) };
+  const period = { ...facts, start, current, before, month, made: statement(current, all, costs, days), madeBefore: statement(before, all, costs, days) };
   const drafts = Object.entries(CHAPTERS).map(([id, write]) => ({ id, ...write(period) }));
   const samples = current.filter(({ sample }) => sample).length;
   const note = [

@@ -262,7 +262,7 @@ export const RULES: Record<RuleId, Rule> = {
     group: 'Reviews', name: 'Ask for a review',
     when: 'When an order arrived {days} days ago,', then: 'ask the customer for a review, by WhatsApp or email.',
     why: 'Reviews help the next shopper to decide.',
-    check: 'Only customers who wrote to your WhatsApp or gave you their email, and only once for each order.',
+    check: 'Only customers who wrote to your WhatsApp or agreed to emails, and only once for each order.',
     settings: { days: { label: 'Days', least: 1, most: 14, start: 3 } },
     modes: ALL, daily: 30, pause: 60, needs: ['Connect WhatsApp or email first.', 'whatsapp'],
     find: ({ orders, products, reach, now }, { days }) => reach.flatMap(({ order: id, product, by }) => {

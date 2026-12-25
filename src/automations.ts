@@ -162,13 +162,17 @@ export class Automations extends FestivalPlans {
   /** Customers who can be asked for a review, each with the first product that they have not reviewed. */
   private reach(delivered: ShopOrder[]): Facts['reach'] {
     const written = new Set(this.rows('SELECT who, product FROM reviews').map(({ who, product }) => `${who} ${product}`));
+    const phones = this.shopPhone() ? this.subscribers() : new Map<string, string>();
     return delivered.flatMap(({ id: order, customer, lines, sample }) => {
       const product = lines.find(({ id }) => !written.has(`${customer} ${id}`))?.id;
       if (!customer || !product) return [];
-      const by = sample || (this.shopPhone() && this.phoneFor(order)) ? 'WhatsApp' : this.mailReady() && this.contact(customer)?.email ? 'email' : null;
+      const by = sample || phones.has(customer) ? 'WhatsApp' : this.reviewMail(customer) ? 'email' : null;
       return by ? [{ order, product, by }] : [];
     });
   }
+
+  /** Asking for a review is not news about an order, so it needs the same agreement as an offer. */
+  private reviewMail = (customer: string) => (this.mailReady() && !this.saidStop().has(customer) ? this.mailFor(customer) : null);
 
   // Running a rule
 
@@ -245,7 +249,7 @@ export class Automations extends FestivalPlans {
     const [what, url] = [productById(product)!.name, `${this.site()}/#/p/${product}`];
     const text = `Hi ${name.startsWith('Demo ') ? 'there' : name.split(' ')[0]}, how do you like your ${what}? A short review helps the next shopper to choose. Thank you.`;
     const phone = this.shopPhone() ? this.phoneFor(id) : null;
-    const email = customer && this.mailReady() ? this.contact(customer)?.email : null;
+    const email = customer && this.reviewMail(customer);
     if (phone) await this.say(phone, `${text}\n\n${url}`);
     else if (email) this.queueMail({ to: email, who: customer!, kind: 'news', subject: `How do you like your ${what}?`, text, product, button: { label: 'Write a review', url } });
     else return 'This customer cannot get messages any more.';
