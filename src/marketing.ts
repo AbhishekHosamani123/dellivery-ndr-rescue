@@ -10,7 +10,7 @@ import { productById, searchProducts, type CartLine } from './catalogue.ts';
 import type { Details } from './contacts.ts';
 import { Customers, randomLetters, type Visit } from './customers.ts';
 import type { Env } from './desk.ts';
-import { couponOff, fill, GROUPS, messageProblem, money, productFor, safePercent, type Group } from './growth.ts';
+import { couponOff, fill, GROUPS, messageProblem, money, productFor, safePercent, type Group, type Person } from './growth.ts';
 import { EXTRAS, languageOf, lastDay } from './messages.ts';
 import { afterQuiet, boughtFrom, cameBack, controlGroup, fitPercent, ideaRests, intent, LEFT_OUT, leftOut, mayWrite, nextStep, readRules, reason, RULES, stepsOf, verdict, type LeftOut, type PersonOffer, type Rules, type Step, type Why } from './offers.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
@@ -67,6 +67,9 @@ export interface CampaignInput {
   /** What the merchant changed for one person. */
   own?: Record<string, { percent?: number; message?: string }>;
 }
+/** With the browser number, which stays on the server. */
+type Known = PersonOffer & { who: string };
+const withoutNumber = <T extends { who: string }>({ who, ...one }: T) => one;
 export type Decision = { yes: true; people?: string[] } | { yes: false; why: Why; note: string };
 
 export class Marketing extends Customers {
@@ -182,16 +185,15 @@ export class Marketing extends Customers {
   // Who can get an offer
 
   /** Everyone in a group with the offer that fits them, and those who left something and then ordered without one. */
-  private offersNow(): { list: PersonOffer[]; bought: { id: string; name: string; group: Group }[] } {
+  private offersNow(everyone: Person[]): { list: Known[]; bought: { id: string; name: string; group: Group }[] } {
     const now = Date.now();
     const products = this.products();
     const sold = this.sold();
-    const everyone = this.everyone();
     const steps = this.steps();
     const reach = this.reach();
     const resting = new Set(this.rows(`SELECT o.who FROM offers o JOIN campaigns c ON c.id = o.campaign WHERE c.status IN ('planned', 'running')
       OR (o.at > ? AND (o.seen_at IS NOT NULL OR EXISTS (SELECT 1 FROM outbox m WHERE m.campaign = o.campaign AND m.who = o.who AND m.status = 'sent')))`, now - REST_BETWEEN_OFFERS).map(({ who }) => who as string));
-    const list = everyone.flatMap((person): PersonOffer[] => {
+    const list = everyone.flatMap((person): Known[] => {
       const { id, name, city, sample, group, cart, orders } = person;
       if (!group) return [];
       const mine = stepsOf(person, steps.get(id) ?? []);
@@ -199,7 +201,7 @@ export class Marketing extends Customers {
       const { percent, safe, how } = product ? fitPercent(group, product, { back: cameBack(mine, product.id), bought: orders > 0 }) : { percent: 0, safe: 0, how: [] };
       const { channels, out } = reach(person, mine);
       return [{
-        id, name, city, sample, group, percent, safe: Math.min(safe, MOST_PERCENT), how, channels,
+        who: id, id: this.keyOf(id), name, city, sample, group, percent, safe: Math.min(safe, MOST_PERCENT), how, channels,
         reason: reason(person, mine, product, now), intent: intent(person, mine, now),
         product: product && { id: product.id, name: product.name, price: product.price, cost: product.cost },
         worth: cart ? cart.lines.reduce((sum, line) => sum + line.qty * (products.find((one) => one.id === line.id)?.price ?? 0), 0) : group === 'interested' ? product?.price ?? 0 : 0,
@@ -208,14 +210,14 @@ export class Marketing extends Customers {
     });
     const bought = everyone.flatMap(({ id, name, sample, group: current }) => {
       const group = sample ? null : boughtFrom(steps.get(id) ?? [], now);
-      return group && group !== current ? [{ id, name, group }] : [];
+      return group && group !== current ? [{ id: this.keyOf(id), name, group }] : [];
     });
     return { list, bought };
   }
 
   /** One suggestion for each group. It has counts only, because AI apps read it too. */
   suggestions() {
-    const { list } = this.offersNow();
+    const { list } = this.offersNow(this.everyone());
     return (Object.keys(GROUPS) as Group[]).map((group) => {
       const all = list.filter((one) => one.group === group);
       const ready = all.filter(({ blocked }) => !blocked);
@@ -237,22 +239,22 @@ export class Marketing extends Customers {
   }
 
   /** Everyone in a group by name: who can get an offer, best chance first, and who is left out and why. */
-  audience(group: Group) {
-    const { list, bought } = this.offersNow();
+  async audience(group: Group) {
+    const { list, bought } = this.offersNow(await this.known());
     const members = list.filter((one) => one.group === group);
     const rows = members.filter(({ blocked }) => !blocked).sort((a, b) => Number(a.sample) - Number(b.sample) || b.intent.score - a.intent.score);
     const without = (Object.keys(LEFT_OUT) as LeftOut[]).map((why) => ({
       why, ...LEFT_OUT[why],
       people: (why === 'bought' ? bought.filter((one) => one.group === group) : why === 'sample' ? rows.filter(({ sample }) => sample) : members.filter(({ blocked }) => blocked === why)).map(({ id, name }) => ({ id, name })),
     }));
-    return { group, name: GROUPS[group].name, about: GROUPS[group].about, rows, out: without.filter(({ people }) => people.length) };
+    return { group, name: GROUPS[group].name, about: GROUPS[group].about, rows: rows.map(withoutNumber), out: without.filter(({ people }) => people.length) };
   }
 
   /** The people who would get this campaign now, each with their final discount and message. Returns the problem as text. */
-  private plan({ group, percent, message, people, own = {} }: CampaignInput) {
+  private plan({ group, percent, message, people, own = {} }: CampaignInput, everyone: Person[]) {
     const wrong = [message, ...Object.values(own).flatMap((change) => change.message ?? [])].map(messageProblem).find(Boolean);
     if (wrong) return wrong;
-    const ready = this.offersNow().list.filter((one) => one.group === group && !one.blocked && (!people || people.includes(one.id)));
+    const ready = this.offersNow(everyone).list.filter((one) => one.group === group && !one.blocked && (!people || people.includes(one.id)));
     if (!ready.length) return 'Nobody in this group can get an offer now. Everyone gets one offer a week at most.';
     const most = Math.max(...ready.map(({ safe }) => safe));
     if (percent && percent > most) return `${percent}% is too much. More than ${most}% would leave you too little on one of the products.`;
@@ -263,8 +265,8 @@ export class Marketing extends Customers {
   // Campaigns that wait for approval
 
   /** Saves a campaign without starting it. Returns the problem as text. */
-  propose(input: CampaignInput, by: string, app: string | null): { id: number } | string {
-    const list = this.plan(input);
+  async propose(input: CampaignInput, by: string, app: string | null): Promise<{ id: number } | string> {
+    const list = this.plan(input, await this.known());
     if (typeof list === 'string') return list;
     const top = Math.max(...list.map(({ percent }) => percent));
     // A person may try the idea again, an AI app has to wait.
@@ -289,11 +291,11 @@ export class Marketing extends Customers {
   }
 
   /** One idea with its people as they are now. */
-  proposal(id: number) {
+  async proposal(id: number) {
     const found = this.proposals().find((one) => one.id === id);
     if (!found) return null;
-    const list = found.state === 'waiting' ? this.plan(this.proposalInput(id)) : [];
-    return { ...found, rows: typeof list === 'string' ? [] : list, problem: typeof list === 'string' ? list : null };
+    const list = found.state === 'waiting' ? this.plan(this.proposalInput(id), await this.known()) : [];
+    return { ...found, rows: typeof list === 'string' ? [] : list.map(withoutNumber), problem: typeof list === 'string' ? list : null };
   }
 
   /** The last time someone said no to a group. */
@@ -306,41 +308,49 @@ export class Marketing extends Customers {
 
   /** Starting it checks the customers and the discounts again. */
   async decide(id: number, decision: Decision, name: string): Promise<{ id: number } | string> {
+    const everyone = await this.known();
+    // From here on nothing waits, so two clicks cannot start it twice.
     const waiting = this.proposals().find((one) => one.id === id && one.state === 'waiting');
     if (!waiting) return 'This proposal was decided already.';
     const input = this.proposalInput(id);
-    const made = decision.yes ? await this.startCampaign({ ...input, people: decision.people ?? input.people }, { by: waiting.by, app: waiting.app, approved: name }) : { id };
+    const made = decision.yes ? this.start({ ...input, people: decision.people ?? input.people }, { by: waiting.by, app: waiting.app, approved: name }, everyone) : { id };
     if (typeof made === 'string') return made;
     this.sql.exec('UPDATE proposals SET state = ?, decided_by = ?, decided_at = ?, why = ?, note = ? WHERE id = ?', decision.yes ? 'approved' : 'rejected', name, Date.now(), decision.yes ? null : decision.why, decision.yes ? null : decision.note, id);
+    await this.wake();
     return made;
   }
 
   // Campaigns
 
   /** A person has read and approved it. It starts now, or at the chosen time. */
-  async startCampaign(input: CampaignInput, { by, app = null, approved = by }: { by: string; app?: string | null; approved?: string }): Promise<{ id: number } | string> {
+  async startCampaign(input: CampaignInput, made: { by: string; app?: string | null }): Promise<{ id: number } | string> {
+    const started = this.start(input, made, await this.known());
+    await this.wake();
+    return started;
+  }
+
+  private start(input: CampaignInput, { by, app = null, approved = by }: { by: string; app?: string | null; approved?: string }, everyone: Person[]): { id: number } | string {
     const { group, percent, message, whatsapp, email, starts, days } = input;
     const rules = this.rules();
     if (rules.stopped) return 'You have stopped all offers. Allow them again first.';
     if (whatsapp && !this.shopPhone()) return 'Connect WhatsApp first, or send the offer in the shop only.';
     if (email && !this.mailReady()) return 'Connect your email first, or switch email off for this offer.';
-    const list = this.plan(input);
+    const list = this.plan(input, everyone);
     if (typeof list === 'string') return list;
     const now = Date.now();
     const begins = Math.max(now, starts ?? now);
     const ends = begins + days * DAY;
     const id = this.rows(`INSERT INTO campaigns (grp, status, percent, message, whatsapp, email, starts, ends, at, made_by, app, approved_by) VALUES (?, 'planned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       group, percent ?? null, message, whatsapp ? 1 : 0, email ? 1 : 0, begins, ends, now, by, app, approved)[0].id as number;
-    const held = rules.control ? controlGroup(id, list.filter(({ sample }) => !sample).map(({ id: who }) => who)) : new Set<string>();
+    const held = rules.control ? controlGroup(id, list.filter(({ sample }) => !sample).map(({ who }) => who)) : new Set<string>();
     for (const one of list) {
       const code = newCode(group);
       const text = fill(one.message, { name: one.name, product: one.product.name, offer: `${one.percent}%`, code, until: lastDay(ends, languageOf(one.message)) });
       this.sql.exec('INSERT INTO offers (campaign, who, name, product, text, sample, at, code, percent, reason, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        id, one.id, one.name, one.product.id, text, one.sample ? 1 : 0, begins, code, one.percent, one.reason, held.has(one.id) ? 1 : 0);
-      if (!one.sample && !held.has(one.id)) this.sql.exec('INSERT INTO coupons (code, percent, ends, active, campaign, who) VALUES (?, ?, ?, 1, ?, ?)', code, one.percent, ends, id, one.id);
+        id, one.who, one.name, one.product.id, text, one.sample ? 1 : 0, begins, code, one.percent, one.reason, held.has(one.who) ? 1 : 0);
+      if (!one.sample && !held.has(one.who)) this.sql.exec('INSERT INTO coupons (code, percent, ends, active, campaign, who) VALUES (?, ?, ?, 1, ?, ?)', code, one.percent, ends, id, one.who);
     }
     if (begins <= now) this.begin(id, now);
-    await this.wake();
     return { id };
   }
 
@@ -371,7 +381,7 @@ export class Marketing extends Customers {
       const sent = letters.filter(({ who }) => who === row.who);
       const code = (row.code ?? campaign.code) as string;
       return {
-        id: row.who as string, name: row.name as string, sample: !!row.sample, held: !!row.held, product: row.product as string, percent: (row.percent ?? campaign.percent) as number, reason: row.reason as string | null, text: row.text as string,
+        who: row.who as string, name: row.name as string, sample: !!row.sample, held: !!row.held, product: row.product as string, percent: (row.percent ?? campaign.percent) as number, reason: row.reason as string | null, text: row.text as string,
         seen: !!row.seen_at, opened: !!row.opened_at,
         messages: sent.map(({ channel, status, seen }) => ({ channel: channel as 'whatsapp' | 'email', status: status as string, seen: seen as string | null })),
         reached: !!row.seen_at || sent.some(({ status }) => status === 'sent'),
@@ -412,9 +422,12 @@ export class Marketing extends Customers {
   }
 
   /** The people of one campaign by name, and what each of them did. */
-  campaignPeople(id: number) {
+  async campaignPeople(id: number) {
     const campaign = this.rows('SELECT * FROM campaigns WHERE id = ?', id)[0];
-    return campaign ? this.outcome(campaign, this.ordersSince(campaign.starts as number)) : null;
+    if (!campaign) return null;
+    const people = this.outcome(campaign, this.ordersSince(campaign.starts as number));
+    await this.makeKeys(people.map(({ who }) => who));
+    return people.map((one) => ({ id: this.keyOf(one.who), ...withoutNumber(one) }));
   }
 
   rules(): Rules {
@@ -431,14 +444,16 @@ export class Marketing extends Customers {
 
   // One customer
 
-  /** Everything about one customer but their contact details. */
-  customer(id: string) {
-    const person = this.everyone().find((one) => one.id === id);
+  /** Everything about one customer but their contact details. `key` can also be the browser number of an order. */
+  async customer(key: string) {
+    const everyone = await this.known();
+    const person = everyone.find(({ id }) => this.keyOf(id) === key || id === key);
     if (!person) return null;
+    const { id } = person;
     const now = Date.now();
     const events = this.events(90).filter(({ who }) => who === id);
     const steps = stepsOf(person, events);
-    const offer = this.offersNow().list.find((one) => one.id === id) ?? null;
+    const offer = this.offersNow(everyone).list.find(({ who }) => who === id) ?? null;
     const orders = this.ordersSince(0).filter((order) => (order.customer ?? order.id) === id).reverse();
     const reviews = this.rows('SELECT product, stars, text, at FROM reviews WHERE who = ?', id);
     const nameOf = (product: string | null) => productById(product ?? '')?.name ?? 'product';
@@ -473,7 +488,7 @@ export class Marketing extends Customers {
     const { channels, out } = this.reach()(person, steps);
     const { name, city, sample, group, orders: count, spent, last } = person;
     return {
-      id, name, city, sample, group, orders: count, spent, last, channels, out, intent: intent(person, steps, now), reason: offer?.reason ?? null,
+      id: this.keyOf(id), name, city, sample, group, orders: count, spent, last, channels, out, intent: intent(person, steps, now), reason: offer?.reason ?? null,
       returned: orders.filter(({ status }) => status === 'returned').length,
       next: nextStep(offer, orders.some(({ status }) => status === 'failed')),
       cart: person.cart?.lines.map(({ id: product, qty }) => ({ id: product, name: nameOf(product), qty })) ?? [],

@@ -8,6 +8,7 @@ import { sampleDetails, type Contact } from './contacts.ts';
 import { istDate } from './dates.ts';
 import type { Env } from './desk.ts';
 import { DAY, GROUPS, LEFT_AFTER, people, type Group, type Person } from './growth.ts';
+import { sha256 } from './hash.ts';
 import { Mail } from './mail.ts';
 import { intent, stepsOf, type Channel, type Step } from './offers.ts';
 import { sampleVisits } from './samples.ts';
@@ -69,7 +70,7 @@ export class Customers extends Mail {
     else this.sql.exec('DELETE FROM carts WHERE who = ?', who);
   }
 
-  /** Someone who never told us their name gets a short one from their browser number, so the merchant can tell them apart. */
+  /** Someone who never told us their name gets a short one from their key, so the merchant can tell them apart. */
   protected everyone(): Person[] {
     const now = Date.now();
     const orders = this.ordersSince(0);
@@ -82,11 +83,28 @@ export class Customers extends Mail {
       this.rows('SELECT * FROM carts WHERE sample <= ?', samples).map((row) => ({ ...facts(row), lines: JSON.parse(row.lines as string) as CartLine[], at: row.at as number, checkout: !!row.checkout })),
       this.rows('SELECT * FROM views WHERE sample <= ? AND times >= 2 AND at > ? ORDER BY at DESC', samples, now - 14 * DAY).map((row) => ({ ...facts(row), product: row.product as string, times: row.times as number, at: row.at as number })),
       now,
-      new Set(this.rows('SELECT DISTINCT who FROM events WHERE at > ? AND sample = 0', now - LEFT_AFTER).map(({ who }) => who as string)),
+      new Set(this.events(1).filter(({ at, sample }) => !sample && at > now - LEFT_AFTER).map(({ who }) => who)),
     ).map((person) => {
-      const { name, city } = contacts.get(person.id) ?? (person.name === 'Demo Customer' ? { name: `Shopper ${person.id.replace(/^SH-/, '').slice(0, 4).toUpperCase()}`, city: '' } : person);
+      const { name, city } = contacts.get(person.id) ?? (person.name === 'Demo Customer' ? { name: `Shopper ${this.keyOf(person.id).slice(0, 4).toUpperCase()}`, city: '' } : person);
       return { ...person, name, city };
     });
+  }
+
+  /**
+   * What the dashboard knows a person by: the start of the hash of their browser number. The number itself opens
+   * their own details in the shop, so it never leaves the server.
+   */
+  private keys = new Map<string, string>();
+  protected keyOf = (who: string) => this.keys.get(who) ?? '';
+  protected async makeKeys(whos: string[]): Promise<void> {
+    await Promise.all(whos.filter((who) => !this.keys.has(who)).map(async (who) => { this.keys.set(who, (await sha256(who)).slice(0, 12)); }));
+  }
+  /** Everyone, with a key and a name for each. */
+  protected async known(): Promise<Person[]> {
+    const everyone = this.everyone();
+    if (everyone.every(({ id }) => this.keys.has(id))) return everyone;
+    await this.makeKeys(everyone.map(({ id }) => id));
+    return this.everyone();
   }
 
   private addSampleVisits(): void {
@@ -157,9 +175,9 @@ export class Customers extends Mail {
   // Lists for the merchant
 
   /** `sort` is spent, last, orders or intent. */
-  customers({ group, q = '', page = 1, sort = 'spent', up = false }: Search & { sort?: string; up?: boolean }) {
+  async customers({ group, q = '', page = 1, sort = 'spent', up = false }: Search & { sort?: string; up?: boolean }) {
     const now = Date.now();
-    const everyone = this.everyone();
+    const everyone = await this.known();
     const steps = this.steps();
     const reach = this.reach();
     const wanted = q.trim().toLowerCase();
@@ -167,7 +185,7 @@ export class Customers extends Mail {
       const mine = stepsOf(person, steps.get(person.id) ?? []);
       const { channels, out } = reach(person, mine);
       const { id, name, city, sample, orders, spent, last } = person;
-      return { id, name, city, sample, orders, spent, last, group: person.group, intent: intent(person, mine, now).score, channels, out, whatsapp: channels.includes('whatsapp') };
+      return { id: this.keyOf(id), name, city, sample, orders, spent, last, group: person.group, intent: intent(person, mine, now).score, channels, out, whatsapp: channels.includes('whatsapp') };
     });
     const by = (['last', 'orders', 'intent'] as const).find((key) => key === sort) ?? 'spent';
     rows.sort((a, b) => (up ? a[by] - b[by] : b[by] - a[by]) || b.last - a.last);
@@ -179,20 +197,23 @@ export class Customers extends Mail {
   }
 
   /** Phone numbers, email and home addresses. Only the owner and managers may read them. Made-up customers have made-up details. */
-  contactList({ group, q = '', page = 1, all = false }: Search & { all?: boolean }) {
+  async contactList({ group, q = '', page = 1, all = false }: Search & { all?: boolean }) {
     const wanted = q.trim().toLowerCase();
     const contacts = new Map(this.contacts().map((contact) => [contact.who, contact]));
-    const rows = this.everyone().flatMap((person) => {
+    const rows = (await this.known()).flatMap((person) => {
       const { id, name, city, sample, orders } = person;
       const details: Omit<Contact, 'who' | 'at'> | undefined = sample ? { ...sampleDetails(name, city, id), confirmed: null } : contacts.get(id);
       if (!details || (group && person.group !== group)) return [];
       const { email, phone, address, pincode, offers, confirmed } = details;
-      return `${name} ${city} ${email} ${phone} ${pincode}`.toLowerCase().includes(wanted) ? [{ who: id, name, email, phone, address, city, pincode, offers, confirmed, sample, orders, group: person.group }] : [];
+      return `${name} ${city} ${email} ${phone} ${pincode}`.toLowerCase().includes(wanted) ? [{ id: this.keyOf(id), name, email, phone, address, city, pincode, offers, confirmed, sample, orders, group: person.group }] : [];
     }).sort((a, b) => Number(a.sample) - Number(b.sample) || a.name.localeCompare(b.name));
     return { total: rows.length, pageSize: PAGE_SIZE, rows: all ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) };
   }
 
-  contactOf(who: string) {
-    return this.contactList({ all: true }).rows.find((one) => one.who === who) ?? null;
+  /** `id` is a key, or the browser number of an order. */
+  async contactOf(id: string) {
+    await this.makeKeys([id]);
+    const { rows } = await this.contactList({ all: true });
+    return rows.find((one) => one.id === id || one.id === this.keyOf(id)) ?? null;
   }
 }
