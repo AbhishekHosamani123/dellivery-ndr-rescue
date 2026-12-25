@@ -3,6 +3,7 @@ import type { Details } from '../src/contacts.ts';
 import type { Env } from '../src/desk.ts';
 import type { Account } from '../src/mailbox.ts';
 import type { Letter } from '../src/mail.ts';
+import type { News } from '../src/news.ts';
 import type { ShopOrder } from '../src/orders.ts';
 
 vi.mock('cloudflare:workers', () => import('./in-memory.mjs' as string));
@@ -10,7 +11,7 @@ vi.mock('cloudflare:sockets', () => import('./in-memory.mjs' as string));
 
 interface Kept { from: string; to: string; subject: string; head: Record<string, string>; text: string; html: string }
 interface FakeMail { letters: Kept[]; trouble: string; smtp: number; stop: () => void }
-type Memory = DurableObjectState & { alarm: number | null };
+type Memory = DurableObjectState & { alarm: number | null; told: (News | null)[] };
 const { startFakeMail } = (await import('./fake-mail.mjs' as string)) as { startFakeMail: (ports: { smtp: number; http: number }) => Promise<FakeMail> };
 const { memory } = (await import('./in-memory.mjs' as string)) as { memory: () => Memory };
 const { Marketing } = await import('../src/marketing.ts');
@@ -169,23 +170,27 @@ describe('offers', () => {
     expect(post.letters[1].head['list-unsubscribe']).toBe(`<${SITE}/mail/stop/${ticketIn(post.letters[1], 'stop')}>`);
   });
 
-  it('stop for good with one click, also when the box is ticked again', async () => {
+  it('stop with one click, and start only after the person confirms the address again', async () => {
     await agree();
     shop.queueMail(offer());
     await run();
     const ticket = ticketIn(post.letters[0], 'stop');
     await shop.chooseOffers('stop', ticket, false);
     expect(await shop.mailChoice('stop', ticket)).toEqual({ address: 'a•••@mail.in', on: false });
-    shop.saveContact('asha', asha);
-    shop.saveContact('another-browser', asha);
-    for (const who of ['asha', 'another-browser']) shop.queueMail(offer({ who }));
+    for (const who of ['asha', 'another-browser']) {
+      shop.saveContact(who, asha); // The box is ticked again, but anyone can do that.
+      shop.queueMail(offer({ who }));
+    }
     await minutes(5);
-    expect(post.letters).toHaveLength(1);
-    expect(list('offer')[0].problem).toBe('They stopped our offers.');
-    await shop.chooseOffers('stop', ticket, true); // "Start again"
+    expect(subjects()).toEqual(['An offer', 'Please confirm your email']);
+    expect(list('offer').map(({ problem }) => problem)).toEqual(['The address is not confirmed.', 'The address is not confirmed.', null]);
+    await shop.chooseOffers('confirm', ticketIn(post.letters[1], 'confirm'), true);
     shop.queueMail(offer());
     await minutes(5);
-    expect(post.letters).toHaveLength(2);
+    expect(subjects()[2]).toBe('An offer');
+    await shop.chooseOffers('stop', ticket, false);
+    await shop.chooseOffers('stop', ticket, true); // "Start again"
+    expect(await shop.mailChoice('stop', ticket)).toEqual({ address: 'a•••@mail.in', on: true });
   });
 
   it('wait for the morning, while order news does not', async () => {
@@ -256,6 +261,8 @@ describe('when something goes wrong', () => {
     await minutes(5);
     expect(shop.mailState()).toMatchObject({ waiting: 1, failed: 0 });
     expect(shop.mailState().trouble).toContain('refused this password');
+    await minutes(180);
+    expect(ctx.told.filter((news) => news?.tone === 'bad')).toHaveLength(1); // Not again after every try.
     expect(await shop.testMail()).toBe('password');
     post.trouble = '';
     expect(await shop.testMail()).toBeNull();

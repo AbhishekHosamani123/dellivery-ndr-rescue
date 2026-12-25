@@ -8,7 +8,6 @@
 import type { Details } from './contacts.ts';
 import { daysStart } from './dates.ts';
 import type { Env } from './desk.ts';
-import { sha256 } from './hash.ts';
 import { CONFIRM, drawLetter, orderNote, WHY, type Coupon, type Sender } from './letters.ts';
 import { freeFrom, MAIL_KINDS, maskAddress, NEWS_A_DAY, oneLine, passwordHelp, shopPath, TROUBLE, type Account, type MailKind, type MailRow, type MailState, type Trouble } from './mailbox.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
@@ -21,7 +20,7 @@ CREATE TABLE IF NOT EXISTS mails (id INTEGER PRIMARY KEY, at INTEGER, kind TEXT,
 CREATE INDEX IF NOT EXISTS mails_state ON mails (state, due);
 CREATE INDEX IF NOT EXISTS mails_sent ON mails (sent_at);
 CREATE INDEX IF NOT EXISTS mails_address ON mails (address);
-CREATE TABLE IF NOT EXISTS mail_stops (mark TEXT PRIMARY KEY, at INTEGER);
+CREATE INDEX IF NOT EXISTS mails_campaign ON mails (campaign);
 `;
 
 const MINUTE = 60_000;
@@ -40,8 +39,8 @@ const PAGE_SIZE = 20;
 /** Lists for the dashboard. This text goes into SQL, so it never comes from a request. */
 const LISTS: Record<string, string> = { all: 'TRUE', news: `kind = 'news'`, offer: `kind = 'offer'`, waiting: `state IN ('queued', 'sending')`, failed: `state = 'failed'` };
 const WANT_OFFERS = `FROM contacts c WHERE offers = 1 AND email IS NOT NULL AND who NOT LIKE 'sample-%'`;
-/** For example because no address was connected when they ticked the box. */
-const NOT_ASKED = `confirmed IS NULL AND NOT EXISTS (SELECT 1 FROM mails m WHERE m.kind = 'confirm' AND m.address = c.email AND m.state <> 'skipped')`;
+/** No letter that asks them still waits for an answer. After a stop, the old letter is used up, so a new one may ask again. */
+const NOT_ASKED = `confirmed IS NULL AND NOT EXISTS (SELECT 1 FROM mails m WHERE m.kind = 'confirm' AND m.address = c.email AND m.state <> 'skipped' AND m.opened_at IS NULL)`;
 
 export interface Letter {
   to: string;
@@ -162,22 +161,23 @@ export class Mail extends Tracking {
 
   private async sendNextMail(now: number): Promise<void> {
     const box = this.mailBox()!;
+    const password = await this.mailPassword(box); // First, so nothing can change between the checks and the mark "sending".
     const sent = this.mailsToday(now);
     const kinds = MAIL_KINDS.filter((kind) => freeFrom(now, kind, sent) <= now);
     const [row] = this.rows(`SELECT * FROM mails WHERE state = 'queued' AND due <= ? AND kind IN (${kinds.map(() => '?').join()}) ORDER BY kind = 'offer', due, id LIMIT 1`, now, ...kinds);
     if (!row) return;
     const id = row.id as number;
     const letter = JSON.parse(row.letter as string) as Letter;
-    const [reason, password] = await Promise.all([this.unwantedMail(letter, row.at as number), this.mailPassword(box)]);
+    const reason = this.unwantedMail(letter, row.at as number);
     if (reason) return this.finishMail(id, 'skipped', reason);
-    // The merchant may have disconnected the address in the meantime.
-    if (!this.rows(`UPDATE mails SET state = 'sending', tries = tries + 1 WHERE id = ? AND state = 'queued' RETURNING id`, id).length) return;
+    this.sql.exec(`UPDATE mails SET state = 'sending', tries = tries + 1 WHERE id = ?`, id);
     const trouble = await this.handMail(letter, { ...box, password }, id);
     if (!trouble) {
       this.finishMail(id, 'sent');
       this.restMail(PAUSE, '');
     } else if (trouble === 'password') {
       this.sql.exec(`UPDATE mails SET state = 'queued', tries = tries - 1 WHERE id = ?`, id);
+      if (this.get('mail_trouble') !== trouble) this.tell({ title: 'Your mail server refuses the password', detail: 'Letters wait until you connect your address again.', link: 'email/settings', tone: 'bad' });
       this.restMail(LONG_REST, trouble);
     } else if (FINAL.includes(trouble)) {
       this.finishMail(id, 'failed', TROUBLE[trouble]);
@@ -195,14 +195,13 @@ export class Mail extends Tracking {
   }
 
   /** Things change while a letter waits. Returns why it must not go out any more, or null. */
-  private async unwantedMail({ kind, to, who, campaign, coupon }: Letter, queued: number): Promise<string | null> {
+  private unwantedMail({ kind, to, who, campaign, coupon }: Letter, queued: number): string | null {
     if (kind === 'news') {
       if (Date.now() - queued > NEWS_IS_OLD) return 'The news was too old.';
       const today = this.rows(`SELECT COUNT(*) AS n FROM mails WHERE kind = 'news' AND address = ? AND sent_at >= ?`, to, daysStart(1))[0].n as number;
       return today < NEWS_A_DAY ? null : `This address got ${NEWS_A_DAY} letters about orders today.`;
     }
     if (kind !== 'offer' && kind !== 'confirm') return null;
-    if (await this.hasStopped(to)) return 'They stopped our offers.';
     const contact = this.contact(who ?? '');
     if (contact?.email !== to || !contact.offers) return 'They want no offers.';
     if (kind === 'confirm') return contact.confirmed ? 'The address is confirmed already.' : null;
@@ -301,30 +300,20 @@ export class Mail extends Tracking {
     this.sql.exec('UPDATE mails SET who = NULL, address = NULL, letter = NULL WHERE who = ?', who);
   }
 
-  /** Only a fingerprint of the address is kept, so it works for good, even after someone deleted their details. */
-  private hasStopped = async (address: string) => this.rows('SELECT 1 FROM mail_stops WHERE mark = ?', await sha256(address)).length > 0;
-
   /** For the pages behind the links in a letter. `on` says whether offers go to this address. Null when we did not make the link, or do not have the address any more. */
   async mailChoice(use: 'confirm' | 'stop', ticket: string): Promise<{ address: string; on: boolean } | null> {
     const { address } = await this.mailOf(use, ticket);
     if (!address) return null;
     const [{ agreed }] = this.rows('SELECT MAX(offers = 1 AND confirmed IS NOT NULL) AS agreed FROM contacts WHERE email = ?', address);
-    return agreed === null ? null : { address: maskAddress(address), on: !!agreed && !(await this.hasStopped(address)) };
+    return agreed === null ? null : { address: maskAddress(address), on: !!agreed };
   }
 
-  /** The person pressed the button on that page. */
+  /** The person pressed the button on that page. After a stop, a tick in the shop is not enough: they have to confirm the address again. */
   async chooseOffers(use: 'confirm' | 'stop', ticket: string, on: boolean): Promise<void> {
     const { id, address } = await this.mailOf(use, ticket);
     if (!address) return;
-    const mark = await sha256(address);
     if (use === 'confirm') this.sql.exec('UPDATE mails SET opened_at = COALESCE(opened_at, ?) WHERE id = ?', Date.now(), id);
-    if (on) {
-      this.sql.exec('DELETE FROM mail_stops WHERE mark = ?', mark);
-      this.sql.exec('UPDATE contacts SET offers = 1, confirmed = COALESCE(confirmed, ?) WHERE email = ?', Date.now(), address);
-    } else {
-      this.sql.exec('INSERT OR IGNORE INTO mail_stops VALUES (?, ?)', mark, Date.now());
-      this.sql.exec('UPDATE contacts SET offers = 0 WHERE email = ?', address);
-    }
+    this.sql.exec('UPDATE contacts SET offers = ?, confirmed = ? WHERE email = ?', Number(on), on ? Date.now() : null, address);
   }
 
   private async mailOf(use: 'confirm' | 'stop', ticket: string): Promise<{ id: number | null; address?: string | null }> {
@@ -375,9 +364,10 @@ export class Mail extends Tracking {
 
   /** What became of the letters of a campaign. `clicked` counts people who opened its link. */
   mailResults(campaign: number): { queued: number; sent: number; failed: number; clicked: number; skipped: number } {
-    const count = (where: string) => this.rows(`SELECT COUNT(*) AS n FROM mails WHERE campaign = ? AND ${where}`, campaign)[0].n as number;
-    const waiting = count(LISTS.waiting);
+    const count = (where: string) => `COUNT(*) FILTER (WHERE ${where})`;
+    const [found] = this.rows(`SELECT ${count(LISTS.waiting)} AS waiting, ${count(`state = 'sent'`)} AS sent, ${count(`state = 'failed'`)} AS failed, ${count('opened_at IS NOT NULL')} AS clicked, ${count(`state = 'skipped'`)} AS skipped FROM mails WHERE campaign = ?`, campaign);
+    const { waiting, sent, failed, clicked, skipped } = found as Record<string, number>;
     const over = this.campaignIsOver(campaign); // Then the letters that still wait are not sent.
-    return { queued: over ? 0 : waiting, sent: count(`state = 'sent'`), failed: count(`state = 'failed'`), clicked: count('opened_at IS NOT NULL'), skipped: count(`state = 'skipped'`) + (over ? waiting : 0) };
+    return { queued: over ? 0 : waiting, sent, failed, clicked, skipped: skipped + (over ? waiting : 0) };
   }
 }

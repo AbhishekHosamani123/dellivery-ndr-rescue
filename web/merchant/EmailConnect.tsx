@@ -47,7 +47,7 @@ const PROVIDERS: Record<string, Provider> = {
   },
 };
 
-export function EmailConnect({ sender = 'Shopi', onDone }: { sender?: string; onDone: () => Promise<unknown> }) {
+export function EmailConnect({ sender = 'Shopi', onDone }: { sender?: string; onDone: () => Promise<void> }) {
   const [chosen, setChosen] = useState('gmail');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ field?: string; error: string } | null>(null);

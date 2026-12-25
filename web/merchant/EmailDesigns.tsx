@@ -30,7 +30,7 @@ export function LetterView({ design, phone }: { design: Design; phone: boolean }
 }
 
 const ABOUT: Record<Design, string> = {
-  new: 'Goes out when someone orders', shipped: 'When you hand it to the courier', failed: 'Leads to the chat with your AI agent', delivered: 'Asks for a review', cancelled: 'When you cancel an order', returned: 'When a parcel comes back',
+  new: 'Goes out when someone orders', shipped: 'When you hand it to the courier', failed: 'Leads to the chat with your AI agent', delivered: 'Asks for a review', cancelled: 'When an order is cancelled', returned: 'When a parcel comes back',
   offer: 'Only after you approve a campaign', confirm: 'Asks a new address for its yes', report: 'For you, not for customers',
 };
 

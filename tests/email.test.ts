@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { drawLetter, exampleLetter, orderNote, WHY, type Sheet } from '../src/letters.ts';
-import { DESIGNS, freeFrom, MAILS_A_DAY, maskAddress, offerTime, OTHERS_A_DAY, readAccount, shopPath, type Account, type Design } from '../src/mailbox.ts';
+import { DESIGNS, freeFrom, MAILS_A_DAY, maskAddress, offerTime, OTHERS_A_DAY, readAccount, shopPath, TROUBLE, type Account, type Design } from '../src/mailbox.ts';
 import type { ShopOrder } from '../src/orders.ts';
 import { lock, readTicket, ticketFor, unlock } from '../src/seal.ts';
 import { deliver, writeMessage, type Line, type Message } from '../src/smtp.ts';
+import { toolsFor } from '../src/tools.ts';
 
 const { readLetter } = (await import('./fake-mail.mjs' as string)) as { readLetter: (raw: string) => { subject: string; head: Record<string, string>; text: string; html: string } };
 
@@ -215,7 +216,7 @@ describe('the design of a letter', () => {
   const sender = { name: 'Priya & Co <shop>', address: 'shop@shop.in', site: 'https://shop.in' };
   const evil = '"><img src=x onerror=alert(1)><script>\'&amp;';
   const order: ShopOrder = {
-    id: 'SH-TEST', at: 0, name: `Asha${evil} Rao`, city: evil, to: { phone: '919812345678', email: 'asha@mail.in', address: evil, pincode: '411001' }, lines: [{ id: 'linen-shirt', qty: 2, size: evil, price: 599 }, { id: 'backpack', qty: 1, price: 1299 }],
+    id: 'SH-TEST', at: 0, name: `Asha${evil} Rao`, city: evil, to: { phone: '919812345678', email: 'asha@mail.in', address: evil, pincode: '411001' }, lines: [{ id: 'linen-shirt', qty: 2, size: evil, price: 599 }, { id: 'own-mug', name: evil, qty: 1, price: 1299 }],
     subtotal: 2497, discount: 250, coupon: evil, shipping: 0, codFee: 15, total: 2262, status: 'shipped', chat: null, awb: null, history: [], sample: false,
   };
 
@@ -252,6 +253,15 @@ describe('the design of a letter', () => {
     expect(at('delivered')!.button.path).toBe('/#/p/linen-shirt');
   });
 
+  it('asks for no cash when the order is paid', () => {
+    const paid: ShopOrder = { ...order, paid: 'test', codFee: 0 };
+    for (const step of ['new', 'shipped', 'cancelled', 'returned'] as const) {
+      const note = orderNote(paid, step)!;
+      expect(drawLetter(sender, { ...note, order: paid, step, button: { label: 'x', url: 'x' }, why: WHY.news }).text).not.toMatch(/cash ready|in cash|Cash fee|have to pay/);
+    }
+    expect(orderNote(paid, 'cancelled')!.text).toContain('You get your ₹2,262 back.');
+  });
+
   it('has an example of every letter, with a text for programs that show no pages', () => {
     for (const design of Object.keys(DESIGNS) as Design[]) {
       const { subject, html, text } = exampleLetter(design, sender);
@@ -263,4 +273,20 @@ describe('the design of a letter', () => {
       expect(text).not.toMatch(/undefined|NaN|\[object/);
     }
   });
+});
+
+it('tells an AI app how sending goes, and lets it write only to the merchant', async () => {
+  const asked: string[] = [];
+  const answers: Record<string, object> = {
+    '/email': { box: { address: 'shop@shop.in' }, trouble: null, today: 12, waiting: 0, failed: 1, agreed: 4, unconfirmed: 2, next: null },
+    '/email/mails?list=failed': { rows: [{ kind: 'news', name: 'Asha Rao', to: 'a•••@mail.in', subject: 'Your order', at: 0, problem: TROUBLE.address }] },
+  };
+  const tools = toolsFor((path, init) => { asked.push(`${init?.method} ${path}`); return Response.json(answers[path] ?? { ok: true }); });
+  const find = (name: string) => tools.find((one) => one.name === name)!;
+  const status = await find('get_email_status').run({});
+  expect(status).toMatchObject({ connected: true, sent_today: 12, failed_in_7_days: 1, last_failures: [{ kind: 'news', reason: TROUBLE.address }], agreed_to_offers: 4 });
+  expect(JSON.stringify(status)).not.toMatch(/@|Asha/);
+  expect(find('send_test_email')).toMatchObject({ kind: 'careful', shape: {} });
+  await find('send_test_email').run({});
+  expect(asked).toEqual(['GET /email', 'GET /email/mails?list=failed', 'POST /email/test']);
 });

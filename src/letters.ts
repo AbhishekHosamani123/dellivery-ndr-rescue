@@ -51,37 +51,42 @@ const WAITING: OrderStatus[] = ['new', 'shipped', 'failed'];
 
 export interface Note { subject: string; title: string; text: string; button: { label: string; path: string } }
 
+type OrderLine = ShopOrder['lines'][number];
+const nameOf = ({ id, name }: OrderLine) => name ?? productById(id)?.name;
+
 /** What we write when an order reaches a step. Null when the step needs no letter. */
 export function orderNote(order: ShopOrder, step: OrderStatus): Note | null {
   const hi = `Hi ${order.name.split(' ')[0]},`;
   const [first, ...others] = order.lines;
-  const what = `${productById(first.id)?.name}${others.length ? ` and ${others.length} more` : ''}`;
+  const total = rupees(order.total);
+  const back = order.paid ? `You get your ${total} back.` : 'You do not have to pay anything.';
+  const what = `${nameOf(first)}${others.length ? ` and ${others.length} more` : ''}`;
   const see = { label: 'See your order', path: `/#/order/${order.id}` };
   const open = { label: 'Open the shop', path: '/' };
   const again = order.history.some(({ status }) => status === 'failed');
   const notes: Partial<Record<OrderStatus, Note>> = {
     new: { subject: `Your order is confirmed: ${what}`, title: 'Thank you for your order', text: `${hi} we have your order ${order.id} and start packing it. We write again when it is on its way.`, button: see },
-    shipped: { subject: `${again ? 'On its way again' : 'Out for delivery'}: ${what}`, title: `Your order is on its way${again ? ' again' : ''}`, text: `${hi} the courier has your order ${order.id}. Please keep ${rupees(order.total)} in cash ready.`, button: see },
+    shipped: { subject: `${again ? 'On its way again' : 'Out for delivery'}: ${what}`, title: `Your order is on its way${again ? ' again' : ''}`, text: `${hi} the courier has your order ${order.id}. ${order.paid ? 'You have paid already, so you need no cash.' : `Please keep ${total} in cash ready.`}`, button: see },
     failed: { subject: `We could not deliver your order: ${what}`, title: 'We could not deliver your order', text: `${hi} the courier came, but could not hand over your order ${order.id}.\n\nTell us what suits you: another day, another address, or anything else. You get an answer at once, at any time of the day.`, button: { label: 'Choose what happens next', path: `/chat#${order.chat}` } },
     delivered: { subject: `Delivered: ${what}`, title: 'Your order was delivered', text: `${hi} we hope you like it. Tell other shoppers what you think. It takes one minute, and helps them choose.`, button: { label: 'Write a review', path: `/#/p/${first.id}` } },
-    cancelled: { subject: `Your order was cancelled: ${what}`, title: 'Your order was cancelled', text: `${hi} the shop cancelled your order ${order.id}. You do not have to pay anything.\n\nIf this is a surprise, just reply to this letter.`, button: open },
-    returned: { subject: `Your order goes back to the shop: ${what}`, title: 'Your order goes back to the shop', text: `${hi} we could not hand over your order ${order.id}, so it goes back to the shop. You do not have to pay anything.\n\nIf you still want it, you are welcome to order it again.`, button: open },
+    cancelled: { subject: `Your order was cancelled: ${what}`, title: 'Your order was cancelled', text: `${hi} your order ${order.id} was cancelled. ${back}\n\nIf this is a surprise, just reply to this letter.`, button: open },
+    returned: { subject: `Your order goes back to the shop: ${what}`, title: 'Your order goes back to the shop', text: `${hi} we could not hand over your order ${order.id}, so it goes back to the shop. ${back}\n\nIf you still want it, you are welcome to order it again.`, button: open },
   };
   return notes[step] ?? null;
 }
 
-type OrderLine = ShopOrder['lines'][number];
 const details = ({ size, qty }: OrderLine) => [size && `Size ${size}`, qty > 1 && `${qty} pieces`].filter(Boolean).join(', ');
 
 const sums = ({ subtotal, discount, coupon, shipping, codFee, total }: ShopOrder): [string, string][] => [
   ['Subtotal', rupees(subtotal)],
   ...(discount ? [[`Discount${coupon ? ` (${coupon})` : ''}`, `−${rupees(discount)}`] as [string, string]] : []),
   ['Shipping', shipping ? rupees(shipping) : 'Free'],
-  ['Cash handling', rupees(codFee)],
+  ...(codFee ? [['Cash fee', rupees(codFee)] as [string, string]] : []),
   ['Total', rupees(total)],
 ];
 
 const home = ({ name, to, city }: ShopOrder) => [name, to?.address, `${city} ${to?.pincode ?? ''}`.trim()].filter((line) => !!line) as string[];
+const payment = ({ paid, total }: ShopOrder): [string, string[]] => (paid ? ['Paid online', ['You need no cash at the door.']] : ['Pay in cash on delivery', [`Please keep ${rupees(total)} ready.`]]);
 const homeTitle = (step: OrderStatus) => (step === 'failed' ? 'We tried to deliver to' : 'We deliver to');
 
 // The page
@@ -103,7 +108,7 @@ function way(step: OrderStatus) {
 
 const items = (lines: OrderLine[], site: string) => table(html`${lines.map((line) => html`<tr>
 <td width="64" valign="top" style="padding:14px 0;border-top:1px solid ${EDGE}"><img src="${photo(site, line.id)}" width="64" height="64" alt="" style="display:block;border:0;border-radius:10px"></td>
-<td valign="top" style="padding:14px 12px;border-top:1px solid ${EDGE};font-size:15px;line-height:22px;color:${INK}"><b>${productById(line.id)?.name}</b><br><span style="font-size:14px;color:${SOFT}">${details(line)}</span></td>
+<td valign="top" style="padding:14px 12px;border-top:1px solid ${EDGE};font-size:15px;line-height:22px;color:${INK}"><b>${nameOf(line)}</b><br><span style="font-size:14px;color:${SOFT}">${details(line)}</span></td>
 <td valign="top" align="right" style="padding:14px 0;border-top:1px solid ${EDGE};font-size:15px;line-height:22px;white-space:nowrap;color:${INK}">${rupees(line.price * line.qty)}</td></tr>`)}`);
 
 const bill = (order: ShopOrder) => table(html`${sums(order).map(([name, amount], index, all) => {
@@ -154,7 +159,7 @@ ${step && (waiting || step === 'delivered') ? row(way(step)) : ''}
 ${product ? row(productBox(product, coupon, sender.site)) : coupon ? row(couponBox(coupon)) : ''}
 ${next ? row(button(next)) : ''}
 ${order ? row(items(order.lines, sender.site), 28) : ''}
-${order && step && waiting ? html`${row(bill(order), 0)}${row(box('Pay in cash on delivery', [`Please keep ${rupees(order.total)} ready.`]), 16)}${row(box(homeTitle(step), home(order)), 12)}` : ''}`)}</td></tr>
+${order && step && waiting ? html`${row(bill(order), 0)}${row(box(...payment(order)), 16)}${row(box(homeTitle(step), home(order)), 12)}` : ''}`)}</td></tr>
 <tr><td style="padding:20px 8px;font-size:13px;line-height:20px;color:${SOFT}">Sent by ${sender.name}, ${sender.address}.<br>${why}${stop ? html`<br><a href="${stop}" style="color:${SOFT};text-decoration:underline">Stop these offers</a>` : ''}</td></tr>`, 'max-width:600px;text-align:left')}
 <!--[if mso]></td></tr></table><![endif]--></td></tr>`)}
 </body>
@@ -171,8 +176,8 @@ function plain(sender: Sender, { title, text, product, coupon, order, step, butt
     product && `${product.name}, ${rupees(product.price)}`,
     coupon && `${coupon.percent}% off with your code ${coupon.code}, until ${coupon.until}.`,
     next && `${next.label}:\n${next.url}`,
-    order && order.lines.map((line) => [productById(line.id)?.name, details(line), rupees(line.price * line.qty)].filter(Boolean).join(', ')).join('\n'),
-    order && waiting && `${sums(order).map(([name, amount]) => `${name}: ${amount}`).join('\n')}\nPay in cash on delivery.`,
+    order && order.lines.map((line) => [nameOf(line), details(line), rupees(line.price * line.qty)].filter(Boolean).join(', ')).join('\n'),
+    order && waiting && `${sums(order).map(([name, amount]) => `${name}: ${amount}`).join('\n')}\n${payment(order)[0]}.`,
     order && step && waiting && `${homeTitle(step)}:\n${home(order).join('\n')}`,
     `--\nSent by ${sender.name}, ${sender.address}.\n${why}${stop ? `\nStop these offers: ${stop}` : ''}`,
   ].filter(Boolean).join('\n\n');

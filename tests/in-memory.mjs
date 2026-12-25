@@ -19,7 +19,7 @@ export function connect({ port }) {
   return { readable: Readable.toWeb(socket), writable: Writable.toWeb(socket), opened: once(socket, 'connect'), close: async () => { socket.destroy(); } };
 }
 
-/** The storage of one object. `alarm` is the time at which it wants to be woken. */
+/** The storage of one object. `alarm` is the time at which it wants to be woken, and `told` is what it said to an open dashboard. */
 export function memory() {
   const db = new DatabaseSync(':memory:');
   const exec = (query, ...values) => {
@@ -27,6 +27,9 @@ export function memory() {
     const rows = db.prepare(query).all(...values);
     return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows[Symbol.iterator]() };
   };
-  const ctx = { alarm: null, waitUntil: () => {}, storage: { sql: { exec }, sync: async () => {}, setAlarm: async (time) => { ctx.alarm = time; }, transactionSync: (run) => run() } };
+  const ctx = {
+    alarm: null, told: [], waitUntil: () => {}, getWebSockets: () => [{ send: (text) => ctx.told.push(JSON.parse(text)) }],
+    storage: { sql: { exec }, sync: async () => {}, setAlarm: async (time) => { ctx.alarm = time; }, transactionSync: (run) => run() },
+  };
   return ctx;
 }
