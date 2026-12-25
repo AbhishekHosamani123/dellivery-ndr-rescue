@@ -394,7 +394,7 @@ test('a customer page tells the story without contact details', async () => {
   expect(await shop.customer('nobody')).toBeNull();
 });
 
-test('a shop from before keeps its campaigns and codes', () => {
+test('a shop from before keeps its campaigns and codes', async () => {
   for (const table of ['coupons', 'campaigns', 'offers', 'outbox', 'proposals']) db.exec(`DROP TABLE ${table}`);
   db.exec(`CREATE TABLE coupons (code TEXT PRIMARY KEY, percent INTEGER, ends INTEGER, active INTEGER, campaign INTEGER);
     CREATE TABLE campaigns (id INTEGER PRIMARY KEY, grp TEXT, status TEXT, percent INTEGER, code TEXT, message TEXT, whatsapp INTEGER, starts INTEGER, ends INTEGER, at INTEGER);
@@ -403,11 +403,50 @@ test('a shop from before keeps its campaigns and codes', () => {
     INSERT INTO campaigns VALUES (1, 'cart', 'running', 10, 'CART-OLD1', 'Hi', 0, ${noon - HOUR}, ${noon + DAY}, ${noon - HOUR});
     INSERT INTO coupons VALUES ('CART-OLD1', 10, ${noon + DAY}, 1, 1);
     INSERT INTO offers VALUES (1, '${browser(1)}', 'Demo Customer', '${shirt.id}', 'Hi', 0, ${noon - HOUR}, NULL), (1, '${browser(2)}', 'Demo Customer', '${shirt.id}', 'Hi', 0, ${noon - HOUR}, NULL);
+    INSERT INTO campaigns VALUES (2, 'cart', 'planned', 10, 'CART-OLD2', 'Hi', 1, ${noon + HOUR}, ${noon + DAY}, ${noon});
+    INSERT INTO offers VALUES (2, '${browser(3)}', 'Demo Customer', '${shirt.id}', 'Hi', 0, ${noon}, NULL);
+    INSERT INTO subscribers (phone, who, at) VALUES ('919800000003', '${browser(3)}', ${noon});
     INSERT INTO proposals VALUES (1, 'cart', '{"group":"cart","percent":10,"message":"Hi","whatsapp":false,"days":3}', 'Owner', NULL, ${noon}, 'waiting', NULL);`);
   ({ shop } = open(db));
   expect(shop.offer(browser(1))).toMatchObject({ code: 'CART-OLD1', percent: 10 });
   shop.checkout(line(), browser(1), 'CART-OLD1');
   expect([shop.offer(browser(1)), shop.offer(browser(2))?.code]).toEqual([null, 'CART-OLD1']);
-  expect(shop.campaigns()[0]).toMatchObject({ given: 2, orders: 1, buyers: 1, percent: 10 });
+  expect(shop.campaigns()[1]).toMatchObject({ given: 2, orders: 1, buyers: 1, percent: 10 });
   expect(shop.proposals()[0]).toMatchObject({ percent: 10, fitted: false, people: null });
+  shop.setShopPhone('919999999999');
+  await shop.setRules({});
+  await pass(2 * HOUR);
+  expect(sent.map(({ text }) => text).join()).toContain(`/#/offer/CART-OLD2/${shirt.id}`);
+});
+
+test('a STOP from a number that never wrote to us counts for the offers by email too', async () => {
+  confirm(4);
+  leaveCart(4);
+  await pass(HOUR);
+  const channels = async () => (await shop.audience('cart')).rows.filter(({ sample }) => !sample).length;
+  expect(await channels()).toBe(1);
+  shop.stopFor(details(4).phone);
+  expect(await channels()).toBe(0);
+});
+
+test('a review is asked for by email only from people who agreed to such letters', async () => {
+  for (const index of [1, 2, 3]) {
+    const order = shop.checkout(line(), browser(index), undefined, details(index)) as { id: string };
+    if (index < 3) confirm(index);
+    for (const step of ['packed', 'shipped', 'delivered'] as const) shop.move(order.id, step);
+  }
+  shop.stopFor(details(2).phone);
+  shop.mailReady = () => true;
+  shop.queueMail = (letter) => { letters.push(letter); };
+  await shop.changeRule('ask-review', 'alone', {});
+  await pass(10 * DAY);
+  expect(letters.filter(({ subject }) => subject.startsWith('How do you like')).map(({ to }) => to)).toEqual([details(1).email]);
+});
+
+test('one visitor cannot use up the visits of all', () => {
+  const visit = (visitor: string) => shop.visit(browser(1), { product: shirt.id }, visitor);
+  let taken = 0;
+  while (visit('loud')) taken++;
+  expect(taken).toBeLessThan(1000);
+  expect(visit('quiet')).toBe(true);
 });

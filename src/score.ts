@@ -1,9 +1,9 @@
 /** The shop's score out of 100, and the goals for a month. Nothing here stores anything, so every rule can be tested. */
 
 import { daysStart, istDate } from './dates.ts';
-import { asOf, buyer, count, DAY, grouped, isEnded, isSale, rupees, share, sum, type StockedProduct } from './figures.ts';
-import { money } from './growth.ts';
+import { asOf, buyer, count, DAY, grouped, isEnded, isSale, paid, rupees, share, sum, type StockedProduct } from './figures.ts';
 import type { ShopOrder } from './orders.ts';
+import { statement, type Costs } from './profit.ts';
 
 const PERIOD = 30;
 /** Stock should last this long. */
@@ -26,11 +26,11 @@ export interface Measures {
   waiting: number;
 }
 
-export function measure({ orders, products, reviews, waiting, now }: { orders: ShopOrder[]; products: StockedProduct[]; reviews: { stars: number; at: number }[]; waiting: number; now: number }): Measures {
+export function measure({ orders, products, costs, reviews, waiting, now }: { orders: ShopOrder[]; products: StockedProduct[]; costs: Costs; reviews: { stars: number; at: number }[]; waiting: number; now: number }): Measures {
   const known = asOf(orders, now);
   const [start, earlier] = [daysStart(PERIOD, now), daysStart(PERIOD * 2, now)];
   const current = known.filter(({ at }) => at >= start);
-  const { total, products: rows } = money(current, products);
+  const { total, products: rows } = statement(current, products, costs, PERIOD);
   const selling = rows.flatMap(({ id, name, units, sales }) => { const { stock, hidden } = products.find((product) => product.id === id)!; return units && !hidden ? [{ name, sales, left: (stock * PERIOD) / units }] : []; });
   const buyers = grouped(known.filter(isSale), buyer);
   const written = reviews.filter(({ at }) => at <= now);
@@ -39,7 +39,7 @@ export function measure({ orders, products, reviews, waiting, now }: { orders: S
     return packed ? [packed.at - at] : status === 'new' && now - at > DAY ? [now - at] : [];
   });
   return {
-    sales: total.sales, salesBefore: money(known.filter(({ at }) => at >= earlier && at < start), products).total.sales, profit: total.profit,
+    sales: total.sales, salesBefore: sum(known.filter((order) => isSale(order) && order.at >= earlier && order.at < start).map(paid)), profit: total.profit,
     arrived: current.filter(({ status }) => status === 'delivered').length, returned: total.returns, ended: current.filter(isEnded).length,
     covered: share(sum(selling.map(({ sales, left }) => sales * Math.min(1, left / SAFE_DAYS))), sum(selling.map(({ sales }) => sales))),
     ending: selling.filter(({ left }) => left < SAFE_DAYS).sort((a, b) => b.sales * (SAFE_DAYS - b.left) - a.sales * (SAFE_DAYS - a.left))[0]?.name ?? null,
@@ -63,7 +63,7 @@ const PARTS: { id: string; name: string; most: number; about: string; how: strin
     },
   },
   {
-    id: 'profit', name: 'Profit', most: 20, about: 'How much of your sales do you keep?', how: 'What is left of every ₹100 after product costs and returned parcels. ₹40 or more gives all points.',
+    id: 'profit', name: 'Profit', most: 20, about: 'How much of your sales do you keep?', how: 'What is left of every ₹100 after all your costs. ₹40 or more gives all points.',
     read: ({ sales, profit }) => (sales ? { value: scale(share(profit, sales), 0, 40), now: `${rupees(share(profit, sales))} of every ₹100 is left`, step: 'Raise the price of the product that earns least', link: 'money' } : null),
   },
   {
@@ -155,11 +155,11 @@ export interface ScoreReport {
 }
 
 /** `month` are the orders since the first of the month. */
-export function progress(goals: Goals, month: ShopOrder[], products: StockedProduct[], now: number): Progress[] {
+export function progress(goals: Goals, month: ShopOrder[], products: StockedProduct[], costs: Costs, now: number): Progress[] {
   const start = monthStart(now);
   const gone = (now - start) / DAY;
   const length = Math.round((monthStart(start + 32 * DAY) - start) / DAY);
-  const { total } = money(month, products);
+  const { total } = statement(month, products, costs, gone);
   const ended = month.filter(isEnded).length;
   const list: Progress[] = [];
   if (goals.sales) {

@@ -278,10 +278,10 @@ export class Mail extends Tracking {
 
   // Who agreed to offers
 
-  /** An address that was confirmed once stays confirmed, also when its owner comes back with another browser. */
+  /** An address that was confirmed once stays confirmed when its owner comes back with another browser. If they want no offers any more, they are asked again, because anyone can type an address. */
   override saveContact(who: string, details: Details): void {
     super.saveContact(who, details);
-    this.sql.exec('UPDATE contacts SET confirmed = (SELECT MAX(confirmed) FROM contacts WHERE email = ?) WHERE who = ?', details.email, who);
+    this.sql.exec('UPDATE contacts SET confirmed = (SELECT MAX(confirmed) FROM contacts WHERE email = ? AND (offers = 1 OR who = ?)) WHERE who = ?', details.email, who, who);
     this.askToConfirm(who);
   }
 

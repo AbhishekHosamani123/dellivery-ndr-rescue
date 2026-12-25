@@ -29,6 +29,18 @@ const wait = async (time: number) => { vi.setSystemTime(Date.now() + time); awai
 const titles = () => shop.alerts(owner).items.filter(({ solved }) => !solved).map(({ title }) => title);
 
 describe('the timer', () => {
+  it('asks whether WhatsApp is still linked, and tells it once', async () => {
+    const link = { state: 'off' };
+    Object.assign((shop as unknown as { env: object }).env, { WHATSAPP: { idFromName: () => '', get: () => ({ status: async () => link }) } });
+    shop.setShopPhone('919800000001');
+    await wait(15 * MINUTE);
+    expect(shop.shopPhone()).toBe('919800000001'); // No answer says nothing.
+    link.state = 'logged_out';
+    await wait(15 * MINUTE);
+    shop.numberChanged('');
+    expect(shop.shopPhone()).toBeNull();
+    expect(heard.owner.filter((news) => news?.title.startsWith('WhatsApp'))).toHaveLength(1);
+  });
   it('looks every 15 minutes, and stops when there is nothing to look after', async () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(alarm()).toBe(start);

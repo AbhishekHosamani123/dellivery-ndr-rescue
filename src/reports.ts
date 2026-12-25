@@ -1,9 +1,9 @@
 /** Counts orders in any grouping, for the report page and for AI apps. */
 
 import { productById, type Product } from './catalogue.ts';
-import { buyer, firstSales, paid } from './figures.ts';
-import { RETURN_COST } from './growth.ts';
+import { buyer, firstSales, isSale, paid } from './figures.ts';
 import type { ShopOrder } from './orders.ts';
+import { linesOf, type Costs } from './profit.ts';
 
 export const GROUPINGS = {
   day: 'Day', week: 'Week', month: 'Month', weekday: 'Day of the week', hour: 'Hour of the day', city: 'City', category: 'Category', product: 'Product', status: 'Status', coupon: 'Coupon',
@@ -38,37 +38,36 @@ function keyOf(order: ShopOrder, by: Grouping, first: Map<string, number>): stri
 }
 
 /**
- * Sales are what shoppers paid for the products. Returned and cancelled orders bring none, and a return costs `RETURN_COST`.
+ * Sales are what shoppers paid for the products. Returned and cancelled orders bring none. The profit is the one of the Money page, without the monthly costs.
  * `all` are the orders of all time. They tell who had bought before.
  */
-export function report(orders: ShopOrder[], products: Pick<Product & { cost: number }, 'id' | 'cost'>[], by: Grouping, all = orders): ReportRow[] {
+export function report(orders: ShopOrder[], products: Pick<Product & { cost: number }, 'id' | 'cost'>[], costs: Costs, by: Grouping, all = orders): ReportRow[] {
   const first = firstSales(all);
-  const costs = new Map(products.map(({ id, cost }) => [id, cost]));
+  const known = new Map(products.map(({ id, cost }) => [id, cost]));
+  const costOf = (id: string) => known.get(id) ?? 0;
   const rows = new Map<string, ReportRow & { kept: number }>();
   const row = (key: string) => {
     if (!rows.has(key)) rows.set(key, { key, orders: 0, units: 0, sales: 0, average: 0, profit: 0, returned: 0, returnRate: 0, kept: 0 });
     return rows.get(key)!;
   };
   for (const order of orders) {
-    const back = order.status === 'returned';
-    const sold = !back && order.status !== 'cancelled';
-    const rate = 1 - (order.subtotal ? (order.discount ?? 0) / order.subtotal : 0);
+    const sold = isSale(order);
+    const brought = linesOf(order, costOf, costs);
     const seen = new Set<object>();
-    for (const { id, qty, price } of order.lines) {
+    for (const [index, { id, qty }] of order.lines.entries()) {
       const one = row(by === 'product' ? productById(id)?.name ?? id : by === 'category' ? productById(id)?.kind ?? '' : keyOf(order, by, first));
       if (!seen.has(one)) {
         seen.add(one);
         one.orders++;
         if (sold) one.kept++;
-        if (back) { one.returned++; one.profit -= RETURN_COST; }
+        if (order.status === 'returned') one.returned++;
       }
-      if (!sold) continue;
-      one.units += qty;
-      one.sales += price * qty * rate;
-      one.profit += price * qty * rate - (costs.get(id) ?? 0) * qty;
+      one.sales += brought[index].sales;
+      one.profit += brought[index].profit;
+      if (sold) one.units += qty;
     }
   }
-  const list = [...rows.values()].map(({ kept, ...one }) => ({ ...one, sales: Math.round(one.sales), profit: Math.round(one.profit), average: Math.round(one.sales / (kept || 1)), returnRate: one.returned / (one.orders || 1) }));
+  const list = [...rows.values()].map(({ kept, ...one }) => ({ ...one, average: Math.round(one.sales / (kept || 1)), returnRate: one.returned / (one.orders || 1) }));
   if (by === 'weekday') return list.sort((a, b) => ((WEEKDAYS.indexOf(a.key) + 6) % 7) - ((WEEKDAYS.indexOf(b.key) + 6) % 7));
   const sizes = SIZES.map(([size]) => size);
   if (by === 'size') return list.sort((a, b) => sizes.indexOf(a.key) - sizes.indexOf(b.key));

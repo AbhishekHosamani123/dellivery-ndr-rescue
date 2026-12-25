@@ -10,10 +10,11 @@ import { productById, searchProducts, type CartLine } from './catalogue.ts';
 import type { Details } from './contacts.ts';
 import { Customers, randomLetters, type Visit } from './customers.ts';
 import type { Env } from './desk.ts';
-import { couponOff, fill, GROUPS, messageProblem, money, productFor, safePercent, type Group, type Person } from './growth.ts';
+import { couponOff, fill, GROUPS, messageProblem, productFor, safePercent, type Group, type Person } from './growth.ts';
 import { emailWords, languageOf, lastDay, whatsappText } from './messages.ts';
 import { afterQuiet, boughtFrom, cameBack, controlGroup, fitPercent, ideaRests, intent, LEFT_OUT, leftOut, mayWrite, nextStep, readRules, reason, RULES, stepsOf, verdict, type LeftOut, type PersonOffer, type Rules, type Step, type Why } from './offers.ts';
 import type { OrderStatus, ShopOrder } from './orders.ts';
+import { statement, type Costs } from './profit.ts';
 import { DAY, type Checkout, type Discount, type Row } from './shop.ts';
 import { GatewayError, send, TIMED_OUT, type Incoming } from './whatsapp.ts';
 
@@ -32,6 +33,8 @@ CREATE TABLE IF NOT EXISTS campaigns (id INTEGER PRIMARY KEY, grp TEXT, status T
 CREATE TABLE IF NOT EXISTS offers (campaign INTEGER, who TEXT, name TEXT, product TEXT, text TEXT, sample INTEGER, at INTEGER, seen_at INTEGER, PRIMARY KEY (campaign, who));
 CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY, campaign INTEGER, who TEXT, phone TEXT, text TEXT, image TEXT, status TEXT, tries INTEGER DEFAULT 0, due INTEGER, sent_at INTEGER, wa_id TEXT, seen TEXT);
 CREATE INDEX IF NOT EXISTS outbox_status ON outbox (status, due);
+CREATE INDEX IF NOT EXISTS outbox_campaign ON outbox (campaign, who);
+CREATE INDEX IF NOT EXISTS outbox_wa ON outbox (wa_id);
 CREATE TABLE IF NOT EXISTS received (id TEXT PRIMARY KEY, phone TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS proposals (id INTEGER PRIMARY KEY, grp TEXT, input TEXT, by TEXT, app TEXT, at INTEGER, state TEXT, decided_by TEXT);
 `;
@@ -71,6 +74,9 @@ const withoutNumber = <T extends { who: string }>({ who, ...one }: T) => one;
 export type Decision = { yes: true; people?: string[] } | { yes: false; why: Why; note: string };
 
 export class Marketing extends Customers {
+  /** What a parcel costs. It is in stock.ts. */
+  protected declare costs: () => Costs;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql.exec(SCHEMA);
@@ -103,9 +109,10 @@ export class Marketing extends Customers {
   private boughtSince = (at: number, who: string) => this.ordersSince(at).some(({ customer, status }) => customer === who && status !== 'cancelled');
 
   /** Looking at the product of an offer counts as opening it. */
-  override visit(who: string, visit: Visit): void {
-    super.visit(who, visit);
+  override visit(who: string, visit: Visit, visitor?: string): boolean {
+    if (!super.visit(who, visit, visitor)) return false;
     if (visit.product) this.sql.exec(`UPDATE offers SET opened_at = ? WHERE who = ? AND product = ? AND seen_at IS NOT NULL AND opened_at IS NULL`, Date.now(), who, visit.product);
+    return true;
   }
 
   /** The page behind the link in a message. `person` is false for programs that only look at links. */
@@ -119,8 +126,8 @@ export class Marketing extends Customers {
   }
 
   /** Checks a code for this cart. Returns the problem as text. */
-  tryCoupon(code: string, lines: CartLine[], who: string): (Discount & { discount: number; without: string[] }) | string {
-    if (!this.allow('coupon')) return 'Too many tries this hour. Please try later.';
+  tryCoupon(code: string, lines: CartLine[], who: string, visitor?: string): (Discount & { discount: number; without: string[] }) | string {
+    if (!this.allow('coupon', visitor)) return 'Too many tries this hour. Please try later.';
     const found = this.coupon(code, who);
     if (typeof found === 'string') return found;
     this.opened(found.code);
@@ -367,9 +374,11 @@ export class Marketing extends Customers {
     const campaign = this.rows('SELECT * FROM campaigns WHERE id = ?', id)[0];
     this.sql.exec(`UPDATE campaigns SET status = 'running' WHERE id = ?`, id);
     const phones = this.subscribers();
-    for (const { who, text, product, code } of this.rows('SELECT * FROM offers WHERE campaign = ? AND sample = 0 AND held = 0', id)) {
+    for (const { who, text, product, code } of this.rows('SELECT * FROM offers WHERE campaign = ? AND sample = 0 AND held IS NOT 1', id)) {
+      // Campaigns from before everyone had a code of their own have one for all.
+      const link = code ? `o/${code}` : `#/offer/${campaign.code}/${product}`;
       const phone = campaign.whatsapp ? phones.get(who as string) : undefined;
-      if (phone) this.queue(phone, whatsappText(text as string, `${this.site()}/o/${code}`), { campaign: id, who: who as string, image: `${this.site()}/photos/${product}-800.webp` });
+      if (phone) this.queue(phone, whatsappText(text as string, `${this.site()}/${link}`), { campaign: id, who: who as string, image: `${this.site()}/photos/${product}-800.webp` });
       if (campaign.email && this.mailFor(who as string)) this.sql.exec(`INSERT INTO outbox (campaign, who, text, status, due, channel) VALUES (?, ?, ?, 'queued', ?, 'email')`, id, who, text, phone ? now + DAY : now);
     }
   }
@@ -401,7 +410,7 @@ export class Marketing extends Customers {
   campaigns() {
     const now = Date.now();
     this.sql.exec(`UPDATE campaigns SET status = 'ended' WHERE status = 'running' AND ends < ?`, now);
-    const products = this.products();
+    const [products, costs] = [this.products(), this.costs()];
     const orders = this.ordersSince(0);
     const codes = new Map(this.rows('SELECT code, campaign FROM coupons WHERE campaign IS NOT NULL').map(({ code, campaign }) => [code as string, campaign as number]));
     return this.rows('SELECT * FROM campaigns ORDER BY id DESC LIMIT 50').map((row) => {
@@ -410,7 +419,7 @@ export class Marketing extends Customers {
       const held = people.filter((one) => one.held);
       const sent = given.flatMap(({ messages }) => messages);
       const sold = orders.filter(({ coupon }) => coupon && codes.get(coupon) === row.id);
-      const { total } = money(sold, products);
+      const { total } = statement(sold, products, costs, 0);
       const buyers = given.filter(({ ordered }) => ordered).length;
       const heldBuyers = held.filter(({ ordered }) => ordered).length;
       const percents = people.map(({ percent }) => percent);
@@ -423,7 +432,7 @@ export class Marketing extends Customers {
         sent: { whatsapp: sent.filter(({ channel, status }) => channel === 'whatsapp' && status === 'sent').length, email: sent.filter(({ channel, status }) => channel === 'email' && status === 'sent').length },
         delivered: sent.filter(({ seen }) => seen === 'delivered' || seen === 'read').length, waiting: sent.filter(({ status }) => status === 'queued').length, failed: sent.filter(({ status }) => status === 'failed').length, skipped: sent.filter(({ status }) => status === 'skipped').length,
         reached: given.filter(({ reached }) => reached).length, opened: given.filter(({ opened }) => opened).length, buyers, heldBuyers,
-        orders: total.orders - total.cancelled - total.returns, sales: Math.round(total.sales), discounts: Math.round(total.discounts), profit: Math.round(total.profit),
+        orders: total.orders - total.cancelled - total.returns, sales: total.sales, discounts: total.discounts, profit: total.profit,
         verdict: verdict({ people: given.length, buyers, held: held.length, heldBuyers, profit: total.profit, over: row.status === 'ended' || row.status === 'stopped' }),
       };
     });

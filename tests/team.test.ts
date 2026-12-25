@@ -33,23 +33,24 @@ group('roles', () => {
 group('reports', () => {
   const order = (part: Partial<ShopOrder>): ShopOrder => ({ id: 'x', at: Date.parse('2026-12-20T20:00:00Z'), name: 'A', city: 'Pune', lines: [{ id: 'linen-shirt', qty: 2, price: 500 }], subtotal: 1000, shipping: 0, codFee: 0, total: 1000, status: 'delivered', chat: null, awb: null, history: [], sample: false, ...part });
   const products = [{ id: 'linen-shirt', cost: 300 }, { id: 'canvas-tote', cost: 100 }];
+  const costs = { courier: 0, cash: 0, packing: 0, fixed: 0 };
   it('counts sales after the discount, and profit after costs', () => {
-    expect(report([order({ discount: 100 })], products, 'city')).toEqual([{ key: 'Pune', orders: 1, units: 2, sales: 900, average: 900, profit: 300, returned: 0, returnRate: 0 }]);
+    expect(report([order({ discount: 100 })], products, costs, 'city')).toEqual([{ key: 'Pune', orders: 1, units: 2, sales: 900, average: 900, profit: 300, returned: 0, returnRate: 0 }]);
   });
   it('counts a return as a cost and not as a sale', () => {
-    const [row] = report([order({}), order({ status: 'returned' })], products, 'product');
+    const [row] = report([order({}), order({ status: 'returned' })], products, costs, 'product');
     expect(row).toMatchObject({ orders: 2, units: 2, sales: 1000, profit: 225, returned: 1, returnRate: 0.5 });
   });
   it('uses Indian days', () => {
-    expect(report([order({})], products, 'day')[0].key).toBe('2026-12-21');
-    expect(report([order({})], products, 'weekday')[0].key).toBe('Monday');
-    expect(report([order({})], products, 'week')[0].key).toBe('2026-12-21');
-    expect(report([order({})], products, 'hour')[0].key).toBe('01:00');
+    expect(report([order({})], products, costs, 'day')[0].key).toBe('2026-12-21');
+    expect(report([order({})], products, costs, 'weekday')[0].key).toBe('Monday');
+    expect(report([order({})], products, costs, 'week')[0].key).toBe('2026-12-21');
+    expect(report([order({})], products, costs, 'hour')[0].key).toBe('01:00');
   });
   it('counts an order once in each product it has', () => {
     const two = order({ lines: [{ id: 'linen-shirt', qty: 1, price: 500 }, { id: 'canvas-tote', qty: 1, price: 500 }] });
-    expect(report([two], products, 'product').map(({ orders }) => orders)).toEqual([1, 1]);
-    expect(report([two], products, 'city')[0].orders).toBe(1);
+    expect(report([two], products, costs, 'product').map(({ orders }) => orders)).toEqual([1, 1]);
+    expect(report([two], products, costs, 'city')[0].orders).toBe(1);
   });
 });
 

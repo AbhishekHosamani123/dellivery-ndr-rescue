@@ -50,7 +50,7 @@ const Goal = ({ goal: { goal, label, target, now, state, text, gone } }: { goal:
 function GoalForm({ goals, suggested, onClose, onDone }: { goals: Goals; suggested: Goals; onClose: () => void; onDone: () => Promise<unknown> }) {
   const [typed, setTyped] = useState(() => Object.fromEntries(KEYS.map((key) => [key, String(goals[key] ?? '')])) as Record<keyof Goals, string>);
   const [problem, setProblem] = useState('');
-  const units: Record<keyof Goals, string> = { sales: 'In rupees', margin: 'In rupees, after product costs and returned parcels', returns: 'In percent', arrived: 'In percent' };
+  const units: Record<keyof Goals, string> = { sales: 'In rupees', margin: 'In rupees, after all your costs', returns: 'In percent', arrived: 'In percent' };
   async function save(event: FormEvent) {
     event.preventDefault();
     try {

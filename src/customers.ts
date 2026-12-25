@@ -18,6 +18,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS carts (who TEXT PRIMARY KEY, lines TEXT, at INTEGER, checkout INTEGER, sample INTEGER, name TEXT, city TEXT);
 CREATE TABLE IF NOT EXISTS views (who TEXT, product TEXT, times INTEGER, at INTEGER, sample INTEGER, name TEXT, city TEXT, PRIMARY KEY (who, product));
 CREATE TABLE IF NOT EXISTS subscribers (phone TEXT PRIMARY KEY, who TEXT, name TEXT, order_id TEXT, at INTEGER, out INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS contacts_phone ON contacts (phone);
 CREATE TABLE IF NOT EXISTS joins (code TEXT PRIMARY KEY, who TEXT UNIQUE, at INTEGER);
 `;
 
@@ -48,9 +49,9 @@ export class Customers extends Mail {
     this.sql.exec(SCHEMA);
   }
 
-  /** Remembers the cart or a product view of one browser. No name or contact is known here. */
-  visit(who: string, visit: Visit): void {
-    if (!this.allow('visit')) return;
+  /** Remembers the cart or a product view of one browser. No name or contact is known here. Returns false after too many requests. */
+  visit(who: string, visit: Visit, visitor?: string): boolean {
+    if (!this.allow('visit', visitor)) return false;
     const now = Date.now();
     if (visit.opened) this.track(who, 'visit');
     if (visit.search && visit.search.length <= LONGEST_SEARCH) this.track(who, 'search', { text: visit.search, found: visit.found });
@@ -59,7 +60,7 @@ export class Customers extends Mail {
       this.track(who, 'view', { product: visit.product });
       this.sql.exec(`INSERT INTO views VALUES (?, ?, 1, ?, 0, 'Demo Customer', 'Mumbai') ON CONFLICT DO UPDATE SET times = times + 1, at = excluded.at`, who, visit.product, now);
     }
-    if (!visit.lines) return;
+    if (!visit.lines) return true;
     const lines = goodLines(visit.lines, products);
     if (visit.checkout) this.track(who, 'checkout');
     else {
@@ -68,6 +69,7 @@ export class Customers extends Mail {
     }
     if (lines.length) this.sql.exec(`INSERT OR REPLACE INTO carts VALUES (?, ?, ?, ?, 0, 'Demo Customer', 'Mumbai')`, who, JSON.stringify(lines), now, visit.checkout ? 1 : 0);
     else this.sql.exec('DELETE FROM carts WHERE who = ?', who);
+    return true;
   }
 
   /** Someone who never told us their name gets a short one from their key, so the merchant can tell them apart. */
@@ -131,7 +133,8 @@ export class Customers extends Mail {
 
   // How an offer can reach them
 
-  protected saidStop = () => new Set(this.rows('SELECT who FROM subscribers WHERE out = 1').map(({ who }) => who as string));
+  /** A STOP counts for everyone with this number in their details, also when the number never wrote to us before. */
+  protected saidStop = () => new Set(this.rows('SELECT who FROM subscribers WHERE out = 1 UNION SELECT c.who FROM subscribers s JOIN contacts c ON c.phone = s.phone WHERE s.out = 1').map(({ who }) => who as string));
   /** People who can get WhatsApp messages, with their number. */
   protected subscribers = () => new Map(this.rows('SELECT * FROM subscribers WHERE out = 0').map((row) => [row.who as string, row.phone as string]));
 

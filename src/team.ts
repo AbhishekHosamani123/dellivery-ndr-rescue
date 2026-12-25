@@ -206,7 +206,7 @@ export class Team extends Cash {
   /** The orders of the last `days` days, or of those up to the day `to`, like 2026-12-25. */
   report({ by, days, to, city, status, product }: { by: Grouping; days: number; to?: string; city?: string; status?: string; product?: string }) {
     const orders = this.ordersSince(daysStart(days)).filter((order) => (!to || istDate(order.at) <= to) && (!city || order.city.toLowerCase() === city.toLowerCase()) && (!status || order.status === status) && (!product || order.lines.some(({ id }) => id === product)));
-    return { by, days, product: product && productById(product)?.name, samples: orders.some(({ sample }) => sample), rows: report(orders, this.products(), by, this.ordersSince(0)) };
+    return { by, days, product: product && productById(product)?.name, samples: orders.some(({ sample }) => sample), rows: report(orders, this.products(), this.costs(), by, this.ordersSince(0)) };
   }
 
   /** Profit and returns for each day, for the small charts. */

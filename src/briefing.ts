@@ -2,9 +2,10 @@
 
 import { daysStart, istDate, weekday } from './dates.ts';
 import { buyer, count, DAY, dayTotals, firstSales, isSale, paid, rupees, share, sum, type StockedProduct } from './figures.ts';
-import { GROUPS, money, type Group } from './growth.ts';
+import { GROUPS, type Group } from './growth.ts';
 import type { Figure } from './insight-report.ts';
 import type { ShopOrder } from './orders.ts';
+import { statement, type Costs } from './profit.ts';
 import { WEEKDAYS } from './reports.ts';
 import type { Task } from './tasks.ts';
 import type { Language } from './understand.ts';
@@ -25,7 +26,7 @@ export const MOST_FIRST = 5;
 const clock = (at: number) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 /** Yesterday against a usual day of the same weekday, and what went well. All of it stays the same until midnight, unless an order changes. */
-export function yesterday(orders: ShopOrder[], products: StockedProduct[], now: number) {
+export function yesterday(orders: ShopOrder[], products: StockedProduct[], costs: Costs, now: number) {
   const start = daysStart(2, now);
   const date = istDate(start);
   const name = WEEKDAYS[weekday(date)];
@@ -34,7 +35,7 @@ export function yesterday(orders: ShopOrder[], products: StockedProduct[], now: 
   const read = (from: number) => {
     const day = orders.filter(({ at }) => at >= from && at < from + DAY);
     const sold = day.filter(isSale);
-    const { total } = money(day, products);
+    const { total } = statement(day, products, costs, 1);
     return { sales: total.sales, orders: sold.length, profit: total.profit, fresh: sold.filter((order) => first.get(buyer(order)) === order.at).length };
   };
   const day = read(start);
@@ -58,7 +59,7 @@ export function yesterday(orders: ShopOrder[], products: StockedProduct[], now: 
   const [week, weekBefore] = [sum(month.slice(-7)), sum(month.slice(-14, -7))];
   const growth = Math.round(share(week - weekBefore, weekBefore));
   const lastWeek = orders.filter(({ at }) => at >= midnight - 7 * DAY && at < midnight);
-  const best = money(lastWeek, products).products.filter(({ units }) => units).sort((a, b) => b.sales - a.sales)[0];
+  const best = statement(lastWeek, products, costs, 7).products.filter(({ units }) => units).sort((a, b) => b.sales - a.sales)[0];
   const returns = lastWeek.filter(({ status }) => status === 'returned').length;
   const facts = [headline];
   if (weekBefore) facts.push(`The last 7 days brought ${rupees(week)}${growth ? `, ${Math.abs(growth)}% ${growth > 0 ? 'more' : 'less'} than the 7 days before` : ', the same as the 7 days before'}.`);

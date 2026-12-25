@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { PRODUCTS } from '../src/catalogue.ts';
-import { istDate } from '../src/dates.ts';
+import { daysStart, istDate } from '../src/dates.ts';
 import { CHAPTER_IDS, ownerReport } from '../src/insight-report.ts';
+import { COSTS, statement } from '../src/profit.ts';
+import { report } from '../src/reports.ts';
 import { sampleDay } from '../src/samples.ts';
+import { measure } from '../src/score.ts';
 import { reportForAi } from '../src/tools/owner.ts';
 import { toolsFor } from '../src/tools.ts';
 
 const now = Date.parse('2026-12-25T12:00:00+05:30');
 const products = PRODUCTS.map((product, index) => ({ ...product, stock: 3 + ((index * 17) % 46), cost: Math.round(product.price * 0.55), hidden: false }));
 const orders = Array.from({ length: 180 }, (_, ago) => sampleDay(istDate(now, -ago), ago, now)).flat().filter(({ at }) => at <= now).sort((a, b) => a.at - b.at);
-const made = (days: number) => ownerReport({ now, days, orders, products, assumed: products.length, people: [], campaigns: [], codes: new Map(), reviews: [], rescue: [], cash: { wait: 7, days: [], totals: { waiting: 0, late: 0, missing: 0 } } });
+const made = (days: number) => ownerReport({ now, days, orders, products, costs: COSTS, assumed: products.length, people: [], campaigns: [], codes: new Map(), reviews: [], rescue: [], cash: { wait: 7, days: [], totals: { waiting: 0, late: 0, missing: 0 } } });
 
 /** Runs one tool, and records which route it calls. */
 async function run(name: string, input: object, answer: unknown = { ok: true }) {
@@ -57,4 +60,14 @@ describe('goals and memory for an AI app', () => {
     const { result } = await run('read_memory', {}, { text: '- Rules: Never discount watches.', left: 0, entries: [{ by: 'Priya', accepted: false }, { by: 'Priya', accepted: true }] });
     expect(result).toEqual({ text: '- Rules: Never discount watches.', waiting_for_the_merchant: 1 });
   });
+});
+
+it('shows the same profit in the report, the score, the report builder and on the Money page', () => {
+  const start = daysStart(30, now);
+  const month = orders.filter(({ at }) => at >= start);
+  const { profit, sales } = statement(month, products, COSTS, 30).total;
+  const figures = made(30).chapters.find(({ id }) => id === 'profit')!.figures!;
+  expect(figures.find(({ label }) => label === 'Profit')!.value).toBe(profit);
+  expect(measure({ orders, products, costs: COSTS, reviews: [], waiting: 0, now })).toMatchObject({ sales, profit });
+  for (const by of ['day', 'product'] as const) expect(report(month, products, COSTS, by).reduce((sum, row) => sum + row.profit, 0)).toBe(profit);
 });

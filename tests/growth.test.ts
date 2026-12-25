@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PRODUCTS, priceCart } from '../src/catalogue.ts';
-import { couponOff, fill, GROUPS, health, ideas, LEAST_MARGIN, messageProblem, money, people, productFor, RETURN_COST, safePercent } from '../src/growth.ts';
+import { couponOff, fill, GROUPS, ideas, LEAST_MARGIN, messageProblem, people, productFor, safePercent } from '../src/growth.ts';
 import type { ShopOrder } from '../src/orders.ts';
 import { leftOut } from '../src/offers.ts';
 import { sampleDay, sampleVisits } from '../src/samples.ts';
@@ -20,6 +20,9 @@ describe('customer groups', () => {
   it('sorts people by how they buy', () => {
     const groups = groupsOf([order('one', 5), order('two', 5), order('two', 9), order('old', 70), ...[1, 2, 3, 4].map((day) => order('fan', day))]);
     expect(groups).toEqual({ one: 'once', two: 'repeat', old: 'sleeping', fan: 'best' });
+  });
+  it('counts what people paid for the products, without the fee for cash', () => {
+    expect(people([order('a', 1, { discount: 50 })], [], [], now)[0].spent).toBe(first.price - 50);
   });
   it('finds left carts, but leaves people alone who are still shopping or have ordered since', () => {
     expect(groupsOf([order('bought', 0)], [cart('left', 30), cart('last-step', 30, true), cart('shopping', 2), cart('bought', 60), cart('long-ago', 60 * 24 * 9)]))
@@ -73,20 +76,10 @@ describe('offers', () => {
   });
 });
 
-describe('ideas and money', () => {
+describe('ideas', () => {
   it('suggests stock before it runs out, and a lower price for what does not sell', () => {
     const list = ideas([{ ...first, stock: 2 }, { ...second, stock: 30 }, { ...products[2], stock: 0, hidden: true }], { [first.id]: 10 });
     expect(list.map(({ kind, product, then }) => [kind, product, then])).toEqual(expect.arrayContaining([['stock', first.id, 15], ['price', second.id, Math.round(second.price * 0.9)]]));
     expect(list).toHaveLength(2);
-  });
-  it('adds up profit, discounts and returns', () => {
-    const { total, products: rows } = money([order('a', 1, { discount: 50 }), order('b', 1, { status: 'returned' }), order('c', 1, { status: 'cancelled' })], products);
-    expect(total).toMatchObject({ sales: first.price - 50, discounts: 50, returns: 1, cancelled: 1, lost: RETURN_COST, profit: first.price - 50 - first.cost - RETURN_COST });
-    expect(rows).toEqual([expect.objectContaining({ id: first.id, units: 1, returned: 1 })]);
-  });
-  it('scores an empty shop without failing', () => {
-    const { score, parts } = health({ sales: 0, salesBefore: 0, delivered: 0, ended: 0, profit: 0, products: 0, low: 0, customers: 0, returning: 0 });
-    expect(Number.isFinite(score)).toBe(true);
-    expect(parts.every((part) => part.score >= 0 && part.score <= 100)).toBe(true);
   });
 });
