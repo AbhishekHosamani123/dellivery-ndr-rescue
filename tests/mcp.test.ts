@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mcpServer } from '../src/mcp.ts';
 import { SKILLS } from '../src/skills.ts';
-import { showDelivery } from '../src/tools.ts';
+import { showDelivery } from '../src/tools/orders.ts';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
