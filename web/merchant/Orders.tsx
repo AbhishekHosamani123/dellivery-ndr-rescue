@@ -199,12 +199,3 @@ export function Orders({ argument }: { argument: string }) {
     </>
   );
 }
-
-export function NewOrderAlert({ count }: { count: number }) {
-  const [seen, setSeen] = useState(count);
-  useEffect(() => {
-    if (count > seen) toast('A new order has arrived.');
-    setSeen(count);
-  }, [count, seen]);
-  return null;
-}

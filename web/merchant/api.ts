@@ -12,7 +12,7 @@ const running = new Map<string, Promise<unknown>>();
 
 let held = 0;
 let missed = false;
-/** Every open page asks for its data again. */
+/** Something has changed, so every page loads its data again. */
 export function tellPages() {
   if (held) missed = true;
   else dispatchEvent(new Event(CHANGED));

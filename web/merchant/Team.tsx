@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { may, ROLES, type Role } from '../../src/roles';
 import { api, useLive } from './api';
 import { DataTable } from './DataTable';
+import { Switch } from './kit';
 import { useMe } from './me';
 import { Avatar, Badge, Copy, Do, Icon, Loading, PageTitle, toast, when } from './ui';
 
@@ -16,7 +17,7 @@ const WORK: [label: string, method: string, path: string][] = [
   ['See orders, stock and failed deliveries', 'GET', '/orders'],
   ['Pack orders and answer customers', 'POST', '/orders'],
   ['See sales and profit', 'GET', '/money'],
-  ['See customers and campaigns', 'GET', '/customers'],
+  ['See customer groups and campaigns', 'GET', '/customers'],
   ['Change prices, products and stock', 'POST', '/products'],
   ['Start and approve campaigns', 'POST', '/campaigns'],
   ['Connect WhatsApp and email', 'POST', '/whatsapp'],
@@ -31,6 +32,21 @@ const MayDo = () => (
     </table>
   </section>
 );
+
+/** Off by default. */
+function Guests() {
+  const { data, reload } = useLive<{ on: boolean }>('guests');
+  if (!data) return null;
+  const allow = async (on: boolean) => { await api('ops/team/guests', 'PUT', { on }); await reload(); toast(on ? 'Guests can look around now.' : 'Guests cannot get in any more.'); };
+  return (
+    <section className="panel">
+      <ul className="rows"><li>
+        <span><b>Let anyone look around without a login</b><small>They see the numbers, orders and campaigns, but no customer names, phone numbers or addresses, and they cannot change anything. Good for showing your shop to somebody.</small></span>
+        <Switch on={data.on} onChange={allow} label="Let anyone look around without a login" />
+      </li></ul>
+    </section>
+  );
+}
 
 export function Team() {
   const { can } = useMe();
@@ -70,6 +86,7 @@ export function Team() {
         ...(isOwner ? [{ key: 'remove', label: 'Login', cell: (one: Member) => one.role !== 'owner' && (leaving === one.id ? <span className="buttons"><Do className="small danger" action={async () => { await api(`ops/team/${one.id}`, 'DELETE'); setLeaving(''); await reload(); }} done="Removed. The login no longer works.">Yes, remove</Do><button className="link" onClick={() => setLeaving('')}>Keep</button></span> : <button className="link" onClick={() => setLeaving(one.id)}>Remove</button>) }] : []),
       ]} />
       <MayDo />
+      {isOwner && <Guests />}
     </>
   );
 }

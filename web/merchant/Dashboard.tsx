@@ -1,51 +1,22 @@
 /** The frame of the dashboard: login, top bar, tabs, search and guide. The menu is in Side.tsx. */
 
-import { Component, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { Component, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ROLES } from '../../src/roles';
 import { skillsFor } from '../../src/skills';
 import { api, LOGGED_OUT, useLive, useWaiting } from './api';
+import { AskPanel } from './Ask';
 import { Bell } from './Bell';
+import { GuestBar, Login, Logo } from './Login';
 import { MeContext, useMe, type Me } from './me';
 import { calm, ringOnClick, usePill } from './motion';
 import { pageFor, type Section } from './nav';
-import { NewOrderAlert } from './Orders';
+import { News } from './News';
 import { loadAll, VIEWS } from './pages';
 import { keep, Palette } from './Palette';
 import { Side } from './Side';
 import { askAi, Avatar, Drawer, Icon, Loading, Toast } from './ui';
 
-const Logo = () => <span className="logo"><span><Icon name="spark" /></span>Shopi</span>;
-
-function Login({ onDone }: { onDone: () => void }) {
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await api('login', 'POST', { password: new FormData(event.currentTarget).get('password') });
-      onDone();
-    } catch (problem) {
-      setError((problem as Error).message);
-      setBusy(false);
-    }
-  }
-  return (
-    <main className="login">
-      <form onSubmit={submit}>
-        <Logo />
-        <h1>Merchant dashboard</h1>
-        <p>For the shop owner and the team.</p>
-        <label>Password or login code<input type="password" name="password" autoComplete="current-password" required autoFocus /></label>
-        <button className="main" disabled={busy}>{busy ? 'Checking…' : 'Log in'}</button>
-        {error && <p className="problem" role="alert">{error}</p>}
-        <a href="/">Back to the shop</a>
-      </form>
-    </main>
-  );
-}
 
 /** What stands after #/ in the address. When it leads to another page, the browser fades from one to the other. */
 function useAddress() {
@@ -101,7 +72,7 @@ class Safe extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 function Frame({ error }: { error: string }) {
-  const { actor, counts, can } = useMe();
+  const { actor, can } = useMe();
   const address = useAddress();
   const waiting = useWaiting();
   const wide = useWide();
@@ -168,13 +139,15 @@ function Frame({ error }: { error: string }) {
           <span className={`live ${error ? 'behind' : ''}`} title="New every minute, and at once after a change">{error ? 'Not connected' : 'Live'}</span>
           <i className={`sweep ${waiting ? 'on' : ''}`} />
         </div>
+        <GuestBar />
         <main className="page" key={page.path} ref={content} tabIndex={-1} aria-busy={waiting}>
           <Safe><Suspense fallback={<Loading />}>{VIEWS[page.path](open.slice(page.path.length).replace(/^\//, ''))}</Suspense></Safe>
         </main>
       </div>
       {searching && <Palette onClose={closeSearch} />}
       {guiding && <Guide address={open} onClose={closeGuide} />}
-      <NewOrderAlert count={counts.new ?? 0} />
+      <News />
+      <AskPanel />
       <Toast />
     </div>
   );

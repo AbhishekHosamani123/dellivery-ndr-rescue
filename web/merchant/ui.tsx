@@ -12,8 +12,9 @@ export { itemNames, rescueText, type Order } from './order';
 export { smooth };
 
 export const go = (path: string) => { location.hash = `/${path}`; };
+export const ASK = 'ask-ai';
 /** Opens the AI chat beside the page. With a text it asks at once, with a skill it follows the steps of that job. */
-export const askAi = (text = '', skill = '') => dispatchEvent(new CustomEvent('ask-ai', { detail: { text, skill } }));
+export const askAi = (text = '', skill = '') => dispatchEvent(new CustomEvent(ASK, { detail: { text, skill } }));
 
 const ICONS = {
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',

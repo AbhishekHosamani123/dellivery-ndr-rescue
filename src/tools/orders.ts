@@ -3,8 +3,7 @@
 import { z } from 'zod';
 import { maskPersonalData } from '../address.ts';
 import type { Policy } from '../agent.ts';
-import { productById } from '../catalogue.ts';
-import type { ShopOrder } from '../orders.ts';
+import { lineName, type ShopOrder } from '../orders.ts';
 import { at, date, LANGUAGES, PAGE, query, type Row, type Toolbox } from './kit.ts';
 
 export const ORDER_STATUS = ['new', 'packed', 'shipped', 'delivered', 'failed', 'returned', 'cancelled'] as const;
@@ -16,7 +15,7 @@ export const showOrder = ({ chat, name, customer, to, notes = [], ...order }: Sh
   ...(contacts && { customer: { name, ...to } }),
   notes: notes.map(({ text, at }: Row) => ({ text: maskPersonalData(text, name ?? ''), at: date(at) })),
   at: date(order.at),
-  lines: order.lines.map((line) => ({ product: productById(line.id)?.name ?? line.id, ...line })),
+  lines: order.lines.map(({ name, ...line }) => ({ product: lineName({ name, ...line }), ...line })),
   history: order.history.map((step) => ({ ...step, at: date(step.at) })),
   chat_id: chat,
 });
