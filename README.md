@@ -70,7 +70,7 @@ The app works with the role of the person who connected it, and uses the same ro
 
 There are 12 **skills**, such as the weekly report, the restock plan or winning back customers. Each is a list of steps, offered as an MCP prompt and through `list_skills` and `get_skill`.
 
-Names, phone numbers and addresses that our code recognises are hidden from the AI app. It cannot change the team, link WhatsApp or read a password.
+Names, phone numbers and addresses that our code recognises are hidden from the AI app, unless the merchant allows contact details when connecting it. Each such reading is written in the activity log. It cannot change the team, link WhatsApp or read a password.
 
 ## Feature status
 
