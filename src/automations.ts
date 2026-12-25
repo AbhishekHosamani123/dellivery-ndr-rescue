@@ -13,7 +13,7 @@ import type { ShopOrder } from './orders.ts';
 import { OWNER } from './roles.ts';
 import { guessDraft, readDraft, rulePrompt, type Draft } from './rule-words.ts';
 import { canUndo, did, fresh, readSettings, replay, RULE_IDS, RULES, startMode, startSettings, type Act, type Before, type Facts, type Found, type LogState, type Mode, type RuleId, type Settings } from './rules.ts';
-import { DAY, type ProductChange, type Row } from './shop.ts';
+import { DAY, type Row } from './shop.ts';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS automations (id TEXT PRIMARY KEY, mode TEXT, settings TEXT);
@@ -58,7 +58,7 @@ export class Automations extends FestivalPlans {
     const rules = this.rules();
     const on = this.stopped() ? [] : RULE_IDS.filter((id) => rules[id].mode !== 'off');
     if (on.length) {
-      const facts = await this.facts(now, on, false);
+      const facts = await this.ruleFacts(now, on, false);
       for (const id of on) await this.runRule(id, rules[id], facts);
       this.set('rules_checked', String(now));
     }
@@ -94,7 +94,7 @@ export class Automations extends FestivalPlans {
   private ruleViews(): RuleView[] {
     const month = Date.now() - 30 * DAY;
     const counts = new Map(this.rows(`SELECT rule, MAX(at) AS last, SUM(at > ?) AS month FROM automation_log WHERE state = 'done' GROUP BY rule`, month).map((row) => [row.rule as string, row]));
-    const first = this.rows('SELECT MIN(at) AS at FROM orders WHERE sample = 0')[0].at as number | null;
+    const first = this.realOrders(0)[0]?.at ?? null;
     const ready: Partial<Record<RuleId, boolean>> = { 'share-orders': this.packers().length > 0, slow: first !== null && first < month, 'ask-review': this.mailReady() || this.shopPhone() !== null };
     const rules = this.rules();
     return RULE_IDS.map((id) => ({ id, ...rules[id], last: (counts.get(id)?.last as number | undefined) ?? null, month: Number(counts.get(id)?.month ?? 0), ready: ready[id] ?? true }));
@@ -138,7 +138,7 @@ export class Automations extends FestivalPlans {
   }
 
   /** Made-up sample orders are only there to try a rule. */
-  private async facts(now: number, ids: RuleId[], samples: boolean): Promise<Facts> {
+  private async ruleFacts(now: number, ids: RuleId[], samples: boolean): Promise<Facts> {
     const orders = samples ? this.ordersSince(now - HISTORY) : this.realOrders(now - HISTORY);
     const added = new Map(this.rows('SELECT id, at FROM own_products').map((row) => [row.id as string, row.at as number]));
     const gone = ids.includes('left-checkout') ? this.everyone().filter(({ group, sample }) => group === 'checkout' && (samples || !sample)) : [];
@@ -204,7 +204,7 @@ export class Automations extends FestivalPlans {
     const rule = this.rules()[id];
     if (this.stopped()) return 'All rules are stopped. Start them first.';
     if (rule.mode === 'off') return 'This rule is off. Switch it on first.';
-    return this.runRule(id, rule, await this.facts(Date.now(), [id], false));
+    return this.runRule(id, rule, await this.ruleFacts(Date.now(), [id], false));
   }
 
   /** Does it, after a last look that it still makes sense. Returns what is needed to take it back, or the problem as text. */
@@ -253,9 +253,9 @@ export class Automations extends FestivalPlans {
   }
 
   /** A product that somebody put on or off sale by hand is no longer the rule's business. */
-  override changeProduct(id: string, change: ProductChange): boolean {
+  override changeProduct(...[id, change, source]: Parameters<FestivalPlans['changeProduct']>): boolean {
     if (change.hidden !== undefined) this.sql.exec('DELETE FROM rule_off WHERE product = ?', id);
-    return super.changeProduct(id, change);
+    return super.changeProduct(id, change, source);
   }
 
   // Questions, the log and the way back
@@ -327,7 +327,7 @@ export class Automations extends FestivalPlans {
     }
     switch (acts[0]!.do) {
       case 'task': return `It made ${count(done.length, 'task')}. ${count(good((_, { made }) => has('SELECT 1 FROM todos WHERE id = ? AND done_at IS NOT NULL', Number(made))), 'is', 'are')} done.`;
-      case 'assign': return `It gave out ${count(done.length, 'order')}. ${count(good((act) => act.do === 'assign' && has(`SELECT 1 FROM orders WHERE id = ? AND status NOT IN ('new', 'cancelled')`, act.order)), 'is', 'are')} packed or on the way.`;
+      case 'assign': return `It gave out ${count(done.length, 'order')}. ${count(good((act) => act.do === 'assign' && !['new', 'cancelled'].includes(this.order(act.order)?.status ?? 'cancelled')), 'is', 'are')} packed or on the way.`;
       case 'rescue': {
         const chats = Object.values(await (await mainDesk(this.env)).outcomes(done.map(({ made }) => made as string)));
         return `It started ${count(done.length, 'chat')}. ${count(chats.filter(({ rescued }) => rescued).length, 'delivery is', 'deliveries are')} rescued so far.`;
@@ -359,7 +359,7 @@ export class Automations extends FestivalPlans {
     if (typeof settings === 'string') return settings;
     const now = Date.now();
     const look = async (samples: boolean) => {
-      const facts = await this.facts(now, [id], samples);
+      const facts = await this.ruleFacts(now, [id], samples);
       return { now: fresh(id, RULES[id].find(facts, settings), this.before(id), now), past: RULES[id].noPast ? null : replay(id, settings, facts).reverse() };
     };
     const real = await look(false);
