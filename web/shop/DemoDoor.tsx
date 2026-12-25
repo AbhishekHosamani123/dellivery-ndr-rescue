@@ -6,6 +6,8 @@ import { Window } from './Window';
 
 const DASHBOARD = '/console';
 const open = () => { location.href = DASHBOARD; };
+/** Enter opens the dashboard. Without this the cross would have the focus. */
+const focus = (button: HTMLButtonElement | null) => { if (button) requestAnimationFrame(() => button.focus()); };
 const isIn = () => fetch('/api/ops/me').then(({ ok }) => ok, () => false);
 
 export function DemoDoor() {
@@ -36,7 +38,7 @@ export function DemoDoor() {
       <p><b>No password is set.</b> You can go straight into the merchant dashboard and look at everything.</p>
       <p>Customer names stay hidden, and nothing can be changed. The owner can log in there to do more.</p>
       <div className="buttons">
-        <button className="solid" autoFocus disabled={busy} onClick={enter}>{busy ? 'Opening…' : 'Open the dashboard'} <Icon name="right" /></button>
+        <button className="solid" ref={focus} disabled={busy} onClick={enter}>{busy ? 'Opening…' : 'Open the dashboard'} <Icon name="right" /></button>
         <button className="outline" disabled={busy} onClick={(event) => event.currentTarget.closest('dialog')!.close()}>Stay in the shop</button>
       </div>
     </Window>
