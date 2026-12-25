@@ -77,8 +77,8 @@ export class Products extends Stock {
 
   /** Null means that there is no such product. `data` is missing while the product has no photo there. */
   photo(product: string, view: number, size: number): { data?: ArrayBuffer } | null {
-    if (!this.products().some(({ id }) => id === product)) return null;
-    return { data: this.rows('SELECT data FROM photos WHERE product = ? AND view = ? AND size = ?', product, view, size)[0]?.data as ArrayBuffer | undefined };
+    const data = this.rows('SELECT data FROM photos WHERE product = ? AND view = ? AND size = ?', product, view, size)[0]?.data as ArrayBuffer | undefined;
+    return data || this.products().some(({ id }) => id === product) ? { data } : null;
   }
 
   /** Adds the good rows of a file. Returns the problem with the whole file as text. */
@@ -95,7 +95,7 @@ export class Products extends Stock {
   deleteProduct(id: string): boolean {
     if (!this.mayDelete(id)) return false;
     for (const table of ['own_products', 'products']) this.sql.exec(`DELETE FROM ${table} WHERE id = ?`, id);
-    for (const table of ['photos', 'texts', 'reviews', 'changes', 'stock_moves', 'views', 'events']) this.sql.exec(`DELETE FROM ${table} WHERE product = ?`, id);
+    for (const table of ['photos', 'texts', 'reviews', 'changes', 'stock_moves', 'views']) this.sql.exec(`DELETE FROM ${table} WHERE product = ?`, id);
     this.sql.exec('DELETE FROM pairs WHERE a = ? OR b = ?', id, id);
     this.products();
     return true;

@@ -145,8 +145,8 @@ products.post('/ideas/:id/undo', async (c) => {
 products.get('/product-texts', async (c) => c.json(await shop(c.env).texts()));
 
 products.post('/product-texts/:id', async (c) => {
-  const { tone, language } = (await body(c)) as { tone?: Tone; language?: WriterLanguage };
-  if (!tone || !(tone in TONES) || !language || !(language in LANGUAGES)) return c.json({ error: 'Choose a tone and a language.' }, 400);
+  const { tone, language } = (await body(c)) as { tone: Tone; language: WriterLanguage };
+  if (!Object.hasOwn(TONES, tone) || !Object.hasOwn(LANGUAGES, language)) return c.json({ error: 'Choose a tone and a language.' }, 400);
   const facts = await shop(c.env).writerFacts(idOf(c));
   if (!facts) return c.json({ error: 'No such product.' }, 404);
   const copy = await writeCopy(c.env, facts.product, facts.reviews, { tone, language, not: facts.not }).catch(() => null);
