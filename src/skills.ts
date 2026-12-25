@@ -42,6 +42,12 @@ export const SKILLS: Skill[] = [
     steps: ['Call list_ideas and list_products.', 'Show a table: product, stock now, sold in 30 days, days left, pieces to add. Days left is stock divided by sold per day.', APPROVE, 'Use use_idea for the suggested amounts, or change_product for other amounts. Say that this changes the number in the shop, and does not order from a supplier.'],
   },
   {
+    id: 'better-texts', area: 'products', changes: true, title: 'Write better product texts', about: 'New names and texts for the products that need them most.',
+    ask: 'Which of my product texts are weak? Write better ones.',
+    plain: ['Finds the products whose text says too little, or whose parcels come back.', 'Writes a new name and text from the facts you gave, and never invents any.', 'Shows the old and the new text side by side.', 'After your yes, puts the new text in the shop. You can take it back.'],
+    steps: ['Call get_product_health. Take the products whose next step is to write a better text, five at most, the first ones first.', 'Ask once which tone and language the merchant wants. If they do not mind, use simple and English.', 'Call suggest_product_text for each product.', 'Show the old and the new text of each product side by side, and say in one line what is better. If the merchant does not like one, call suggest_product_text again.', APPROVE, 'Call use_product_text for each text they approved. Say that use_product_text with undo brings the old one back.'],
+  },
+  {
     id: 'price-check', area: 'products', changes: true, title: 'Check my prices', about: 'Finds products that earn too little or do not sell.',
     ask: 'Check my prices and tell me what to change.',
     plain: ['Compares prices, costs and sales.', 'Suggests new prices that still leave you a profit.', 'After your yes, changes them.'],
@@ -82,6 +88,12 @@ export const SKILLS: Skill[] = [
     ask: 'Write an in-depth report about my shop for the last 30 days.',
     plain: ['Reads the whole owner report, and the most important chapters in detail.', 'Writes the most important first, then each topic with its figures.', 'Ends with the next steps, and what each may bring.'],
     steps: ['Call read_memory, and get_owner_report with the days that the merchant wants, or 30.', 'Call get_owner_report again for each chapter with important news, to get its figures and tables.', 'Write the report: the most important things first, then one part for each chapter with its figures, then the next steps with their value in rupees.', 'Use only figures from these answers. Call an estimate an estimate, and say when orders are made-up samples.', 'At the end name the dashboard page “Owner report”, where the merchant can print the report or get it by email.'],
+  },
+  {
+    id: 'why-they-leave', area: 'customers', changes: false, title: 'Find out why shoppers leave', about: 'Where they stop before they buy, and what to fix first.',
+    ask: 'Why do shoppers leave without buying, and what should I fix first?',
+    plain: ['Finds the step where people stop, compared with the time before.', 'Checks searches without a result, and products that many look at but few buy.', 'Names the one thing to fix first.'],
+    steps: ['Call get_funnel and list_searches with days 30.', 'Say of 100 visitors how many order, and which step got worse, with its figures. If none got clearly worse, say so and take the step where most people stop.', 'Look for the reason. When few look at a product: searches that found nothing. When few add to the cart: call list_products, and compare the price and stock of the products that many look at but few buy with similar ones. When few order at the checkout: the figures do not show why, so say what to check there, such as the delivery days and the ways to pay.', 'Name one thing to fix first and one that can wait. Say it when made-up samples are included.'],
   },
   {
     id: 'weekly-report', area: 'money', changes: false, title: 'Write the weekly report', about: 'Sales, profit, returns and what to change.',

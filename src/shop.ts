@@ -12,7 +12,7 @@ import { istDate } from './dates.ts';
 import type { Env } from './desk.ts';
 import { couponOff } from './growth.ts';
 import type { News } from './news.ts';
-import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
+import { lineName, NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { sampleDay } from './samples.ts';
 
 const BACK_IN_STOCK: OrderStatus[] = ['returned', 'cancelled'];
@@ -26,7 +26,7 @@ export const LOW_STOCK = 5;
 const LIMITS = { order: 60, search: 200, advice: 100, visit: 3000, coupon: 300, ask: 100 };
 const MOST_PIECES = 20;
 /** Change this when the samples change, so that old ones are made again. */
-const SAMPLES = '2';
+const SAMPLES = '3';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
 export const COST_SHARE = 0.55;
 
@@ -50,6 +50,9 @@ const VIEWS: Record<string, (order: ShopOrder, assigned: Map<string, string>) =>
   big: ({ status, total }) => OPEN.includes(status) && total >= 2000,
   real: ({ sample }) => !sample,
 };
+
+/** `key` is made by the checkout page. The same key gives the same order, so a repeated request cannot order twice. */
+export type Checkout = Details & { key?: string };
 
 export interface ProductChange { price?: number; stock?: number; cost?: number; hidden?: boolean }
 export interface Discount { code: string; percent: number }
@@ -76,6 +79,7 @@ export class Store extends DurableObject<Env> {
     if (this.get('samples_made') !== SAMPLES) {
       this.sql.exec('DELETE FROM orders WHERE sample = 1');
       this.set('sampled_until', '0');
+      this.set('visits_made', '');
       this.set('samples_made', SAMPLES);
     }
   }
@@ -110,11 +114,8 @@ export class Store extends DurableObject<Env> {
   /**
    * Prices the order here, so a price sent by the browser is never used. Returns a problem as text.
    * Without details it is a demo order, which takes nothing from the stock, so the demo never sells out.
-   * `key` comes from the checkout page. The same key gives the same order, so a repeated request cannot order twice.
    */
-  placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Details & { key?: string }, visitor?: string): ShopOrder | string {
-    const before = details?.key && this.rows('SELECT order_id FROM order_keys WHERE key = ?', details.key)[0];
-    if (before) return this.order(before.order_id as string)!;
+  placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Checkout, visitor?: string): ShopOrder | string {
     const products = this.products().filter((product) => !product.hidden);
     const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0));
     if (!items.length) return 'The order has no products that are on sale.';
@@ -138,6 +139,11 @@ export class Store extends DurableObject<Env> {
     this.placed(order);
     this.tell({ title: `New order: ₹${order.total.toLocaleString('en-IN')} from ${order.city}`, detail: order.lines.map(({ name, qty }) => (qty > 1 ? `${qty} × ${name}` : name)).join(', '), link: `orders/${order.id}`, tone: 'good' });
     return order;
+  }
+
+  protected orderWithKey(key?: string): ShopOrder | null {
+    const found = key && this.rows('SELECT order_id FROM order_keys WHERE key = ?', key)[0];
+    return found ? this.order(found.order_id as string) : null;
   }
 
   order(id: string): ShopOrder | null {
@@ -416,7 +422,7 @@ export class Store extends DurableObject<Env> {
 
 export type Row = Record<string, SqlStorageValue>;
 /** What the search looks through. */
-const textOf = ({ id, name, city, awb, lines }: ShopOrder) => [id, name, city, awb, ...lines.map((line) => line.name ?? productById(line.id)?.name)].join(' ').toLowerCase();
+const textOf = ({ id, name, city, awb, lines }: ShopOrder) => [id, name, city, awb, ...lines.map(lineName)].join(' ').toLowerCase();
 const readContact = (row: Row): Contact => ({
   who: row.who as string, name: row.name as string, email: row.email as string | null, phone: row.phone as string | null, address: row.address as string | null,
   city: row.city as string, pincode: row.pincode as string | null, offers: !!row.offers, confirmed: row.confirmed as number | null, at: row.at as number,

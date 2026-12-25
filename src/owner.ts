@@ -206,7 +206,7 @@ export class Shop extends Automations {
       first: doFirst(open.map((task) => ({ ...task, worth: worth(task.key, about) }))), open: open.length,
       ai: { since, total: apps.length, rows: apps.slice(0, MOST_AI_ROWS).map((row) => ({ at: row.at as number, name: row.name as string, app: row.app as string, text: row.text as string, link: row.link as string })), chats: add('chats'), rescued: add('saved'), waiting: needsOps },
       today: planned({ campaigns: this.campaigns(), coupons: this.coupons(), tasks: open, orders, report: this.reportPlan().next, now }),
-      note: { language, facts, ...(actor.app ? { text: null, writing: false } : this.note(language, facts.join('\n'), now)) },
+      note: { language, facts, ...(actor.app ? { text: null, writing: false } : this.morningNote(language, facts.join('\n'), now)) },
     };
   }
 
@@ -222,7 +222,7 @@ export class Shop extends Automations {
   private writing = new Set<string>();
 
   /** The model's words for these facts. They are written once, while the page already shows the plain facts, and again only when the facts change. Then the open pages load again. */
-  private note(language: Language, facts: string, now: number): { text: string | null; writing: boolean } {
+  private morningNote(language: Language, facts: string, now: number): { text: string | null; writing: boolean } {
     const key = `note_${language}`;
     const saved = JSON.parse(this.get(key) ?? '{}') as { facts?: string; text?: string | null; at?: number };
     if (saved.facts === facts && (saved.text || now - saved.at! < TRY_NOTE_AGAIN)) return { text: saved.text ?? null, writing: false };

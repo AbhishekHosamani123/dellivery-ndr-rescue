@@ -1,0 +1,7 @@
+// Lets a test script reach the fake WhatsApp object of a running server. See phones.ts
+{
+  "name": "test-phones",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "WHATSAPP", "class_name": "WhatsApp", "script_name": "dellivery-ndr-rescue-whatsapp" }] }
+}

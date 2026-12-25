@@ -1,0 +1,10 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Only for tests on your own computer: wrangler dev -c wrangler.jsonc -c tests/fake-whatsapp/wrangler.jsonc
+  "name": "dellivery-ndr-rescue-whatsapp",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "durable_objects": { "bindings": [{ "name": "WHATSAPP", "class_name": "WhatsApp" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WhatsApp"] }]
+}

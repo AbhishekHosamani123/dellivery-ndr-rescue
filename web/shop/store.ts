@@ -1,14 +1,14 @@
 /** The visitor's cart and saved products stay in this browser. Orders, prices and stock are on the server. */
 
 import { useSyncExternalStore } from 'react';
-import { MAX_QTY, PRODUCTS, productById, type CartLine, type Product } from '../../src/catalogue';
+import { allProducts, MAX_QTY, productById, setProducts, type CartLine, type Product } from '../../src/catalogue';
 import type { ShopOrder } from '../../src/orders';
 
-/** `orders` is a copy of this visitor's orders, newest first. `who` is a random number for this browser, and `code` the coupon in use. */
-interface Shop { cart: CartLine[]; saved: string[]; orders: ShopOrder[]; code: string; who: string }
+/** `orders` is a copy of this visitor's orders, newest first. `who` is a random number for this browser, `code` the coupon in use, and `added` the merchant's own products, because a cart can hold them. */
+interface Shop { cart: CartLine[]; saved: string[]; orders: ShopOrder[]; code: string; who: string; added: Product[] }
 
 const KEY = 'shopi-shop';
-const EMPTY: Shop = { cart: [], saved: [], orders: [], code: '', who: crypto.randomUUID() };
+const EMPTY: Shop = { cart: [], saved: [], orders: [], code: '', who: crypto.randomUUID(), added: [] };
 const listeners = new Set<() => void>();
 let shop = load();
 let tellCart = 0;
@@ -16,6 +16,7 @@ let tellCart = 0;
 function load(): Shop {
   try {
     const old: Shop = { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    setProducts(old.added);
     return { ...old, cart: old.cart.filter(({ id }) => productById(id)), saved: old.saved.filter(productById) };
   } catch {
     return EMPTY;
@@ -61,14 +62,14 @@ export async function call<T>(path: string, body?: unknown): Promise<T> {
   return data;
 }
 
-/** Puts the merchant's current prices and stock into the catalogue. */
+/** Puts the merchant's current products, prices and stock into the catalogue. */
 export async function loadPrices() {
-  const live = await call<Pick<Product, 'id' | 'price' | 'was' | 'stock' | 'hidden'>[]>('products');
-  for (const one of live) Object.assign(productById(one.id) ?? {}, one);
-  save({});
+  const live = await call<Product[]>('products');
+  setProducts(live);
+  save({ added: live.filter(({ id }) => id.startsWith('own-')) });
 }
 
-export const onSale = () => PRODUCTS.filter((product) => !product.hidden);
+export const onSale = () => allProducts().filter((product) => !product.hidden);
 export const canAdd = (product: Product, qty = 1) => !product.hidden && qty <= Math.min(MAX_QTY, product.stock ?? MAX_QTY);
 export const inCart = (id: string) => shop.cart.find((line) => line.id === id)?.qty ?? 0;
 
