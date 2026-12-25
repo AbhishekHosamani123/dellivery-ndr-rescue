@@ -1,5 +1,6 @@
 /** HTTP routes: test hooks, customer chat, ops console and the TMS webhook. */
 
+import { linkStatus } from './whatsapp.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
@@ -14,6 +15,7 @@ import { withoutContacts } from './privacy.ts';
 import { isGrouping } from './reports.ts';
 import { GUEST, may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
 import { askRoutes } from './routes/ask.ts';
+import { assistant } from './routes/assistant.ts';
 import { automation, automationWords } from './routes/automation.ts';
 import { cash, cashWords } from './routes/cash.ts';
 import { email, emailPublic, emailWords } from './routes/email.ts';
@@ -223,7 +225,7 @@ async function withRescue(env: Env, orders: ShopOrder[]) {
 ops.get('/overview', async (c) => {
   const store = shop(c.env);
   const days = daysIn(c);
-  const [report, rescue, health, daily] = await Promise.all([store.overview(days), mainDesk(c.env).then((desk) => desk.metrics()), store.health(days), store.daily(days)]);
+  const [report, rescue, health, daily] = await Promise.all([store.overview(days), mainDesk(c.env).then((desk) => desk.metrics()), store.health(), store.daily(days)]);
   return c.json({ ...report, health, needsOps: rescue.needsOps, rescued: rescue.rescued, contacted: rescue.contacted, daily });
 });
 
@@ -288,7 +290,7 @@ ops.put('/samples', async (c) => {
 // The team, tasks, activity and reports
 
 /** A line that stays open. The shop says on it that something has changed. */
-ops.get('/live', (c) => (c.req.header('Upgrade') === 'websocket' ? shop(c.env).fetch(c.req.raw) : c.json({ error: 'Open this address as a WebSocket.' }, 426)));
+ops.get('/live', (c) => (c.req.header('Upgrade') === 'websocket' ? shop(c.env).fetch(new Request(c.req.raw, { headers: [...c.req.raw.headers, ['role', c.get('actor').role]] })) : c.json({ error: 'Open this address as a WebSocket.' }, 426)));
 
 /** What every page of the dashboard needs: who is logged in, and what waits. */
 ops.get('/me', async (c) => {
@@ -366,6 +368,11 @@ ops.get('/report', async (c) => {
 
 const connectionsOf = async (env: Env, actor: Actor) => (await connections(env)).filter(({ member }) => actor.role === 'owner' || member === actor.id);
 
+ops.get('/setup', async (c) => {
+  const [done, { state }, apps] = await Promise.all([shop(c.env).setup(), linkStatus(c.env), connections(c.env)]);
+  return c.json({ ...done, whatsapp: state === 'connected' || state === 'reconnecting', ai: apps.length > 0 });
+});
+
 ops.get('/connections', async (c) => c.json(await connectionsOf(c.env, c.get('actor'))));
 
 ops.delete('/connections/:id', async (c) => {
@@ -383,6 +390,7 @@ const callAs = (env: Env, origin: string, id: string, app: string): Call => {
 for (const part of [askRoutes(callAs), automation, cash, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
+app.route('/api/shop', assistant);
 for (const part of [emailPublic, productsPublic, whatsappPublic]) app.route('/', part);
 app.route('/authorize', authorize);
 

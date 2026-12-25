@@ -1,0 +1,55 @@
+/* Charts of report-charts.tsx. The four colours were checked for colour-blind readers, and each part also has its name and amount. */
+.rc { margin: 0; min-width: 0; }
+.rc figcaption { margin-bottom: 12px; font-weight: 600; font-size: 13.5px; }
+
+.rc-read { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 6px 16px; margin-bottom: 12px; }
+.rc-read p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-height: 44px; align-content: end; }
+.rc-read p small { width: 100%; }
+.rc-read p b { font: 600 19px/1.3 var(--head); letter-spacing: -0.02em; }
+.rc-read p span { color: var(--soft); font-size: 13px; }
+.rc-frame { position: relative; height: 190px; margin: 0 20px 30px 46px; }
+.rc-grid { position: absolute; left: 0; right: 0; border-top: 1px solid #edeff2; }
+.rc-grid small { position: absolute; right: calc(100% + 10px); top: -9px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rc-plot { position: absolute; inset: 0; cursor: crosshair; touch-action: pan-y; }
+.rc-plot svg { display: block; width: 100%; height: 100%; overflow: visible; animation: uncover 800ms var(--smooth); }
+.rc-plot path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.rc-plot .rc-fill { fill: var(--accent); opacity: 0.09; }
+.rc-now { stroke: var(--accent); stroke-width: 2; }
+.rc-before { stroke: #8a94a0; stroke-width: 1.4; stroke-dasharray: 3 5; }
+.rc-cross { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #b9b1e2; pointer-events: none; transition: left 90ms linear; }
+.rc-spot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgb(75 63 158 / 0.16); pointer-events: none; transition: left 90ms linear, top 90ms linear; }
+.rc-dates { position: absolute; left: 0; right: 0; top: calc(100% + 8px); }
+.rc-dates li { position: absolute; transform: translateX(-50%); font-size: 12px; color: var(--soft); white-space: nowrap; }
+
+.rc-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding-top: 24px; }
+.rc-columns li { display: grid; gap: 8px; min-width: 0; text-align: center; }
+.rc-columns li > span { position: relative; height: 150px; border-bottom: 1px solid var(--edge-2); }
+.rc-columns li i { position: absolute; bottom: 0; left: 50%; width: min(28px, 72%); transform: translateX(-50%); border-radius: 4px 4px 0 0; background: var(--accent); animation: rc-rise 600ms var(--smooth); }
+.rc-columns li em { position: absolute; left: 50%; width: 9px; margin-left: -4.5px; border: solid var(--ink-2); border-width: 1.5px 0; background: linear-gradient(var(--ink-2), var(--ink-2)) center / 1.5px 100% no-repeat; }
+.rc-columns li b { position: absolute; left: -8px; right: -8px; margin-bottom: 4px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rc-columns small { font-size: 12px; line-height: 1.25; }
+.rc-columns .guess i, .rc-key .guess { background: repeating-linear-gradient(135deg, #b9b1e2 0 3px, #dcd8f1 3px 6px); }
+@keyframes rc-rise { from { height: 0; } }
+.rc-key { margin-top: 12px; font-size: 12.5px; color: var(--soft); }
+.rc-key i { flex: none; width: 12px; height: 12px; border: 0; border-radius: 3px; }
+.rc-key .past { background: var(--accent); }
+
+.rc-split > div { display: flex; gap: 2px; height: 28px; margin-bottom: 14px; animation: uncover 700ms var(--smooth); }
+.rc-split i { border-radius: 4px; background: var(--accent); }
+.rc-split > div i { flex-basis: 0; min-width: 3px; padding: 0 8px; color: #fff; font-size: 12.5px; font-weight: 600; font-style: normal; line-height: 28px; white-space: nowrap; }
+.rc-split > div i:empty { padding: 0; }
+.rc-split i.rc-cost { background: #8f86cf; }
+.rc-split > div :is(.rc-cost, .rc-discount) { color: #14121f; }
+.rc-split i.rc-discount { background: #c98a12; }
+.rc-split i.rc-returned { background: var(--red); }
+.rc-split ul { display: grid; gap: 8px; }
+.rc-split li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; }
+.rc-split li > i { width: 12px; height: 12px; border-radius: 3px; }
+.rc-split li b { font-variant-numeric: tabular-nums; }
+.rc-split li small { grid-column: 2 / -1; }
+
+@media (max-width: 700px) {
+  .rc-dates li:nth-last-child(even) { display: none; }
+  .rc-columns.many { gap: 2px; }
+  .rc-columns.many :is(b, small) { font-size: 10.5px; }
+}

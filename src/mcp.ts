@@ -9,6 +9,7 @@ const instructions = ({ change, contacts }: Allowed) => `You help a merchant run
 When a delivery fails, the shop's own AI agent chats with the customer and agrees a fix.
 - For a bigger job, call list_skills and follow the steps of the skill that fits.
 - Never guess a figure. Read it with a tool first.
+- Before you suggest, write or change something, call read_memory once, and keep to what the merchant wants.
 ${change ? "- Before you change anything or message a customer, say exactly what you will do and wait for the merchant's yes." : '- You may only read. If the merchant wants a change, say that they can connect you again and allow changes.'}
 - Orders with "sample": true are made up, so the charts have something to show. Say so when figures include them.
 - You work with the role of the person who connected you. If a tool says the role cannot do it, tell them, and do not look for another way.

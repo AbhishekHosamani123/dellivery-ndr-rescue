@@ -354,6 +354,15 @@ export class Desk extends DurableObject<Env> {
     };
   }
 
+  /** The chats that started since a time, by reason, the most common one first. `saved` also counts older chats that were rescued since then. */
+  work(since: number): { reason: string; chats: number; rescued: number; waiting: number; saved: number }[] {
+    return this.sql.exec(
+      `SELECT s.reason, SUM(c.started_at >= ?1) AS chats, SUM(c.started_at >= ?1 AND c.rescued) AS rescued, SUM(c.started_at >= ?1 AND c.status = 'needs_ops') AS waiting, SUM(c.rescued AND c.resolved_at >= ?1) AS saved
+       FROM conversations c JOIN shipments s ON s.conversation_id = c.id
+       WHERE (c.started_at >= ?1 OR c.resolved_at >= ?1) AND EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id) GROUP BY s.reason ORDER BY chats DESC`, since,
+    ).toArray().map((row) => ({ reason: row.reason as string, chats: Number(row.chats ?? 0), rescued: Number(row.rescued ?? 0), waiting: Number(row.waiting ?? 0), saved: Number(row.saved ?? 0) }));
+  }
+
   /** A person takes the chat, or hands it back to the agent. */
   async control(id: string, controller: 'human' | 'agent'): Promise<void> {
     await this.oneAtATime(id, async () => {

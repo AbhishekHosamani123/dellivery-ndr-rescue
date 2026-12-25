@@ -9,6 +9,7 @@ import { Bars } from './kit';
 import { useMe } from './me';
 import { calm } from './motion';
 import { dayName, SalesChart, type Point } from './SalesChart';
+import { Setup } from './Setup';
 import { TaskRow, useTasks } from './Tasks';
 import { Change, Count, DaySwitch, Do, Icon, Kpi, Loading, PageTitle, rupees, shortRupees, Thumb, type IconName } from './ui';
 
@@ -120,6 +121,7 @@ export function Overview() {
   return (
     <>
       <PageTitle {...headline(data.days, before.sales)}><DaySwitch value={days} onChange={setDays} /></PageTitle>
+      <Setup />
       <section className="kpis press" aria-label="Choose what the chart shows">
         {figures.map((one) => <Kpi key={one.id} label={one.label} change={one.change} spark={pointsOf(one).map(({ value }) => value)} pressed={one.id === shown} onPress={() => show(one.id)}>{one.total}</Kpi>)}
       </section>
