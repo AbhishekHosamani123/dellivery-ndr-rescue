@@ -16,37 +16,38 @@ import { DAY, Store } from './shop.ts';
 
 export type { EventKind, ShopEvent, Source } from './insights.ts';
 
-/** Made-up steps are never stored, so `sample` is 0 in every row. */
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at INTEGER, who TEXT, kind TEXT, product TEXT, text TEXT, found INTEGER, sample INTEGER, source TEXT);
-CREATE INDEX IF NOT EXISTS events_at ON events (at);
-`;
-const MINUTE = 60_000;
+/** One row holds a pack of up to 100 steps, because every row that is read or written uses up the free plan. */
+const SCHEMA = 'CREATE TABLE IF NOT EXISTS steps (pack INTEGER PRIMARY KEY, until INTEGER, size INTEGER, list TEXT);';
+const PACK = 100;
 /** Older steps make room for new ones, also before 90 days are over. */
-const KEEP_STEPS = 20_000;
+const KEEP_PACKS = 200;
+const MINUTE = 60_000;
 
 export class Tracking extends Store {
-  /** Our copy of the stored steps. An open page asks every few seconds, and reading them all each time would use up the free plan. */
+  /** Our copy of the stored steps. */
   private stored?: ShopEvent[];
   private made = { until: '', steps: [] as ShopEvent[] };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql.exec(SCHEMA);
-    if (!this.rows(`SELECT 1 FROM pragma_table_info('events') WHERE name = 'source'`).length) this.sql.exec('ALTER TABLE events ADD COLUMN source TEXT');
   }
 
   /** Writes down a step, unless the same person did just the same in the last minute. */
   track(who: string, kind: EventKind, { product = null, text = null, found = null, source = null }: Partial<Pick<ShopEvent, 'product' | 'text' | 'found' | 'source'>> = {}): void {
     const at = Date.now();
-    const words = text && maskContacts(text.trim().slice(0, 60)).toLowerCase();
-    if (this.rows('SELECT 1 FROM events WHERE at > ? AND who = ? AND kind = ? AND product IS ? AND text IS ?', at - MINUTE, who, kind, product, words).length) return;
-    this.sql.exec('INSERT INTO events (at, who, kind, product, text, found, sample, source) VALUES (?, ?, ?, ?, ?, ?, 0, ?)', at, who, kind, product, words, found, source);
-    this.sql.exec('DELETE FROM events WHERE at < ? OR id <= last_insert_rowid() - ?', at - KEEP_DAYS * DAY, KEEP_STEPS);
-    this.stored?.push({ at, who, kind, product, text: words, found, source, sample: false });
+    const step: ShopEvent = { at, who, kind, product, text: text && maskContacts(text.trim().slice(0, 60)).toLowerCase(), found, source, sample: false };
+    const steps = this.realSteps();
+    const before = steps.findLast((one) => one.who === who && one.kind === kind && one.product === step.product && one.text === step.text);
+    if (before && before.at > at - MINUTE) return;
+    steps.push(step);
+    const json = JSON.stringify(step);
+    if (this.rows(`UPDATE steps SET until = ?, size = size + 1, list = list || ',' || ? WHERE pack = (SELECT max(pack) FROM steps) AND size < ? RETURNING pack`, at, json, PACK).length) return;
+    this.sql.exec('INSERT INTO steps (until, size, list) VALUES (?, 1, ?)', at, json);
+    this.sql.exec('DELETE FROM steps WHERE until < ? OR pack <= last_insert_rowid() - ?', at - KEEP_DAYS * DAY, KEEP_PACKS);
   }
 
-  private realSteps = () => (this.stored ??= this.rows('SELECT * FROM events ORDER BY at').map(({ at, who, kind, product, text, found, source }) => ({ at, who, kind, product, text, found, source, sample: false }) as ShopEvent));
+  private realSteps = () => (this.stored ??= JSON.parse(`[${this.rows('SELECT list FROM steps ORDER BY pack').map(({ list }) => list).join()}]`) as ShopEvent[]);
 
   /** The steps of made-up shoppers are worked out from the sample orders. Storing them would cost thousands of rows. */
   private madeUpSteps(): ShopEvent[] {
@@ -87,8 +88,8 @@ export class Tracking extends Store {
   /** Who did something in the last half hour, the newest first. Made-up shoppers are never here. */
   async liveShoppers(): Promise<{ now: number; shoppers: Shopper[] }> {
     const now = Date.now();
-    const products = this.products();
     const here = visits(this.realSteps()).filter(({ end }) => end > now - 30 * MINUTE).reverse();
+    const products = here.length ? this.products() : [];
     return { now, shoppers: await Promise.all(here.map(async ({ who, start, end, again, steps }) => {
       const key = (await sha256(who)).slice(0, 12);
       const cart = JSON.parse((this.rows('SELECT lines FROM carts WHERE who = ?', who)[0]?.lines ?? '[]') as string) as CartLine[];
