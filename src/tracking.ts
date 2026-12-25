@@ -10,14 +10,15 @@ import type { CartLine } from './catalogue.ts';
 import { daysStart } from './dates.ts';
 import type { Env } from './desk.ts';
 import { sha256 } from './hash.ts';
-import { KEEP_DAYS, pathReport, reached, repeatReport, timeReport, visits, wishes, type EventKind, type Shopper, type ShopEvent } from './insights.ts';
+import { KEEP_DAYS, pathReport, reached, repeatReport, searchReport, timeReport, visits, type EventKind, type Shopper, type ShopEvent } from './insights.ts';
 import { sampleSteps } from './samples.ts';
 import { DAY, Store } from './shop.ts';
 
 export type { EventKind, ShopEvent, Source } from './insights.ts';
 
+/** Made-up steps are never stored, so `sample` is 0 in every row. */
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at INTEGER, who TEXT, kind TEXT, product TEXT, text TEXT, found INTEGER, source TEXT);
+CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, at INTEGER, who TEXT, kind TEXT, product TEXT, text TEXT, found INTEGER, sample INTEGER, source TEXT);
 CREATE INDEX IF NOT EXISTS events_at ON events (at);
 `;
 const MINUTE = 60_000;
@@ -40,7 +41,7 @@ export class Tracking extends Store {
     const at = Date.now();
     const words = text && maskContacts(text.trim().slice(0, 60)).toLowerCase();
     if (this.rows('SELECT 1 FROM events WHERE at > ? AND who = ? AND kind = ? AND product IS ? AND text IS ?', at - MINUTE, who, kind, product, words).length) return;
-    this.sql.exec('INSERT INTO events (at, who, kind, product, text, found, source) VALUES (?, ?, ?, ?, ?, ?, ?)', at, who, kind, product, words, found, source);
+    this.sql.exec('INSERT INTO events (at, who, kind, product, text, found, sample, source) VALUES (?, ?, ?, ?, ?, ?, 0, ?)', at, who, kind, product, words, found, source);
     this.sql.exec('DELETE FROM events WHERE at < ? OR id <= last_insert_rowid() - ?', at - KEEP_DAYS * DAY, KEEP_STEPS);
     this.stored?.push({ at, who, kind, product, text: words, found, source, sample: false });
   }
@@ -64,18 +65,24 @@ export class Tracking extends Store {
 
   // What the insight pages ask for
 
-  pathToOrder = (days: number) => ({ samples: this.samplesOn(), ...pathReport(this.events(KEEP_DAYS), days, Date.now()) });
+  pathToOrder(days: number) {
+    return { samples: this.samplesOn(), ...pathReport(this.events(KEEP_DAYS), days, Date.now()) };
+  }
 
   /** Whole weeks up to now, so that every weekday has the same chance. */
   bestTimes(weeks: number, what: 'orders' | 'visits') {
     const now = Date.now();
     const times = what === 'orders' ? this.ordersSince(now - weeks * 7 * DAY).map(({ at }) => at) : visits(this.events(weeks * 7)).map(({ start }) => start);
-    return { samples: this.samplesOn(), ...timeReport(times, now) };
+    return { samples: this.samplesOn(), ...timeReport(what, times, now) };
   }
 
-  searched = (days: number) => ({ samples: this.samplesOn(), wishes: wishes(this.events(days).filter(({ at }) => at >= daysStart(days))) });
+  searched(days: number) {
+    return { samples: this.samplesOn(), ...searchReport(this.events(days).filter(({ at }) => at >= daysStart(days))) };
+  }
 
-  repeatBuyers = () => ({ samples: this.samplesOn(), ...repeatReport(this.ordersSince(0), Date.now()) });
+  repeatBuyers() {
+    return { samples: this.samplesOn(), ...repeatReport(this.ordersSince(0), Date.now()) };
+  }
 
   /** Who did something in the last half hour, the newest first. Made-up shoppers are never here. */
   async liveShoppers(): Promise<{ now: number; shoppers: Shopper[] }> {

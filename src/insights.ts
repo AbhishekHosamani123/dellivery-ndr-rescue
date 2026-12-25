@@ -135,13 +135,13 @@ export function sources(events: ShopEvent[]): { source: Source | null; people: n
   return [...groupBy(people, ({ source }) => source)].map(([source, from]) => ({ source, people: from.length, ordered: from.filter(({ ordered }) => ordered).length })).sort((a, b) => b.people - a.people);
 }
 
-/** The last days, compared with the same number of days before when the steps go back that far. */
+/** The last days, compared with the same number of days before when the steps go back that far. The page repeats `days`, because it still shows the old answer while a new one loads. */
 export function pathReport(events: ShopEvent[], days: number, now: number) {
   const start = daysStart(days, now);
   const steps = events.filter(({ at }) => at >= start);
   const people = path(steps);
   const before = days * 2 > KEEP_DAYS ? null : path(events.filter(({ at }) => at < start && at >= daysStart(days * 2, now)));
-  return { people, before, weakest: before && weakest(people, before), products: pathByProduct(steps), time: timeToOrder(events, start), sources: sources(steps) };
+  return { days, people, before, weakest: before && weakest(people, before), products: pathByProduct(steps), time: timeToOrder(events, start), sources: sources(steps) };
 }
 
 // The best time
@@ -160,7 +160,7 @@ export function week(times: number[]): number[][] {
 }
 
 export interface BusyTime { day: number; hour: number; count: number; /** When this time comes next. */ next: number }
-/** The busiest two hours in a row of the three best days, best first. One for each day, because nobody gets two offers in a week. */
+/** The busiest two hours in a row of the three best days, best first. Never two on one day, because they would only be neighbours. */
 export function bestWindows(days: number[][], now: number): BusyTime[] {
   const [today, thisHour] = indianHour(now);
   const midnight = Math.floor((now + INDIA) / DAY) * DAY - INDIA;
@@ -173,9 +173,9 @@ export function bestWindows(days: number[][], now: number): BusyTime[] {
   }).filter(({ count }) => count).sort((a, b) => b.count - a.count).slice(0, 3);
 }
 
-export function timeReport(times: number[], now: number) {
+export function timeReport(what: 'orders' | 'visits', times: number[], now: number) {
   const days = week(times);
-  return { total: times.length, days, best: bestWindows(days, now) };
+  return { what, total: times.length, days, best: bestWindows(days, now) };
 }
 
 // Searches
@@ -185,17 +185,23 @@ const SMALL_WORDS = ['a', 'an', 'and', 'for', 'in', 'of', 'the', 'with'];
 const wishOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => !SMALL_WORDS.includes(word))
   .map((word) => word.replace(/(?<=ss|sh|ch|x)es$|(?<=[^s])s$/, '')).join('');
 
-export interface Wish { text: string; /** Other ways in which people typed it. */ also: string[]; times: number; people: number; /** Products that the newest search found. */ found: number; /** People who ordered within a day after it. */ bought: number; last: number }
+/** People who `bought` ordered within a day after the search. */
+interface Searched { times: number; people: number; bought: number }
+export interface Wish extends Searched { text: string; /** Other ways in which people typed it. */ also: string[]; /** Products that the newest search found. */ found: number }
+
 /** What people look for, with the same wishes together, the most typed first. */
-export function wishes(events: ShopEvent[]): Wish[] {
+export function searchReport(events: ShopEvent[]): { hits: Searched; misses: Searched; wishes: Wish[] } {
   const orders = groupBy(events.filter(({ kind }) => kind === 'order'), ({ who }) => who);
-  const people = (searches: ShopEvent[]) => new Set(searches.map(({ who }) => who)).size;
-  return [...groupBy(events.filter(({ kind, text }) => kind === 'search' && text), ({ text }) => wishOf(text!)).values()].map((searches) => {
-    const [text, ...also] = [...groupBy(searches, (search) => search.text!.toLowerCase())].sort((a, b) => b[1].length - a[1].length).map(([spelling]) => spelling);
-    const { found, at: last } = searches.at(-1)!;
-    const bought = people(searches.filter(({ who, at }) => orders.get(who)?.some((order) => order.at >= at && order.at - at < DAY)));
-    return { text, also, times: searches.length, people: people(searches), found: found ?? 0, bought, last };
-  }).sort((a, b) => b.times - a.times);
+  const searches = events.filter(({ kind, text }) => kind === 'search' && text);
+  const people = (list: ShopEvent[]) => new Set(list.map(({ who }) => who)).size;
+  const count = (list: ShopEvent[]): Searched => ({
+    times: list.length, people: people(list), bought: people(list.filter(({ who, at }) => orders.get(who)?.some((order) => order.at >= at && order.at - at < DAY))),
+  });
+  const wishes = [...groupBy(searches, ({ text }) => wishOf(text!)).values()].map((list) => {
+    const [text, ...also] = [...groupBy(list, (search) => search.text!)].sort((a, b) => b[1].length - a[1].length).map(([spelling]) => spelling);
+    return { text, also, found: list.at(-1)!.found ?? 0, ...count(list) };
+  });
+  return { hits: count(searches.filter(({ found }) => found)), misses: count(searches.filter(({ found }) => !found)), wishes: wishes.sort((a, b) => b.times - a.times) };
 }
 
 // Customers who come back
@@ -231,11 +237,12 @@ export function salesFromRepeat(customers: Customer[], since: number) {
   return { all: sum(0), repeat: sum(1) };
 }
 
+/** After this many days without an order, a customer belongs to the group "Gone quiet", which gets another offer. */
+const QUIET_AFTER = 60;
 export interface Due { customer: Customer; /** Days they usually leave between two orders. */ usual: number; /** Days since the last one. */ since: number }
 /**
- * People with two orders or more who would usually order again about now, the best customers first.
+ * People with two orders or more who would usually have ordered again by now, the best customers first.
  * With three orders or more their own pause counts, otherwise the usual one of the shop.
- * After twice that time they have gone quiet, which is another group.
  */
 export function due(customers: Customer[], now: number): Due[] {
   const back = customers.filter(({ orders }) => orders.length > 1);
@@ -243,7 +250,7 @@ export function due(customers: Customer[], now: number): Due[] {
   return back.map((customer) => ({
     customer, since: (now - customer.orders.at(-1)!.at) / DAY,
     usual: Math.max(1, customer.orders.length > 2 ? quantile(0.5, pauses(customer))! : shop),
-  })).filter(({ since, usual }) => since >= usual && since < usual * 2).sort((a, b) => b.customer.orders.length - a.customer.orders.length || b.since - a.since);
+  })).filter(({ since, usual }) => since >= usual && since <= QUIET_AFTER).sort((a, b) => b.customer.orders.length - a.customer.orders.length || b.since - a.since);
 }
 
 /** Leaves out `id`, because it works like a key to the customer's own orders. */
@@ -269,4 +276,13 @@ export interface Shopper {
   /** What is in the cart now. */
   items: number; worth: number;
   steps: Pick<ShopEvent, 'at' | 'kind' | 'product' | 'text' | 'found'>[];
+}
+
+// Words for the pages
+
+export const percent = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
+/** 8 minutes, 3 hours or 2 days. */
+export function duration(ms: number): string {
+  const [unit, size] = ms < 1.5 * HOUR ? ['minute', HOUR / 60] : ms < 1.5 * DAY ? ['hour', HOUR] : ['day', DAY];
+  return Math.max(1, Math.round(ms / size)).toLocaleString('en-IN', { style: 'unit', unit, unitDisplay: 'long' });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { daysStart, istDate } from '../src/dates';
-import { bestWindows, customersOf, daysToSecond, due, indianHour, months, path, pathByProduct, pathReport, repeatReport, salesFromRepeat, sources, timeToOrder, visits, weakest, week, wishes, type EventKind, type ShopEvent } from '../src/insights';
+import { bestWindows, customersOf, daysToSecond, due, duration, indianHour, months, path, pathByProduct, pathReport, repeatReport, salesFromRepeat, searchReport, sources, timeToOrder, visits, weakest, week, type EventKind, type ShopEvent } from '../src/insights';
 import type { ShopOrder } from '../src/orders';
 import { sampleDay, sampleSteps, sampleVisits } from '../src/samples';
 
@@ -86,15 +86,18 @@ describe('The best time', () => {
 describe('Searches', () => {
   it('puts the same wishes together and counts who ordered within a day', () => {
     const search = (who: string, at: number, text: string, found: number) => step(who, 'search', at, { text, found });
-    const list = wishes([search('a', 0, 'Saree', 0), search('b', 1, 'sarees', 0), search('a', 2, 'saree', 0), search('c', 3, 'T-shirt', 4), search('c', 4, 'tshirts', 5), step('c', 'order', HOUR), search('d', 5, 'dresses', 3), step('d', 'order', 2 * DAY)].sort((a, b) => a.at - b.at));
-    expect(list).toEqual([
-      { text: 'saree', also: ['sarees'], times: 3, people: 2, found: 0, bought: 0, last: 2 },
-      { text: 't-shirt', also: ['tshirts'], times: 2, people: 1, found: 5, bought: 1, last: 4 },
-      { text: 'dresses', also: [], times: 1, people: 1, found: 3, bought: 0, last: 5 },
-    ]);
+    const steps = [search('a', 0, 'saree', 0), search('b', 1, 'sarees', 0), search('a', 2, 'saree', 0), search('c', 3, 't-shirt', 4), search('c', 4, 'tshirts', 5), search('d', 5, 'dresses', 3), step('c', 'order', HOUR), step('d', 'order', 2 * DAY)];
+    expect(searchReport(steps)).toEqual({
+      hits: { times: 3, people: 2, bought: 1 }, misses: { times: 3, people: 2, bought: 0 },
+      wishes: [
+        { text: 'saree', also: ['sarees'], found: 0, times: 3, people: 2, bought: 0 },
+        { text: 't-shirt', also: ['tshirts'], found: 5, times: 2, people: 1, bought: 1 },
+        { text: 'dresses', also: [], found: 3, times: 1, people: 1, bought: 0 },
+      ],
+    });
   });
   it('keeps different wishes apart', () => {
-    expect(wishes(['white shirt', 'white shorts', 'white t-shirt', 'साड़ी', 'dress', 'red dress'].map((text, at) => step('a', 'search', at, { text }))).length).toBe(6);
+    expect(searchReport(['white shirt', 'white shorts', 'white t-shirt', 'साड़ी', 'dress', 'red dress'].map((text, at) => step('a', 'search', at, { text }))).wishes.length).toBe(6);
   });
 });
 
@@ -160,6 +163,10 @@ describe('Made-up steps', () => {
     const [visited, , , , ordered] = path(steps.filter(({ at }) => at >= daysStart(30, now)));
     expect(ordered / visited).toBeGreaterThan(0.02);
     expect(ordered / visited).toBeLessThan(0.06);
-    expect(wishes(steps).find(({ text }) => text === 'saree')).toMatchObject({ found: 0, also: ['sarees'] });
+    expect(searchReport(steps).wishes.find(({ text }) => text === 'saree')).toMatchObject({ found: 0, also: ['sarees'] });
   });
+});
+
+it('says how long something took', () => {
+  expect([20_000, 8 * MINUTE, 3 * HOUR, 2 * DAY].map(duration)).toEqual(['1 minute', '8 minutes', '3 hours', '2 days']);
 });
