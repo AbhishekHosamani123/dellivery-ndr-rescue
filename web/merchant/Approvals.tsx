@@ -62,7 +62,7 @@ function Waiting({ one, reload }: { one: Proposal; reload: () => Promise<unknown
         <div className="cam-idea-body">
           <div>
             <p>{GROUPS[one.group].about} {one.fitted ? 'Everyone gets the discount that fits them.' : 'Everyone gets the same discount, or less where it would not be safe.'}</p>
-            <dl className="cam-sums"><div><dt>People</dt><dd>{list.length}</dd></div><div><dt>Discounts, if all buy</dt><dd>{rupees(sums.reduce((sum, { off: less }) => sum + less, 0))}</dd></div><div><dt>You keep, if all buy</dt><dd>{rupees(sums.reduce((sum, { left }) => sum + left, 0))}</dd></div></dl>
+            <dl className="cam-sums"><div><dt>People</dt><dd>{list.length}{list.length > 0 && list.every(({ sample }) => sample) && <small>all made up</small>}</dd></div><div><dt>Discounts, if all buy</dt><dd>{rupees(sums.reduce((sum, { off: less }) => sum + less, 0))}</dd></div><div><dt>You keep, if all buy</dt><dd>{rupees(sums.reduce((sum, { left }) => sum + left, 0))}</dd></div></dl>
             <ul className="rows cam-people">
               {rows.slice(0, all ? undefined : FIRST).map(({ id, name, sample, reason, product, percent }) => (
                 <li key={id} className={off.includes(id) ? 'off' : ''}>

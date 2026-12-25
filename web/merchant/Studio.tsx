@@ -66,7 +66,7 @@ function LeftOut({ out }: { out: Audience['out'] }) {
   if (!out.length) return null;
   return (
     <section className="panel cam-out">
-      <header><h2>Not on the list, and why</h2></header>
+      <header><h2>Who gets nothing, and why</h2></header>
       <div className="chips">{out.map(({ why, name, people }) => <button key={why} aria-expanded={why === open} aria-pressed={why === open} onClick={() => setOpen(why === open ? '' : why)}>{name} <b>{people.length}</b></button>)}</div>
       {shown && <div className="cam-names" key={open}><p>{shown.about}</p><p>{shown.people.slice(0, 40).map(({ id, name }) => <a key={id} href={`#/customers/${id}`}>{name}</a>)}{shown.people.length > 40 && <small>and {shown.people.length - 40} more</small>}</p></div>}
     </section>
@@ -153,7 +153,7 @@ function Desk({ audience, only, idea, data, reload }: { audience: Audience; only
     { key: 'name', label: 'Person', value: ({ name }) => name, cell: (one) => <Person {...one} /> },
     { key: 'reason', label: 'Why', cell: ({ reason }) => <p className="cam-reason">{reason}</p> },
     { key: 'product', label: 'Product', value: ({ product }) => product!.name, cell: ({ product }) => <span className="cell"><Thumb id={product!.id} /><span>{product!.name}</span></span> },
-    { key: 'price', label: 'Price', right: true, value: ({ product }) => product!.price, cell: ({ product }) => <>{rupees(product!.price)}<small>costs {rupees(product!.cost)}</small></> },
+    { key: 'price', label: 'Price', right: true, value: ({ product }) => product!.price, cell: ({ product }) => <>{rupees(product!.price)}<small className="cam-cost">costs {rupees(product!.cost)}</small></> },
     { key: 'percent', label: 'Discount', right: true, value: percentOf, cell: (one) => <><b>{percentOf(one)}%</b><small>{own[one.id]?.percent ? 'your choice' : `−${rupees(afterOffer(one.product!, percentOf(one)).off)}`}</small></> },
     { key: 'left', label: 'You keep', right: true, value: (one) => afterOffer(one.product!, percentOf(one)).left, cell: (one) => <b>{rupees(afterOffer(one.product!, percentOf(one)).left)}</b> },
     { key: 'channels', label: 'Reached in', cell: ({ channels }) => <Reach channels={channels} /> },

@@ -29,7 +29,7 @@ function Tile({ one }: { one: Suggestion }) {
       <p>{people ? about : 'Nobody now. People show up here ten minutes after they left.'}</p>
       <div className="cam-money"><b>{rupees(worth)}</b><span>{group === 'interested' ? 'is what they looked at' : 'waits in their carts'}</span></div>
       <Meter value={ready} of={people} label="Can get an offer" />
-      <div className="cam-facts"><b>{persons(people)}</b><span>{ready} can get an offer{ready > 0 && `, ${offers(least, percent)}`}</span><small>{[`Shop ${ready}`, `WhatsApp ${whatsapp}`, `Email ${email}`].join(' · ')}</small><small>{madeUp(one)}</small></div>
+      <div className="cam-facts"><b>{persons(people)}</b><span>{ready ? `${ready} can get an offer, ${offers(least, percent)}` : people > 0 && 'All got an offer lately, or cannot get one'}</span><small>{[`Shop ${ready}`, `WhatsApp ${whatsapp}`, `Email ${email}`].join(' · ')}</small><small>{madeUp(one)}</small></div>
     </a>
   );
 }

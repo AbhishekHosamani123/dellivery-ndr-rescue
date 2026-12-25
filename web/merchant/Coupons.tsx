@@ -32,7 +32,7 @@ export function Coupons() {
         <ul className="cam-coupons">{data.map((one) => (
           <li key={one.code} className={one.active ? '' : 'is-over'}>
             <div><b>{one.percent}%</b><span>off</span></div>
-            <div><Copy text={one.code} /><p><Badge kind={one.active ? 'delivered' : 'none'}>{one.active ? 'Works' : 'Over'}</Badge><small>{one.active && `Until ${day(one.ends)}, `}used {one.uses === 1 ? 'once' : count(one.uses, 'time')}</small>
+            <div><Copy text={one.code} /><p><Badge kind={one.active ? 'delivered' : 'none'}>{one.active ? 'Works' : 'Over'}</Badge><small>{one.active && `Until ${day(one.ends)}, `}{one.uses ? `used ${one.uses === 1 ? 'once' : count(one.uses, 'time')}` : 'not used yet'}</small>
               {one.active && mayChange && <Do className="link quiet" action={async () => { await api(`ops/coupons/${one.code}/end`, 'POST'); await reload(); }} done="The code does not work any more.">End it</Do>}</p></div>
           </li>
         ))}</ul>
