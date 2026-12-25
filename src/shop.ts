@@ -1,5 +1,5 @@
 /**
- * The shop: one Durable Object with the products' prices and stock, and every order.
+ * The shop's products, stock and orders. `Shop` in marketing.ts adds customers and campaigns, and is the Durable Object that runs.
  *
  * It also makes sample orders, so the dashboard has something to show. They are
  * marked as samples everywhere and can be switched off.
@@ -8,6 +8,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { priceCart, PRODUCTS, productById, type CartLine, type Product } from './catalogue.ts';
 import { istDate } from './dates.ts';
+import { couponOff } from './growth.ts';
 import type { Env } from './desk.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { sampleDay } from './samples.ts';
@@ -15,12 +16,16 @@ import { sampleDay } from './samples.ts';
 const BACK_IN_STOCK: OrderStatus[] = ['returned', 'cancelled'];
 const NOT_A_SALE = BACK_IN_STOCK;
 
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
 const HISTORY_DAYS = 180;
 const PAGE_SIZE = 20;
-const LOW_STOCK = 5;
+export const LOW_STOCK = 5;
 /** Per hour. */
-const LIMITS = { order: 120, search: 200, advice: 100 };
+const LIMITS = { order: 120, search: 200, advice: 100, visit: 3000, coupon: 300 };
+/** Change this when the samples change, so that old ones are made again. */
+const SAMPLES = '2';
+/** What we assume a product costs to buy, until the merchant types the real cost. */
+const COST_SHARE = 0.55;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, price INTEGER, was INTEGER, stock INTEGER, hidden INTEGER DEFAULT 0);
@@ -29,33 +34,42 @@ CREATE INDEX IF NOT EXISTS orders_at ON orders (at);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 `;
 
-export interface ProductChange { price?: number; stock?: number; hidden?: boolean }
+export interface ProductChange { price?: number; stock?: number; cost?: number; hidden?: boolean }
+export interface Discount { code: string; percent: number }
 
-export class Shop extends DurableObject<Env> {
-  private sql: SqlStorage;
+export class Store extends DurableObject<Env> {
+  protected sql: SqlStorage;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+    if (!this.sql.exec(`SELECT 1 FROM pragma_table_info('products') WHERE name = 'cost'`).toArray().length) this.sql.exec('ALTER TABLE products ADD COLUMN cost INTEGER');
     PRODUCTS.forEach(({ id, price, was }, index) =>
       this.sql.exec('INSERT OR IGNORE INTO products (id, price, was, stock) VALUES (?, ?, ?, ?)', id, price, was, 3 + ((index * 17) % 46)));
+    this.sql.exec('UPDATE products SET cost = ROUND(price * ?) WHERE cost IS NULL', COST_SHARE);
+    if (this.get('samples_made') !== SAMPLES) {
+      this.sql.exec('DELETE FROM orders WHERE sample = 1');
+      this.set('sampled_until', '0');
+      this.set('samples_made', SAMPLES);
+    }
   }
 
   // Products
 
-  products(): (Product & { stock: number; hidden: boolean })[] {
+  products(): (Product & { stock: number; cost: number; hidden: boolean })[] {
     const live = new Map(this.sql.exec('SELECT * FROM products').toArray().map((row) => [row.id as string, row]));
     return PRODUCTS.map((product) => {
       const row = live.get(product.id)!;
-      return { ...product, price: row.price as number, was: row.was as number, stock: row.stock as number, hidden: !!row.hidden };
+      return { ...product, price: row.price as number, was: row.was as number, stock: row.stock as number, cost: row.cost as number, hidden: !!row.hidden };
     });
   }
 
-  changeProduct(id: string, { price, stock, hidden }: ProductChange): boolean {
+  changeProduct(id: string, { price, stock, cost, hidden }: ProductChange): boolean {
     if (!productById(id)) return false;
     if (price !== undefined) this.sql.exec('UPDATE products SET price = ?, was = MAX(was, ?) WHERE id = ?', price, price, id);
     if (stock !== undefined) this.sql.exec('UPDATE products SET stock = ? WHERE id = ?', stock, id);
+    if (cost !== undefined) this.sql.exec('UPDATE products SET cost = ? WHERE id = ?', cost, id);
     if (hidden !== undefined) this.sql.exec('UPDATE products SET hidden = ? WHERE id = ?', hidden ? 1 : 0, id);
     return true;
   }
@@ -63,10 +77,10 @@ export class Shop extends DurableObject<Env> {
   // Orders
 
   /** Prices the order here, so a price sent by the browser is never used. Returns a problem as text. */
-  placeOrder(lines: CartLine[]): ShopOrder | string {
+  placeOrder(lines: CartLine[], who?: string, coupon?: Discount): ShopOrder | string {
     if (!this.allow('order')) return 'Too many orders this hour. Please try later.';
     const products = this.products().filter((product) => !product.hidden);
-    const { items, ...cost } = priceCart(lines, products);
+    const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0));
     if (!items.length) return 'The order has no products that are on sale.';
     const wanted = new Map<string, number>();
     for (const { product, qty } of items) wanted.set(product.id, (wanted.get(product.id) ?? 0) + qty);
@@ -75,8 +89,8 @@ export class Shop extends DurableObject<Env> {
     }
     const now = Date.now();
     const order: ShopOrder = {
-      id: `SH-${newCode()}`, at: now, name: 'Demo Customer', city: 'Mumbai',
-      lines: items.map(({ product, qty }) => ({ id: product.id, qty, price: product.price })), ...cost,
+      id: `SH-${newCode()}`, at: now, name: 'Demo Customer', city: 'Mumbai', customer: who,
+      lines: items.map(({ product, qty }) => ({ id: product.id, qty, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
       status: 'new', chat: null, awb: null, history: [{ status: 'new', at: now }], sample: false,
     };
     this.save(order);
@@ -142,8 +156,7 @@ export class Shop extends DurableObject<Env> {
     this.addSamples();
     const now = Date.now();
     const dates = Array.from({ length: days * 2 }, (_, index) => istDate(now, index - days * 2 + 1));
-    const orders = this.sql.exec('SELECT data FROM orders WHERE at >= ? AND sample <= ?', now - (days * 2 + 1) * DAY, this.samplesOn() ? 1 : 0)
-      .toArray().map((row) => JSON.parse(row.data as string) as ShopOrder);
+    const orders = this.ordersSince(now - (days * 2 + 1) * DAY);
     const perDay = new Map(dates.map((date) => [date, { date, sales: 0, orders: 0 }]));
     const empty = () => ({ sales: 0, orders: 0, delivered: 0, ended: 0 });
     const totals = [empty(), empty()]; // Before, now.
@@ -207,10 +220,16 @@ export class Shop extends DurableObject<Env> {
 
   // Storage helpers
 
-  private samplesOn = () => this.get('samples') !== 'off';
+  /** Every order since then, with the samples unless they are switched off. */
+  protected ordersSince(at: number): ShopOrder[] {
+    this.addSamples();
+    return this.sql.exec('SELECT data FROM orders WHERE at >= ? AND sample <= ? ORDER BY at', at, this.samplesOn() ? 1 : 0).toArray().map((row) => JSON.parse(row.data as string) as ShopOrder);
+  }
+
+  protected samplesOn = () => this.get('samples') !== 'off';
 
   /** Adds the sample orders since the last visit, up to this minute, and finishes the old ones. */
-  private addSamples(): void {
+  protected addSamples(): void {
     const now = Date.now();
     const last = Number(this.get('sampled_until') ?? 0);
     if (now - last < 300_000) return;
@@ -225,27 +244,31 @@ export class Shop extends DurableObject<Env> {
     });
   }
 
-  private step(order: ShopOrder, status: OrderStatus): void {
+  protected step(order: ShopOrder, status: OrderStatus): void {
     order.status = status;
     order.history.push({ status, at: Date.now() });
     this.save(order);
+    this.moved(order);
   }
 
-  private save(order: ShopOrder): void {
+  /** Called after each step of an order. */
+  protected moved(_order: ShopOrder): void {}
+
+  protected save(order: ShopOrder): void {
     const search = [order.id, order.name, order.city, order.awb, ...order.lines.map(({ id }) => productById(id)?.name)].join(' ').toLowerCase();
     this.sql.exec('INSERT OR REPLACE INTO orders (id, at, status, sample, search, data) VALUES (?, ?, ?, ?, ?, ?)',
       order.id, order.at, order.status, order.sample ? 1 : 0, search, JSON.stringify(order));
   }
 
-  private moveStock(order: ShopOrder, sign: 1 | -1): void {
+  protected moveStock(order: ShopOrder, sign: 1 | -1): void {
     for (const { id, qty } of order.lines) this.sql.exec('UPDATE products SET stock = MAX(0, stock + ?) WHERE id = ?', sign * qty, id);
   }
 
-  private get(key: string): string | null {
+  protected get(key: string): string | null {
     return (this.sql.exec('SELECT value FROM settings WHERE key = ?', key).toArray()[0]?.value as string | undefined) ?? null;
   }
 
-  private set(key: string, value: string): void {
+  protected set(key: string, value: string): void {
     this.sql.exec('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
   }
 }

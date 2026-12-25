@@ -20,11 +20,11 @@ async function ask(canChange: boolean, method: string, params: object, answer: (
 describe('tools for AI apps', () => {
   it('shows only reading tools to an app that may only look', async () => {
     const { tools } = (await ask(false, 'tools/list', {})).result;
-    expect(tools.length).toBe(8);
+    expect(tools.length).toBe(12);
     expect(tools.every((tool: any) => tool.annotations.readOnlyHint)).toBe(true);
     const all = (await ask(true, 'tools/list', {})).result.tools;
-    expect(all.length).toBe(17);
-    expect(all.filter((tool: any) => tool.annotations.destructiveHint).map((tool: any) => tool.name)).toContain('send_message');
+    expect(all.length).toBe(25);
+    expect(all.filter((tool: any) => tool.annotations.destructiveHint).map((tool: any) => tool.name)).toEqual(expect.arrayContaining(['send_message', 'start_campaign']));
   });
   it('refuses a change from an app that may only look', async () => {
     const { calls, result, error } = await ask(false, 'tools/call', { name: 'change_product', arguments: { product_id: 'linen-shirt', price: 1 } });

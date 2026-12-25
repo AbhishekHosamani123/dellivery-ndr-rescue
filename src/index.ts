@@ -3,16 +3,19 @@
 import { Hono, type Context } from 'hono';
 import { getSignedCookie, setSignedCookie } from 'hono/cookie';
 import type { Policy } from './agent.ts';
-import { answerMerchant, chooseProducts } from './advice.ts';
+import { answerMerchant, chooseProducts, writeOffer } from './advice.ts';
 import { productById, type CartLine } from './catalogue.ts';
-import { sha256, type Env } from './desk.ts';
+import type { Env } from './desk.ts';
+import { sha256 } from './hash.ts';
+import { GROUPS, type Group } from './growth.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { authorize, checkPassword, connections, MERCHANT, withMcp } from './connect.ts';
 import { mcpServer } from './mcp.ts';
 import type { ProductChange } from './shop.ts';
+import { connect, disconnect, linkStatus, readWebhook, send, webhookKey } from './whatsapp.ts';
 
 export { Desk } from './desk.ts';
-export { Shop } from './shop.ts';
+export { Shop } from './marketing.ts';
 
 type App = { Bindings: Env };
 const app = new Hono<App>();
@@ -88,9 +91,55 @@ const pick = (value: string | undefined, allowed: string[]) => (value && allowed
 
 app.get('/api/shop/products', async (c) => c.json((await shop(c.env).products()).map(({ id, price, was, stock, hidden }) => ({ id, price, was, stock, hidden }))));
 
+interface Shopper { lines: CartLine[]; who: string; code?: string; product?: string; checkout: boolean }
+/** `who` is a random number that the browser made for itself. It joins a cart to an order, and is not a login. */
+async function readShopper(c: Context<App>): Promise<Shopper> {
+  const body = await c.req.json<Partial<Record<keyof Shopper, unknown>>>().catch(() => ({}) as Partial<Record<keyof Shopper, unknown>>);
+  const text = (value: unknown) => (typeof value === 'string' && value.length <= 60 ? value : undefined);
+  return {
+    lines: Array.isArray(body.lines) ? body.lines.filter((line) => line && typeof line === 'object').slice(0, 20) : [],
+    who: text(body.who)?.match(/^[0-9a-f-]{36}$/)?.[0] ?? crypto.randomUUID(),
+    code: text(body.code), product: text(body.product), checkout: body.checkout === true,
+  };
+}
+
+/** The shop tells us what is in the cart and which product is open, so that an offer can fit. */
+app.post('/api/shop/visit', async (c) => {
+  const { lines, who, product, checkout } = await readShopper(c);
+  await shop(c.env).visit(who, product ? { product } : { lines, checkout });
+  return c.json({ ok: true });
+});
+
+app.post('/api/shop/offer', async (c) => {
+  const store = shop(c.env);
+  const [offer, phone] = await Promise.all([store.offer((await readShopper(c)).who), store.shopPhone()]);
+  return c.json({ offer, whatsapp: phone });
+});
+
+app.post('/api/shop/reviews', async (c) => {
+  const { who, product } = await readShopper(c);
+  return c.json(await shop(c.env).reviews(product ?? '', who));
+});
+
+app.post('/api/shop/review', async (c) => {
+  const input = await c.req.raw.clone().json<{ stars?: unknown; text?: unknown }>().catch(() => null);
+  const { who, product } = await readShopper(c);
+  const stars = Number(input?.stars);
+  const text = typeof input?.text === 'string' ? input.text.trim() : '';
+  if (!product || !Number.isInteger(stars) || stars < 0 || stars > 5 || text.length > 300) return c.json({ error: 'Choose 1 to 5 stars, and write 300 letters at most.' }, 400);
+  const problem = await shop(c.env).review(who, product, stars, text);
+  return problem ? c.json({ error: problem }, 409) : c.json({ ok: true });
+});
+
+app.post('/api/shop/coupon', async (c) => {
+  const { code, lines, who } = await readShopper(c);
+  const result = await shop(c.env).tryCoupon(code ?? '', lines, who);
+  return typeof result === 'string' ? c.json({ error: result }, 409) : c.json(result);
+});
+
 app.post('/api/shop/orders', async (c) => {
-  const { lines } = await c.req.json<{ lines?: CartLine[] }>().catch(() => ({ lines: [] }));
-  const order = await shop(c.env).placeOrder(Array.isArray(lines) ? lines.filter((line) => line && typeof line === 'object').slice(0, 20) : []);
+  const { lines, who, code } = await readShopper(c);
+  const order = await shop(c.env).checkout(lines, who, code);
   return typeof order === 'string' ? c.json({ error: order }, 409) : c.json(order, 201);
 });
 
@@ -120,6 +169,8 @@ async function failDelivery(c: Context<App>) {
     console.warn('Could not create the failed delivery:', error instanceof Error ? error.name : 'unknown');
   }
   const saved = await shop(c.env).endFailure(id, chat);
+  const phone = chat && (await shop(c.env).phoneFor(id));
+  if (chat && phone) await desk.linkWhatsapp(chat.id, phone);
   return chat ? c.json(saved, 201) : c.json({ error: 'The delivery system is busy. Please try again in a minute.' }, 502);
 }
 
@@ -231,8 +282,8 @@ async function withRescue(env: Env, orders: ShopOrder[]) {
 const daysIn = (c: Context<App>) => ([7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30);
 
 ops.get('/overview', async (c) => {
-  const [report, rescue] = await Promise.all([shop(c.env).overview(daysIn(c)), mainDesk(c.env).then((desk) => desk.metrics())]);
-  return c.json({ ...report, needsOps: rescue.needsOps });
+  const [report, rescue, health] = await Promise.all([shop(c.env).overview(daysIn(c)), mainDesk(c.env).then((desk) => desk.metrics()), shop(c.env).health(daysIn(c))]);
+  return c.json({ ...report, health, needsOps: rescue.needsOps });
 });
 
 ops.get('/orders', async (c) => {
@@ -270,11 +321,12 @@ ops.get('/products', async (c) => {
 });
 
 ops.put('/products/:id', async (c) => {
-  const { price, stock, hidden } = await c.req.json<ProductChange>().catch(() => ({}) as ProductChange);
+  const { price, stock, cost, hidden } = await c.req.json<ProductChange>().catch(() => ({}) as ProductChange);
   const whole = (value: number | undefined, from: number, to: number) => value === undefined || (Number.isInteger(value) && value >= from && value <= to);
   if (!whole(price, 1, 100_000)) return c.json({ error: 'The price must be a whole number from 1 to 1,00,000.' }, 400);
+  if (!whole(cost, 0, 100_000)) return c.json({ error: 'The cost must be a whole number from 0 to 1,00,000.' }, 400);
   if (!whole(stock, 0, 10_000)) return c.json({ error: 'The stock must be a whole number from 0 to 10,000.' }, 400);
-  const saved = await shop(c.env).changeProduct(c.req.param('id'), { price, stock, hidden: hidden === undefined ? undefined : !!hidden });
+  const saved = await shop(c.env).changeProduct(c.req.param('id'), { price, stock, cost, hidden: hidden === undefined ? undefined : !!hidden });
   return saved ? c.json({ ok: true }) : c.json({ error: 'No such product.' }, 404);
 });
 
@@ -288,14 +340,155 @@ ops.post('/ask', async (c) => {
   const question = await readText(c);
   if (!question) return c.json({ error: 'Please type a question.' }, 400);
   if (!(await shop(c.env).allow('advice'))) return c.json({ error: 'Too many questions this hour. Please try later.' }, 429);
-  const [report, products, sold, rescue] = await Promise.all([
-    shop(c.env).overview(30), shop(c.env).products(), shop(c.env).sold(), mainDesk(c.env).then((desk) => desk.metrics()),
+  const store = shop(c.env);
+  const [report, products, sold, rescue, money, groups, campaigns] = await Promise.all([
+    store.overview(30), store.products(), store.sold(), mainDesk(c.env).then((desk) => desk.metrics()), store.money(30), store.suggestions(), store.campaigns(),
   ]);
+  const growth = [
+    `Last 30 days: profit after product costs and returns Rs ${Math.round(money.total.profit)}, discounts Rs ${Math.round(money.total.discounts)}, ${money.total.returns} returns that cost Rs ${money.total.lost}.`,
+    `Most profitable: ${money.products.slice(0, 3).map(({ name, profit }) => `${name} Rs ${Math.round(profit)}`).join(', ')}.`,
+    `Customer groups: ${groups.map((group) => `${group.name} ${group.people}`).join(', ')}.`,
+    `Campaigns running: ${campaigns.filter(({ status }) => status === 'running').map((one) => `${GROUPS[one.group].name}, ${one.percent}% off, ${one.orders} orders`).join('; ') || 'none'}.`,
+  ].join('\n');
   try {
-    return c.json({ text: await answerMerchant(c.env.AI, question, report, products, sold, rescue) });
+    return c.json({ text: await answerMerchant(c.env.AI, question, report, products, sold, rescue, growth) });
   } catch {
     return c.json({ error: 'The AI did not answer. Please try again.' }, 502);
   }
+});
+
+// Customers, campaigns, coupons, money and ideas
+
+const isGroup = (value: unknown): value is Group => typeof value === 'string' && Object.hasOwn(GROUPS, value);
+const whole = (value: unknown, from: number, to: number): value is number => Number.isInteger(value) && (value as number) >= from && (value as number) <= to;
+const body = async (c: Context<App>) => (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
+
+ops.get('/customers', async (c) => {
+  const { group, q, page } = c.req.query();
+  return c.json(await shop(c.env).customers({ group, q, page: Math.max(1, Number(page) || 1) }));
+});
+
+ops.get('/customers/:id', async (c) => {
+  const customer = await shop(c.env).customer(c.req.param('id'));
+  return customer ? c.json(customer) : c.json({ error: 'No such customer.' }, 404);
+});
+
+ops.get('/campaigns', async (c) => {
+  const store = shop(c.env);
+  const [suggestions, campaigns, phone] = await Promise.all([store.suggestions(), store.campaigns(), store.shopPhone()]);
+  return c.json({ suggestions, campaigns, whatsapp: !!phone });
+});
+
+ops.post('/campaigns', async (c) => {
+  const { group, percent, message, whatsapp, starts, days = 3 } = await body(c);
+  if (!isGroup(group) || !whole(percent, 1, 50) || !whole(days, 1, 30)) return c.json({ error: 'Choose a group, a discount from 1% to 50%, and 1 to 30 days.' }, 400);
+  if (starts !== undefined && !whole(starts, Date.now() - 60_000, Date.now() + 30 * 86_400_000)) return c.json({ error: 'Choose a start in the next 30 days.' }, 400);
+  const store = shop(c.env);
+  await store.setSite(new URL(c.req.url).origin);
+  const made = await store.startCampaign({ group, percent, message: typeof message === 'string' ? message.trim() : GROUPS[group].message, whatsapp: whatsapp === true, starts, days });
+  return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made, 201);
+});
+
+ops.post('/campaigns/write', async (c) => {
+  const { group } = await body(c);
+  if (!isGroup(group)) return c.json({ error: 'Choose a group.' }, 400);
+  if (!(await shop(c.env).allow('advice'))) return c.json({ error: 'Too many questions this hour. Please try later.' }, 429);
+  try {
+    return c.json({ message: await writeOffer(c.env.AI, group) });
+  } catch {
+    return c.json({ error: 'The AI did not write a usable message. Please try again.' }, 502);
+  }
+});
+
+ops.post('/campaigns/:id/stop', async (c) => ((await shop(c.env).stopCampaign(Number(c.req.param('id')))) ? c.json({ ok: true }) : c.json({ error: 'This campaign is over already.' }, 409)));
+
+ops.get('/coupons', async (c) => c.json(await shop(c.env).coupons()));
+
+ops.post('/coupons', async (c) => {
+  const { code, percent, days } = await body(c);
+  const name = typeof code === 'string' ? code.trim().toUpperCase() : '';
+  if (!/^[A-Z0-9-]{4,20}$/.test(name)) return c.json({ error: 'A code has 4 to 20 letters and numbers.' }, 400);
+  if (!whole(percent, 1, 50) || !whole(days, 1, 365)) return c.json({ error: 'Choose a discount from 1% to 50%, and 1 to 365 days.' }, 400);
+  const problem = await shop(c.env).addCoupon(name, percent, days);
+  return problem ? c.json({ error: problem }, 409) : c.json({ ok: true }, 201);
+});
+
+ops.post('/coupons/:code/end', async (c) => {
+  await shop(c.env).endCoupon(c.req.param('code'));
+  return c.json({ ok: true });
+});
+
+ops.get('/reviews', async (c) => c.json(await shop(c.env).allReviews()));
+
+ops.post('/reviews/:id', async (c) => {
+  await shop(c.env).hideReview(Number(c.req.param('id')), (await body(c)).hidden === true);
+  return c.json({ ok: true });
+});
+
+ops.get('/money', async (c) => c.json(await shop(c.env).money(daysIn(c))));
+
+ops.get('/ideas', async (c) => c.json(await shop(c.env).ideas()));
+
+ops.post('/ideas', async (c) => {
+  const { kind, product } = await body(c);
+  return (await shop(c.env).useIdea(String(kind), String(product))) ? c.json({ ok: true }) : c.json({ error: 'This idea no longer fits. The stock or sales have changed.' }, 409);
+});
+
+ops.post('/ideas/:id/undo', async (c) => {
+  const problem = await shop(c.env).undo(Number(c.req.param('id')));
+  return problem ? c.json({ error: problem }, 409) : c.json({ ok: true });
+});
+
+// WhatsApp
+
+/** Shoppers see the number only while WhatsApp is connected. */
+async function withCounts(env: Env, link: Awaited<ReturnType<typeof linkStatus>>) {
+  const store = shop(env);
+  if (link.state === 'connected' || link.state === 'disconnected' || link.state === 'off') await store.setShopPhone(link.phone ?? '');
+  return { ...link, ...(await store.whatsappCounts()) };
+}
+
+ops.get('/whatsapp', async (c) => c.json(await withCounts(c.env, await linkStatus(c.env))));
+
+ops.post('/whatsapp/connect', async (c) => {
+  const site = new URL(c.req.url).origin;
+  await shop(c.env).setSite(site);
+  return c.json(await withCounts(c.env, await connect(c.env, site)));
+});
+
+ops.post('/whatsapp/disconnect', async (c) => {
+  await disconnect(c.env);
+  await shop(c.env).setShopPhone('');
+  return c.json({ ok: true });
+});
+
+/** A test goes only to the shop's own number, so nobody can use the shop to write to strangers. */
+ops.post('/whatsapp/test', async (c) => {
+  const { state, phone } = await linkStatus(c.env);
+  if (state !== 'connected' || !phone) return c.json({ error: 'WhatsApp is not connected.' }, 409);
+  try {
+    await send(c.env, phone, 'This is a test from your Shopi dashboard. WhatsApp works.');
+    return c.json({ ok: true });
+  } catch {
+    return c.json({ error: 'The message could not be sent. Please try again.' }, 502);
+  }
+});
+
+app.post('/api/webhooks/whatsapp', async (c) => {
+  const [given, wanted] = await Promise.all([sha256(c.req.header('x-webhook-key') ?? ''), webhookKey(c.env).then(sha256)]);
+  if (given !== wanted) return c.json({ error: 'Wrong key.' }, 401);
+  const store = shop(c.env);
+  for (const one of readWebhook(await c.req.json().catch(() => null))) {
+    if (one.kind === 'receipt') await store.receipt(one);
+    else {
+      const rescue = await store.incoming(one);
+      if (!rescue) continue;
+      const desk = deskOf(c.env, rescue.chat);
+      await desk.linkWhatsapp(rescue.chat, one.phone);
+      if (!rescue.link) await desk.receive(rescue.chat, one.text || '(not a text message)'); // The replies go out through the linked number.
+    }
+  }
+  return c.json({ ok: true });
 });
 
 // AI apps that are connected through MCP

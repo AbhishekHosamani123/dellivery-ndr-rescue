@@ -4,7 +4,8 @@ import { AuthorizationError, CimdFetchError, OAuthProvider, type ConsentDescript
 import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
 import { Hono } from 'hono';
 import { html } from 'hono/html';
-import { sha256, type Env } from './desk.ts';
+import type { Env } from './desk.ts';
+import { sha256 } from './hash.ts';
 
 /** The shop has one login, so every connection belongs to this user. */
 export const MERCHANT = 'merchant';

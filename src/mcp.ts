@@ -100,6 +100,17 @@ export function mcpServer(call: Call, canChange: boolean): McpServer {
 
   tool('look', 'list_products', 'List products', 'Every product with its id, price, stock and pieces sold in 30 days. A hidden product is not on sale.', {}, () => send('/products'));
 
+  tool('look', 'list_customer_groups', 'Customer groups', 'Who left a cart, who went quiet and who buys most, with the discount and message we suggest for each group. "most" is the biggest discount that still makes a profit. "ready" are people who can get an offer now, "real" leaves out the made-up sample customers.', {},
+    async () => (await send('/campaigns')).suggestions.map(({ example, ...group }: Row) => group));
+
+  tool('look', 'list_campaigns', 'List campaigns', 'Campaigns with how many people saw the offer, ordered with its code, and what that brought.', {}, async () => (await send('/campaigns')).campaigns);
+
+  tool('look', 'get_profit', 'Profit and returns', 'Sales, product costs, discounts, returns and profit, in total and by product, compared with the period before.',
+    { days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe('Period in days. The default is 30') },
+    ({ days = 30 }) => send(`/money?days=${days}`));
+
+  tool('look', 'list_ideas', 'Ideas for stock and prices', 'What to restock and what to make cheaper, and the changes made so far.', {}, () => send('/ideas'));
+
   tool('look', 'list_failed_deliveries', 'List failed deliveries', 'Deliveries that failed, with how the AI agent\'s chat is going.',
     { status: z.enum(['waiting', 'open', 'needs_ops', 'rescued', 'resolved', 'closed', 'opted_out']).optional().describe('"waiting" means not contacted yet. "needs_ops" means a person should answer'), search: z.string().optional().describe('Tracking number'), page },
     async ({ status, search, page }) => {
@@ -123,6 +134,22 @@ export function mcpServer(call: Call, canChange: boolean): McpServer {
   tool('careful', 'report_failed_delivery', 'Report a failed delivery', 'Marks a shipped order as failed. The rescue agent messages the customer at once.',
     { order_id: orderId, reason: z.enum(REASONS), language: z.enum(LANGUAGES).describe("The customer's language") },
     async ({ order_id, reason, language }) => showOrder(await send(`/orders/${at(order_id)}/fail`, 'POST', { reason, language })));
+
+  tool('careful', 'start_campaign', 'Start a campaign', 'Gives everyone in a customer group a personal offer with a coupon code. Show the merchant the group, discount and message first, and start only after they agree.',
+    {
+      group: z.enum(['checkout', 'cart', 'interested', 'best', 'sleeping', 'repeat', 'once']),
+      percent: z.number().int().min(1).max(50).describe('Discount. Not above "most" from list_customer_groups'),
+      message: z.string().max(500).optional().describe('Must contain {product}, {offer} and {code}. {name} and {until} are allowed. Leave it out to use the suggested message'),
+      days: z.number().int().min(1).max(30).optional().describe('How long the code works. The default is 3'),
+      whatsapp: z.boolean().optional().describe('Also send it on WhatsApp to customers who asked for messages'),
+    },
+    (input) => send('/campaigns', 'POST', input));
+
+  tool('change', 'stop_campaign', 'Stop a campaign', 'Ends a campaign and its coupon code now.', { campaign_id: z.number().int() }, ({ campaign_id }) => send(`/campaigns/${campaign_id}/stop`, 'POST'));
+
+  tool('change', 'use_idea', 'Use an idea', 'Makes the stock or price change of one idea from list_ideas. It can be undone.', { kind: z.enum(['stock', 'price']), product_id: z.string() }, ({ kind, product_id }) => send('/ideas', 'POST', { kind, product: product_id }));
+
+  tool('change', 'undo_idea', 'Undo an idea', 'Takes back a change that was made with use_idea.', { change_id: z.number().int().describe('id from "done" in list_ideas') }, ({ change_id }) => send(`/ideas/${change_id}/undo`, 'POST'));
 
   tool('change', 'change_product', 'Change a product', 'Changes the price, the stock, or whether a product is on sale. The shop shows it at once.',
     { product_id: z.string().describe('id from list_products'), price: z.number().int().optional().describe('New price in rupees'), stock: z.number().int().optional().describe('New number of pieces in stock'), on_sale: z.boolean().optional() },

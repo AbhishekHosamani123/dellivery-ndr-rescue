@@ -13,7 +13,8 @@ import {
 } from './agent.ts';
 import { askModel, USD_PER_TOKEN } from './llm.ts';
 import { savedText } from './replies.ts';
-import type { Shop } from './shop.ts';
+import { sha256 } from './hash.ts';
+import type { Shop } from './marketing.ts';
 import { RateLimiter, TmsClient, TmsRefused, TmsUnavailable, type NdrEvent, type Write } from './tms.ts';
 import { readWithRules, type Llm } from './understand.ts';
 
@@ -27,6 +28,9 @@ export interface Env {
   REMINDER_MINUTES: string;
   CONSOLE_PASSWORD: string;
   SESSION_SECRET: string;
+  /** The WhatsApp gateway. Without these two, everything works except WhatsApp. */
+  EVOLUTION_API_URL?: string;
+  EVOLUTION_API_KEY?: string;
   LOGIN_LIMIT: RateLimit;
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: OAuthHelpers;
@@ -58,6 +62,7 @@ const MAX_RETRIES = 15;
 const PAGE_SIZE = 50;
 
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS phones (conversation_id TEXT PRIMARY KEY, phone TEXT);
 CREATE TABLE IF NOT EXISTS shipments (
   awb TEXT PRIMARY KEY, ndr_id TEXT, brand TEXT, reason TEXT, attempted_at TEXT, name TEXT, city TEXT,
   event TEXT, conversation_id TEXT);
@@ -79,6 +84,8 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 export class Desk extends DurableObject<Env> {
   private sql: SqlStorage;
   private limiter = new RateLimiter();
+  /** One stub, so that messages keep their order. */
+  private whatsapp = this.env.SHOP.get(this.env.SHOP.idFromName('main'));
   private locks = new Map<string, Promise<unknown>>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -147,6 +154,16 @@ export class Desk extends DurableObject<Env> {
   chat(id: string): { messages: Message[]; brand: string; status: string } | null {
     const row = this.first('SELECT c.status, s.brand FROM conversations c JOIN shipments s ON s.awb = c.awb WHERE c.id = ?', id);
     return row && { messages: this.messages(id), brand: row.brand as string, status: row.status as string };
+  }
+
+  /** From now on this chat also goes to WhatsApp, starting with what we have said since the customer last wrote. */
+  linkWhatsapp(id: string, phone: string): void {
+    const known = this.first('SELECT phone FROM phones WHERE conversation_id = ?', id)?.phone;
+    if (known === phone || !this.first('SELECT 1 AS x FROM conversations WHERE id = ?', id)) return;
+    this.sql.exec('INSERT OR REPLACE INTO phones VALUES (?, ?)', id, phone);
+    const messages = this.messages(id);
+    const unanswered = messages.slice(messages.findLastIndex(({ sender }) => sender === 'customer') + 1);
+    for (const { text } of unanswered) this.ctx.waitUntil(this.whatsapp.say(phone, text));
   }
 
   /** Handles one customer message. Returns our replies once every TMS write has finished. */
@@ -543,6 +560,8 @@ export class Desk extends DurableObject<Env> {
     const now = Date.now();
     this.sql.exec('INSERT INTO messages (conversation_id, sender, text, at) VALUES (?, ?, ?, ?)', id, sender, text, now);
     this.sql.exec('UPDATE conversations SET updated_at = ? WHERE id = ?', now, id);
+    const phone = sender !== 'customer' && (this.first('SELECT phone FROM phones WHERE conversation_id = ?', id)?.phone as string | undefined);
+    if (phone) this.ctx.waitUntil(this.whatsapp.say(phone, text));
     return this.first('SELECT MAX(id) AS id FROM messages WHERE conversation_id = ?', id)!.id as number;
   }
 
@@ -564,10 +583,6 @@ const TMS_EVENTS: Record<Write['action'], string> = {
   reattempt: 'REATTEMPT_SCHEDULED', address: 'ADDRESS_UPDATED', 'payment-mode': 'SWITCHED_TO_PREPAID', rto: 'RTO_CONFIRMED', 'opt-out': 'CUSTOMER_OPTED_OUT',
 };
 
-export async function sha256(text: string): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 
 /** Identifies a customer across orders without keeping the phone number in this table. */
 const customerId = (event: NdrEvent) => sha256(`${event.customer.phone}:${event.customer.name.toLowerCase()}`);
