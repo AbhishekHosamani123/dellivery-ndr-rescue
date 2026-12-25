@@ -12,6 +12,8 @@ export const KINDS = {
   product: { name: 'About products', about: 'What a product page does not say.' },
 } as const;
 export type MemoryKind = keyof typeof KINDS;
+/** For the order team, which sees no sales and no profit. */
+export const NOT_ABOUT_MONEY = (Object.keys(KINDS) as MemoryKind[]).filter((kind) => kind !== 'goal');
 export const isKind = (value: unknown): value is MemoryKind => typeof value === 'string' && Object.hasOwn(KINDS, value);
 
 export interface Memory {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asPreferences, counts, memoryProblem, type Memory } from '../src/memory.ts';
+import { asPreferences, counts, memoryProblem, NOT_ABOUT_MONEY, type Memory } from '../src/memory.ts';
 
 const entry = (more: Partial<Memory>): Memory => ({ id: 1, kind: 'rule', text: 'Never more than 15% off shirts.', at: 0, by: 'Owner', app: null, ends: null, active: true, accepted: true, ...more });
 const today = '2026-12-25';
@@ -39,6 +39,10 @@ describe('what an AI reads', () => {
     expect(asPreferences(entries, today, ['voice'])).not.toContain('15%');
     expect(asPreferences(entries, today, ['product'])).toBe('');
     expect(asPreferences([], today)).toBe('');
+  });
+  it('keeps the goals from the order team', () => {
+    const block = asPreferences([entry({}), entry({ kind: 'goal', text: 'We want more profit.' })], today, NOT_ABOUT_MONEY, '₹4,00,000 in sales a month');
+    expect(block.split('\n').slice(1)).toEqual(['- Rules: Never more than 15% off shirts.']);
   });
   it('stays short, and leaves out facts about products before rules', () => {
     const block = asPreferences([...Array.from({ length: 20 }, (_, id) => entry({ kind: 'product', text: `${id} ${'x'.repeat(290)}` })), entry({})], today);
