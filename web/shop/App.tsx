@@ -5,6 +5,7 @@ import { productById } from '../../src/catalogue';
 import { Account } from './Account';
 import { Added } from './Added';
 import { Assistant } from './Assistant';
+import { Call } from './Call';
 import { Empty } from './cards';
 import { Cart } from './CartPage';
 import { Checkout } from './Checkout';
@@ -43,7 +44,7 @@ function OfferBar({ offer, onClose }: { offer: Offer; onClose: () => void }) {
 export function App() {
   const route = useRoute();
   const { page, argument, extra, query } = route;
-  const { saved, code } = useShop();
+  const { saved, code, orders } = useShop();
   useEffect(openShop, []);
   useEffect(() => { loadProducts().catch(() => {}); }, [page]);
 
@@ -127,6 +128,7 @@ export function App() {
       <QuickView />
       <Added />
       <Assistant open={open} chat={chat} onToggle={() => setOpen(!open)} onShopping={() => setChat(null)} onProduct={(id) => go(`p/${id}`)} />
+      <Call chat={orders.find(({ status, chat }) => status === 'failed' && chat)?.chat ?? null} />
     </div>
   );
 }

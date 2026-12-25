@@ -2,12 +2,35 @@
 
 import { useState, type FormEvent } from 'react';
 import type { Task, TaskKind, TaskList } from '../../src/tasks';
+import { istDate } from '../../src/dates';
 import { api, useLive } from './api';
 import { useMe } from './me';
+import { itemNames, nextStep, rescueText, type Order } from './order';
 import { Badge, Do, Drawer, go, Icon, Loading, PageTitle, toast, Views, when, type IconName } from './ui';
 
 const KINDS: Record<TaskKind, [string, IconName]> = { orders: ['Orders', 'box'], chats: ['Customers', 'chat'], team: ['Team tasks', 'tasks'], campaigns: ['Campaigns', 'megaphone'], stock: ['Stock', 'products'], prices: ['Prices', 'money'] };
 const SKIPPABLE: TaskKind[] = ['campaigns', 'stock', 'prices'];
+
+/** A customer has answered the agent. Every order gets its own line, because every customer chose their own day. */
+function answeredTask(order: Order): Task {
+  const day = order.rescue?.agreed?.day;
+  const again = nextStep(order) === 'shipped';
+  return {
+    key: `order-${order.id}`, kind: 'orders', title: rescueText(order)!, detail: itemNames(order), evidence: `${order.id} · ${order.name}, ${order.city}`,
+    urgent: again && (!day || day <= istDate(Date.now())), link: `orders/${order.id}`,
+    act: { label: again ? 'Send out again' : 'Take it back', path: `orders/${order.id}/status`, body: { status: nextStep(order) } },
+  };
+}
+
+/** The open work of the team, urgent first. */
+export function useTasks() {
+  const { data, error, reload } = useLive<TaskList>('ops/tasks');
+  const failed = useLive<{ rows: Order[] }>('ops/orders?status=failed');
+  const answered = failed.data?.rows.filter(nextStep).map(answeredTask) ?? [];
+  // The server counts all rescued orders as one task, which these lines replace.
+  const open = data && [...answered, ...data.open.filter(({ key }) => key !== 'again')].sort((a, b) => +b.urgent - +a.urgent);
+  return { data: data && open && { ...data, open }, error, reload: () => Promise.all([reload(), failed.reload()]) };
+}
 
 export function TaskRow({ task, small, skipped, onDone }: { task: Task; small?: boolean; skipped?: boolean; onDone: () => Promise<unknown> }) {
   const { can } = useMe();
@@ -60,7 +83,7 @@ function NewTask({ onClose, onDone }: { onClose: () => void; onDone: () => Promi
 /** `argument` is a kind of task, done or skipped. */
 export function Tasks({ argument }: { argument: string }) {
   const { can } = useMe();
-  const { data, error, reload } = useLive<TaskList>('ops/tasks');
+  const { data, error, reload } = useTasks();
   const [adding, setAdding] = useState(false);
   if (!data) return <Loading error={error} />;
   const kinds = (Object.keys(KINDS) as TaskKind[]).filter((kind) => data.open.some((task) => task.kind === kind) || argument === kind);

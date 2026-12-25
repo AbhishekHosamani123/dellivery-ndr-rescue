@@ -38,6 +38,7 @@ const ICONS = {
   filter: 'M4 7h16M7 12h10M10 17h4',
   bin: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  phone: 'M5 4h3.5l1.7 4.5L8 10.2a12 12 0 0 0 5.8 5.8l1.7-2.2 4.5 1.7V19a1.5 1.5 0 0 1-1.5 1.5A15.5 15.5 0 0 1 3.5 5.5 1.5 1.5 0 0 1 5 4z',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2',
 };
 export type IconName = keyof typeof ICONS;

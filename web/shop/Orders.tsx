@@ -3,6 +3,7 @@ import type { Agreed } from '../../src/orders';
 import { mayReturn, RETURN_DAYS, RETURN_REASONS, type ReturnReason } from '../../src/returns';
 import { say } from './Added';
 import { agreedText, newDay } from './agreed';
+import { callMe } from './Call';
 import { Empty, Shelf } from './cards';
 import { nameOf } from './cart';
 import { phoneText } from './details';
@@ -36,7 +37,8 @@ function usePoll(read: () => void, about: unknown) {
   }, [about]);
 }
 
-interface Rescue { status: string; agreed?: Agreed }
+/** `over` means that nothing is left to talk about. */
+interface Rescue { status: string; agreed?: Agreed; over?: boolean }
 function useRescue(chat: string | null) {
   const [rescue, setRescue] = useState<Rescue>({ status: '' });
   usePoll(async () => {
@@ -123,7 +125,12 @@ export function OrderPage({ id, whatsapp, onChat, onAsk }: { id: string; whatsap
           <p className="note">Placed on {dayAndTime(order.at)}. {order.paid || rescue.agreed?.online ? 'Paid online, nothing to pay at the door.' : waiting ? `Please have ${rupees(order.total)} in cash ready.` : 'Cash on delivery.'}</p>
           {waiting && arrives && <p className="arrives"><Icon name="truck" /> Arrives <b>{arrives}</b> {again ? '(agreed with you)' : '(an estimate)'}</p>}
           <Timeline order={order} rescue={rescue} />
-          {order.chat && <div className="buttons"><button className="solid" onClick={() => onChat(order.chat!)}><Icon name="chat" /> Open the chat</button></div>}
+          {order.chat && (
+            <div className="buttons">
+              <button className="solid" onClick={() => onChat(order.chat!)}><Icon name="chat" /> Open the chat</button>
+              {rescue.over === false && <button className="outline" onClick={() => callMe(order.chat!)}><Icon name="phone" /> Talk instead of typing</button>}
+            </div>
+          )}
         </section>
         {whatsapp && mine && waiting && (
           <section className={`panel news ${news ? 'wanted' : ''}`}>

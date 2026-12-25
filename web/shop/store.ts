@@ -153,7 +153,7 @@ export async function loadProducts() {
 }
 export const productsLoaded = () => loaded;
 export const onSale = (): Shown[] => allProducts().filter((product) => !product.hidden);
-export const loadPartners = (id: string) => call<string[]>(`partners/${encodeURIComponent(id)}`);
+export const loadPartners = (id: string) => call<{ ids: string[] }>(`together/${encodeURIComponent(id)}`);
 export const toggleSaved = (id: string) => save({ saved: shop.saved.includes(id) ? shop.saved.filter((saved) => saved !== id) : [...shop.saved, id] });
 
 // Cart

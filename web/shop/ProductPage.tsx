@@ -80,7 +80,7 @@ async function share(product: Shown) {
 /** What others bought with it. While the shop cannot tell yet, one product for each other part of the outfit. */
 function GoesWith({ product }: { product: Shown }) {
   const [bought, setBought] = useState<string[]>([]);
-  useEffect(() => { loadPartners(product.id).then(setBought, () => {}); }, [product.id]);
+  useEffect(() => { loadPartners(product.id).then(({ ids }) => setBought(ids), () => {}); }, [product.id]);
   const products = onSale();
   const together = bought.flatMap((id) => products.find((one) => one.id === id && one.stock) ?? []).slice(0, 3);
   const list = together.length ? together : lookWith(product, products, 3);

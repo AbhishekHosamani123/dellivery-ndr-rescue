@@ -3,7 +3,7 @@
 import { Hono, type Context } from 'hono';
 import { maskContacts } from '../address.ts';
 import { chooseProducts } from '../advice.ts';
-import { sizesOf, type CartLine } from '../catalogue.ts';
+import { productById, sizesOf, type CartLine } from '../catalogue.ts';
 import { readDetails, type Contact } from '../contacts.ts';
 import type { Env } from '../desk.ts';
 import { body, mainDesk, readText, shop, whole, type App } from '../http.ts';
@@ -22,12 +22,6 @@ shopper.get('/products', async (c) => {
     const stars = reviews.filter(({ product, hidden }) => product === open.id && !hidden).map((review) => review.stars);
     return { ...open, rank: best.indexOf(open.id) + 1 || undefined, reviews: stars.length, rating: stars.length ? stars.reduce((sum, one) => sum + one, 0) / stars.length : undefined };
   }));
-});
-
-/** What people buy together with a product, best first. Empty until the shop can tell. */
-shopper.get('/partners/:id', async (c) => {
-  const store = shop(c.env) as unknown as { partners(id: string): Promise<string[]> };
-  return c.json(await store.partners(c.req.param('id')).catch(() => []));
 });
 
 type Sent = Record<string, unknown>;
@@ -186,12 +180,11 @@ export async function failDelivery(c: Context<App>) {
   let chat: { id: string; awb: string } | null = null;
   try {
     if (await desk.allowDemo()) {
-      const names = new Map((await shop(c.env).products()).map((product) => [product.id, product.name]));
       chat = await desk.createTest(
         pick(reason, ['CUSTOMER_NOT_REACHABLE', 'ADDRESS_ISSUE', 'COD_NOT_READY', 'CUSTOMER_REFUSED', 'FUTURE_DELIVERY_REQUESTED']),
         pick(language, ['en', 'hinglish', 'hi', 'ta']),
         order.name,
-        { brand: 'Shopi', cod_amount: order.paid ? 0 : order.total, items: order.lines.map((line) => ({ sku: line.id, name: names.get(line.id) ?? line.id, qty: line.qty })) },
+        { brand: 'Shopi', cod_amount: order.paid ? 0 : order.total, items: order.lines.map((line) => ({ sku: line.id, name: line.name ?? productById(line.id)?.name ?? line.id, qty: line.qty })) },
       );
     }
   } catch (error) {

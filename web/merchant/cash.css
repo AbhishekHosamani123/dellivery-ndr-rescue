@@ -1,0 +1,12 @@
+/* Cash from the courier. */
+
+.cash-wait { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 13px; }
+.cash-wait input { width: 56px; min-height: 32px; padding: 0 8px; border: 1px solid var(--edge-2); border-radius: 8px; text-align: right; color: var(--ink); }
+.cash-day { display: grid; gap: 16px; padding: 16px 20px 24px; }
+.cash-day dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cash-day dl div { padding: 12px 14px; border-radius: 12px; background: var(--wash); }
+.cash-day dt { font-size: 13px; color: var(--soft); }
+.cash-day dd { font-size: 18px; font-weight: 600; }
+.cash-day form { display: grid; gap: 12px; }
+.cash-day .note p { margin: 2px 0 8px; }
+.cash-likely { background: var(--amber-wash); box-shadow: 0 0 0 6px var(--amber-wash); border-radius: 4px; }
