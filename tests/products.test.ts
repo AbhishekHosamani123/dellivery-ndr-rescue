@@ -1,8 +1,12 @@
+import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { PRODUCTS } from '../src/catalogue.ts';
+import type { Ops } from '../src/http.ts';
 import type { ShopOrder } from '../src/orders.ts';
 import { photoProblem, photoType, readFile, readProduct } from '../src/product-input.ts';
 import { afterChange, changedWords, complaintIn, healthOf, isStrong, leftOf, nextStep, outcomeOf, pairsIn, partnersOf, usualOf, worthOf, type Facts } from '../src/product-rules.ts';
+import type { Role } from '../src/roles.ts';
+import { products } from '../src/routes/products.ts';
 import { sampleReviews } from '../src/sample-reviews.ts';
 import { sampleDay } from '../src/samples.ts';
 import { copyProblem, writeCopy } from '../src/writer.ts';
@@ -68,7 +72,7 @@ describe('import from a file', () => {
 
 const good: Facts = {
   product: { ...PRODUCTS[0], stock: 30, cost: 300, price: 1000, was: 1200, about: 'x'.repeat(80), photos: 3, colour: 'White', material: 'Linen' },
-  sold: 20, before: 18, quarter: 55, ended: 40, returned: 2, rating: 4.6, reviews: 9, complaint: null, viewers: 200, buyers: 20,
+  sold: 20, before: 18, quarter: 55, ended: 40, returned: 2, rating: 4.6, reviews: 9, complaint: null, viewers: 200, buyers: 20, fresh: false,
 };
 const make = (more: Omit<Partial<Facts>, 'product'>, product: Partial<Facts['product']> = {}): Facts => ({ ...good, ...more, product: { ...good.product, ...product } });
 const usual = { buys: 0.1, returns: 0.05, sells: { [good.product.kind]: 12 } };
@@ -85,6 +89,7 @@ describe('product health', () => {
     expect(part(make({}, { stock: 0 }), 'Stock')).toBe(0);
     expect(part(make({ buyers: 5 }), 'Visitors')).toBe(18);
     expect(part(make({ sold: 0 }), 'Sales')).toBe(0);
+    expect(part(make({ sold: 0, fresh: true }), 'Sales')).toBeNull();
   });
   it('puts a product at risk when it is sold out or loses money', () => {
     expect(healthOf(make({}, { stock: 0 }), usual).state).toBe('risk');
@@ -103,6 +108,7 @@ describe('product health', () => {
     ['many returns', make({ returned: 8 }), { kind: 'text', gain: 2000 }],
     ['one photo', make({}, { photos: 1 }), { kind: 'photo', gain: null }],
     ['visitors who do not buy', make({ buyers: 5 }), { kind: 'text', gain: 15_000 }],
+    ['a slow product with a new price', make({ sold: 1, fresh: true }), null],
     ['a product without problems', good, null],
   ])('finds the next step for %s', (_, facts, step) => {
     if (step) expect(nextStep(facts, usual)).toMatchObject(step);
@@ -110,6 +116,19 @@ describe('product health', () => {
   });
   it('does not promise anything when it cannot compare', () => {
     expect(worthOf({ kind: 'price', now: 1000, then: 899 }, make({ sold: 12 }), usual).gain).toBeNull();
+  });
+});
+
+describe('who sees the costs', () => {
+  const store = { products: async () => [good.product], sold: async () => ({}), ratings: async () => ({}), productPage: async () => ({ product: good.product, health: healthOf(good, usual) }) };
+  const read = async (role: Role, path: string) => {
+    const app = new Hono<Ops>().use('*', async (c, next) => { c.set('actor', { id: 'one', name: 'One', role }); await next(); }).route('/', products);
+    return (await app.request(path, {}, { SHOP: { idFromName: () => 'main', get: () => store } })).text();
+  };
+  it.each<[Role, boolean]>([['owner', true], ['manager', true], ['viewer', true], ['orders', false]])('%s: %s', async (role, sees) => {
+    expect((await read(role, '/products')).includes('"cost":300')).toBe(sees);
+    const page = await read(role, `/products/${good.product.id}`);
+    expect([page.includes('"cost":300'), page.includes('You keep')]).toEqual([sees, sees]);
   });
 });
 
@@ -170,7 +189,7 @@ describe('the AI writer', () => {
   });
   it.each([
     ['material', `${about} Made with soft cotton.`], ['number', `${about} It has 3 buttons.`], ['number word', `${about} It has two buttons.`], ['promise', `${about} With a warranty.`], ['origin', `${about} Made in Jaipur.`],
-    ['Hindi material', 'यह सफेद शर्ट सूती कपड़े की है और गर्मी के दिनों में बहुत हल्की लगती है।'], ['link', `${about} See www.example.com`], ['praise', `${about} The best shirt you can buy.`], ['length', 'A shirt.'],
+    ['Hindi material', 'यह सफेद शर्ट सूती कपड़े की है और गर्मी के दिनों में बहुत हल्की लगती है।'], ['link', `${about} See www.example.com`], ['praise', `${about} The best shirt you can buy.`], ['opinion of shoppers', `${about} Many say it fits small.`], ['length', 'A shirt.'],
   ])('refuses an invented %s', (_, text) => {
     expect(copyProblem({ name: 'White Linen Shirt', about: text }, product)).not.toBeNull();
   });
@@ -185,8 +204,8 @@ describe('the AI writer', () => {
     expect(await writeCopy(ai(bad, bad), product, [], { tone: 'simple', language: 'en' })).toContain('Silk');
   });
   it('marks the words that are new', () => {
-    const words = changedWords('A white shirt for warm days.', 'A cool white linen shirt for warm days.');
-    expect(words.filter(({ changed }) => changed).map(({ text }) => text)).toEqual(['cool', 'linen']);
-    expect(words.map(({ text }) => text).join(' ')).toBe('A cool white linen shirt for warm days.');
+    expect(changedWords('A white shirt for warm days.', 'A soft, cool white shirt for days at home.')).toEqual([
+      { text: 'A', changed: false }, { text: 'soft, cool', changed: true }, { text: 'white shirt for days', changed: false }, { text: 'at home.', changed: true },
+    ]);
   });
 });

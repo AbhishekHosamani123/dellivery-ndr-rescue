@@ -50,17 +50,19 @@ const numberOf = (words: string) => [...words].reduce((sum, letter) => (sum * 31
 
 export interface SampleReview { product: string; who: string; stars: number; text: string; at: number }
 
-/** None to six reviews for each product. Some products please everyone, and with others up to half of the people complain. */
+/** None to six reviews for each product. Some products please everyone, and with others up to half of the people complain. Each text waits until all others of its kind were used. */
 export function sampleReviews(orders: ShopOrder[], products: Pick<Product, 'id' | 'kind'>[], now: number): SampleReview[] {
   const old = orders.filter(({ sample, status, at }) => sample && status === 'delivered' && at < now - 15 * DAY).reverse();
+  const used: Record<string, number> = {};
   return products.flatMap(({ id, kind }) => {
     const seed = numberOf(id);
     const faults = seed % 4;
     const buyers = [...new Map(old.filter(({ lines }) => lines.some((line) => line.id === id)).map((order) => [order.customer!, order])).values()].slice(0, seed % 7);
     return buyers.map(({ customer, at }, index) => {
-      const unhappy = index % 2 === 1 && index < faults * 2;
-      const list = WORDS[kind][unhappy ? 'unhappy' : 'happy'];
-      const [stars, text] = list[(seed + (unhappy ? (index - 1) / 2 : index)) % list.length];
+      const mood = index % 2 === 1 && index < faults * 2 ? 'unhappy' : 'happy';
+      const list = WORDS[kind][mood];
+      const turn = (used[kind + mood] = (used[kind + mood] ?? -1) + 1);
+      const [stars, text] = list[turn % list.length];
       return { product: id, who: customer!, stars, text, at: at + (6 + ((seed + index) % 8)) * DAY };
     });
   });

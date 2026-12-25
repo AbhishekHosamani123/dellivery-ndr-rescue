@@ -34,6 +34,8 @@ export interface Facts {
   complaint: Topic | null;
   /** People who opened the product in 30 days, and how many of them ordered it. */
   viewers: number; buyers: number;
+  /** The product or its price is less than two weeks old. */
+  fresh: boolean;
 }
 /** What is normal in this shop: the share of visitors who order, the share of orders that come back, and how many pieces each kind sells in 30 days. */
 export interface Usual { buys: number; returns: number; sells: Partial<Record<Kind, number>> }
@@ -44,7 +46,7 @@ export interface Step { kind: 'stock' | 'price' | 'text' | 'photo' | 'off'; labe
 const LEAST_VISITORS = 20;
 const LEAST_ENDED = 5;
 /** Scores from here on are healthy, and scores below the second one are at risk. */
-export const HEALTHY = 70;
+export const HEALTHY = 75;
 export const AT_RISK = 50;
 const score = (value: number) => Math.round(Math.min(100, Math.max(0, value)));
 const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
@@ -58,21 +60,25 @@ export function usualOf(all: Facts[]): Usual {
   };
 }
 
-/** What a shopper would miss on the product's page. */
-const missingOn = ({ about, photos, colour, material }: Product) => [about.length < 60 && 'a longer text', photos < 2 && 'a second photo', !colour && 'the colour', !material && 'the material'].filter((one) => one !== false);
+/** What shoppers want to find on a product's page. */
+export const WANTED: [string, (product: Pick<Product, 'about' | 'photos' | 'colour' | 'material'>) => boolean][] = [
+  ['a longer text', ({ about }) => about.length >= 60], ['a second photo', ({ photos }) => photos >= 2], ['the colour', ({ colour }) => !!colour], ['the material', ({ material }) => !!material],
+];
+const missingOn = (product: Product) => WANTED.filter(([, has]) => !has(product)).map(([name]) => name);
 export function pageOf(product: Product): Part {
   const missing = missingOn(product);
-  return { name: 'Page', score: 100 - missing.length * 25, note: missing.length ? `Missing: ${missing.join(', ')}.` : 'The text, photos, colour and material are there.' };
+  return { name: 'Page', score: 100 - missing.length * (100 / WANTED.length), note: missing.length ? `Missing: ${missing.join(', ')}.` : 'The text, photos, colour and material are there.' };
 }
 
-export function partsOf({ product, sold, before, ended, returned, rating, reviews, viewers, buyers }: Facts, usual: Usual): Part[] {
+export function partsOf({ product, sold, before, ended, returned, rating, reviews, viewers, buyers, fresh }: Facts, usual: Usual): Part[] {
   const { stock } = product;
   const left = leftOf(product);
   const days = sold ? Math.floor((stock * 30) / sold) : Infinity;
+  const early = fresh && !sold;
   return [
     // Two pieces are added on both sides, so that going from 1 sale to 2 does not look like a big change.
-    { name: 'Sales', score: sold ? score((70 * (sold + 2)) / (before + 2)) : 0, note: `${sold} sold in 30 days, ${before} in the 30 days before.` },
-    { name: 'Stock', score: !stock ? 0 : !sold ? 40 : days < 14 ? score((days / 14) * 100) : days <= 90 ? 100 : Math.max(40, score(100 - (days - 90) / 3)), note: !stock ? 'Sold out.' : !sold ? `${stock} in stock, and none sold in 30 days.` : `${stock} in stock. That lasts about ${many(days, 'day')}.` },
+    { name: 'Sales', score: early ? null : sold ? score((70 * (sold + 2)) / (before + 2)) : 0, note: early ? 'The product or its price is new. Too early to judge.' : `${sold} sold in 30 days, ${before} in the 30 days before.` },
+    { name: 'Stock', score: !stock ? 0 : early ? null : !sold ? 40 : days < 14 ? score((days / 14) * 100) : days <= 90 ? 100 : Math.max(40, score(100 - (days - 90) / 3)), note: !stock ? 'Sold out.' : early ? `${stock} in stock. Too early to say how long it lasts.` : !sold ? `${stock} in stock, and none sold in 30 days.` : `${stock} in stock. That lasts about ${many(days, 'day')}.` },
     { name: 'Returns', score: ended < LEAST_ENDED ? null : score(100 - (returned / ended) * 400), note: ended < LEAST_ENDED ? 'Too few finished orders to judge.' : `${returned} of ${ended} orders came back in 90 days.` },
     { name: 'Reviews', score: reviews < 2 ? null : score((rating - 1) * 25), note: reviews < 2 ? 'Too few reviews to judge.' : `${rating.toFixed(1)} out of 5 stars from ${reviews} reviews.` },
     { name: 'Profit', score: score(left.percent * 2.5), note: left.rupees > 0 ? `You keep ${rupees(left.rupees)} of each sale, or ${left.percent}%. From 40% this part is full.` : `You lose ${rupees(-left.rupees)} on each sale.` },
@@ -97,12 +103,18 @@ export function worthOf({ kind, now, then }: Pick<Idea, 'kind' | 'now' | 'then'>
   return usualSales > sold ? { gain: usualSales * then - sold * now, how: `If it then sells like your other products of this kind: ${usualSales} in 30 days at ${rupees(then)}, and not ${sold}.` } : { gain: null, how: 'No other product of this kind sells better, so there is nothing to compare with.' };
 }
 
+/** Adds stock before it runs out, or lowers the price of what does not sell. A new price gets two weeks before the next one. */
+export function ideaFor({ product, sold, fresh }: Facts): Idea | undefined {
+  const idea = ideas([product], { [product.id]: sold })[0] as Idea | undefined;
+  return idea?.kind === 'price' && fresh ? undefined : idea;
+}
+
 /** The one thing to do next, or null when the product is fine. */
 export function nextStep(facts: Facts, usual: Usual): Step | null {
   const { product, sold, quarter, ended, returned, viewers, buyers, complaint } = facts;
-  const { id, price, cost, stock } = product;
+  const { price, cost, stock } = product;
   if (price <= cost) return { kind: 'off', label: 'Take it off sale', why: `Each sale loses ${rupees(cost - price)}. Take it off sale until the price is right.`, gain: sold * (cost - price), how: `${many(sold, 'sale')} in 30 days, and ${rupees(cost - price)} lost on each.` };
-  const idea = ideas([product], { [id]: sold })[0] as Idea | undefined;
+  const idea = ideaFor(facts);
   if (idea) return { kind: idea.kind, label: idea.kind === 'stock' ? `Add ${idea.then - idea.now}` : `Set ${rupees(idea.then)}`, why: idea.why, then: idea.then, ...worthOf(idea, facts, usual) };
   if (!stock) {
     const then = Math.ceil(quarter / 2); // 90 days of sales, for the next 45 days.
@@ -134,11 +146,15 @@ const TOPICS: [Topic, RegExp][] = [
   ['size', /\b(sizes?|small|tight|large|loose|big|fits?|fitting|chhot[ai]|bada)\b/i], ['colour', /\b(colou?rs?|fades?|faded|darker|lighter|rang)\b/i],
   ['fabric', /\b(fabric|cloth|kapda|thin|rough|threads?|stitch(ing)?|leather|strap|material)\b/i], ['comfort', /\b(comfort(able)?|itchy|hurts?|bites?|hard|heavy|sole)\b/i],
 ];
-/** The topic that at least two unhappy reviews share. */
-export function complaintIn(reviews: { stars: number; text: string }[]): Topic | null {
+/** How many reviews with 3 stars or less write about each topic. */
+export function topicsIn(reviews: { stars: number; text: string }[]): { topic: Topic; times: number }[] {
   const unhappy = reviews.filter(({ stars }) => stars <= 3);
-  const [first] = TOPICS.map(([topic, words]) => ({ topic, times: unhappy.filter(({ text }) => words.test(text)).length })).sort((a, b) => b.times - a.times);
-  return first.times >= 2 ? first.topic : null;
+  return TOPICS.map(([topic, words]) => ({ topic, times: unhappy.filter(({ text }) => words.test(text)).length })).sort((a, b) => b.times - a.times);
+}
+/** What at least two unhappy reviews of a product share. */
+export function complaintIn(reviews: { stars: number; text: string }[]): Topic | null {
+  const [{ topic, times }] = topicsIn(reviews);
+  return times >= 2 ? topic : null;
 }
 
 // Bought together
@@ -187,19 +203,30 @@ export function outcomeOf({ at, product }: { at: number; product: string }, orde
 
 // Texts
 
-export interface Word { text: string; changed: boolean }
-/** Marks the words of `next` that `old` does not have in the same order. */
-export function changedWords(old: string, next: string): Word[] {
+export interface Copy { name: string; about: string }
+export const TONES = { simple: 'Simple', friendly: 'Friendly', premium: 'Premium' } as const;
+export const LANGUAGES = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi' } as const;
+export type Tone = keyof typeof TONES;
+export type WriterLanguage = keyof typeof LANGUAGES;
+
+export interface Piece { text: string; changed: boolean }
+/** Splits `next` into pieces: words that `old` has in the same order, and words that are new. */
+export function changedWords(old: string, next: string): Piece[] {
   const [a, b] = [old, next].map((text) => text.split(/\s+/).filter(Boolean));
   const same = (one: string, other: string) => one.toLowerCase().replace(/[.,]/g, '') === other.toLowerCase().replace(/[.,]/g, '');
   // long[i][j] is how many words the ends of both texts share, from word i and word j on.
   const long = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) long[i][j] = same(a[i], b[j]) ? long[i + 1][j + 1] + 1 : Math.max(long[i + 1][j], long[i][j + 1]);
-  const words: Word[] = [];
+  const pieces: Piece[] = [];
+  const add = (text: string, changed: boolean) => {
+    const last = pieces.at(-1);
+    if (last?.changed === changed) last.text += ` ${text}`;
+    else pieces.push({ text, changed });
+  };
   for (let i = 0, j = 0; j < b.length; ) {
-    if (i < a.length && same(a[i], b[j])) { words.push({ text: b[j++], changed: false }); i++; }
+    if (i < a.length && same(a[i], b[j])) { add(b[j++], false); i++; }
     else if (i < a.length && long[i + 1][j] >= long[i][j + 1]) i++;
-    else words.push({ text: b[j++], changed: true });
+    else add(b[j++], true);
   }
-  return words;
+  return pieces;
 }

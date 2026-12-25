@@ -4,27 +4,31 @@ import { Hono, type Context } from 'hono';
 import { body, loadProducts, shop, whole, type App, type Ops, type Words } from '../http.ts';
 import { productById } from '../catalogue.ts';
 import { MOST, PHOTO_SIZES, photoProblem, photoType, readProduct } from '../product-input.ts';
-import type { ManyChange } from '../product-rules.ts';
+import { LANGUAGES, TONES, type ManyChange, type Tone, type WriterLanguage } from '../product-rules.ts';
 import type { NewPhoto } from '../products.ts';
+import { may } from '../roles.ts';
 import type { ProductChange } from '../shop.ts';
-import { LANGUAGES, TONES, writeCopy, type Tone, type WriterLanguage } from '../writer.ts';
+import { writeCopy } from '../writer.ts';
 
 export const products = new Hono<Ops>();
 export const productsPublic = new Hono<App>();
 
 const idOf = (c: Context) => c.req.param('id')!;
+/** The order team packs orders. It sees no cost, and nothing that is calculated from it. */
+const seesProfit = (c: Context<Ops>) => may(c.get('actor').role, 'GET', '/money');
 const numbers = (value: unknown) => (Array.isArray(value) ? value.filter((one): one is number => Number.isInteger(one)).slice(0, 1000) : []);
 
 // Products
 
 products.get('/products', async (c) => {
   const [list, sold, ratings] = await Promise.all([shop(c.env).products(), shop(c.env).sold(), shop(c.env).ratings()]);
-  return c.json(list.map((product) => ({ ...product, sold: sold[product.id] ?? 0, rating: ratings[product.id]?.average ?? null, reviews: ratings[product.id]?.count ?? 0 })));
+  return c.json(list.map(({ cost, ...product }) => ({ ...product, cost: seesProfit(c) ? cost : undefined, sold: sold[product.id] ?? 0, rating: ratings[product.id]?.average ?? null, reviews: ratings[product.id]?.count ?? 0 })));
 });
 
 products.get('/products/:id', async (c) => {
   const page = await shop(c.env).productPage(idOf(c));
-  return page ? c.json(page) : c.json({ error: 'No such product.' }, 404);
+  if (!page) return c.json({ error: 'No such product.' }, 404);
+  return c.json(seesProfit(c) ? page : { ...page, product: { ...page.product, cost: undefined }, health: null });
 });
 
 const bytesOf = (text: unknown) => {

@@ -3,14 +3,12 @@
 import { PRODUCTS, productById, type Product } from './catalogue.ts';
 import { daysStart, istDate } from './dates.ts';
 import type { Env } from './desk.ts';
-import { ideas, type Idea } from './growth.ts';
 import type { ShopOrder } from './orders.ts';
 import { groupOf, MOST, PHOTO_SIZES, readFile, type ProductInput } from './product-input.ts';
-import { afterChange, complaintIn, healthOf, isSame, isStrong, outcomeOf, pageOf, pairsIn, partnersOf, usualOf, worthOf, type Choice, type Facts, type ManyChange, type Pair } from './product-rules.ts';
+import { afterChange, complaintIn, healthOf, ideaFor, isSame, isStrong, outcomeOf, pageOf, pairsIn, partnersOf, usualOf, worthOf, type Choice, type Copy, type Facts, type ManyChange, type Pair, type Tone, type WriterLanguage } from './product-rules.ts';
 import { sampleReviews } from './sample-reviews.ts';
 import { DAY, type ProductChange } from './shop.ts';
 import { Stock } from './stock.ts';
-import type { Copy, Tone, WriterLanguage } from './writer.ts';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS reviews (id INTEGER PRIMARY KEY, product TEXT, who TEXT, stars INTEGER, text TEXT, at INTEGER, hidden INTEGER DEFAULT 0, UNIQUE (product, who));
@@ -23,7 +21,7 @@ CREATE TABLE IF NOT EXISTS pairs (a TEXT, b TEXT, shown INTEGER, PRIMARY KEY (a,
 const LATER = [['reviews', 'sample INTEGER DEFAULT 0'], ['reviews', 'answer TEXT'], ['changes', `source TEXT DEFAULT 'idea'`], ['changes', 'old_price INTEGER']];
 
 /** Change this when the sample reviews change, so that old ones are made again. */
-const SAMPLE_REVIEWS = '1';
+const SAMPLE_REVIEWS = '2';
 export type NewPhoto = Record<(typeof PHOTO_SIZES)[number], ArrayBuffer>;
 /** A sold-out product counts as often viewed from this many visitors in 30 days on. */
 const OFTEN = 10;
@@ -207,6 +205,8 @@ export class Products extends Stock {
     const orders = this.ordersSince(now - 90 * DAY);
     const events = this.events(30);
     const reviews = this.allReviews().filter(({ hidden }) => !hidden);
+    const twoWeeks = now - 14 * DAY;
+    const fresh = new Set(this.rows(`SELECT id FROM own_products WHERE id LIKE 'own-%' AND at > ? UNION SELECT product FROM changes WHERE kind = 'price' AND undone = 0 AND at > ?`, twoWeeks, twoWeeks).map(({ id }) => id));
     return this.products().map((product) => {
       const mine = orders.filter(({ lines }) => lines.some(({ id }) => id === product.id));
       const pieces = (from: number, to: number) => mine.filter(({ at, status }) => at >= now - from * DAY && at < now - to * DAY && status !== 'returned' && status !== 'cancelled')
@@ -216,7 +216,7 @@ export class Products extends Stock {
       const returned = mine.filter(({ status }) => status === 'returned').length;
       return {
         product, sold: pieces(30, 0), before: pieces(60, 30), quarter: pieces(90, 0), returned, ended: returned + mine.filter(({ status }) => status === 'delivered').length,
-        rating: averageOf(written), reviews: written.length, complaint: complaintIn(written), viewers: people('view'), buyers: people('order'),
+        rating: averageOf(written), reviews: written.length, complaint: complaintIn(written), viewers: people('view'), buyers: people('order'), fresh: fresh.has(product.id),
       };
     });
   }
@@ -272,9 +272,9 @@ export class Products extends Stock {
     const orders = done.length ? this.ordersSince((done.at(-1)!.at as number) - 14 * DAY) : [];
     return {
       samples: this.samplesOn(),
-      ideas: ideas(facts.map(({ product }) => product), this.sold()).map((idea) => {
-        const one = facts.find(({ product }) => product.id === idea.product)!;
-        return { ...idea, ...worthOf(idea, one, usual), tied: one.product.stock * one.product.cost };
+      ideas: facts.flatMap((one) => {
+        const idea = ideaFor(one);
+        return idea ? { ...idea, ...worthOf(idea, one, usual), tied: one.product.stock * one.product.cost } : [];
       }).sort((a, b) => (b.gain ?? 0) - (a.gain ?? 0)),
       done: done.map((row) => ({
         id: row.id as number, at: row.at as number, kind: row.kind as ChangeKind, name: productById(row.product as string)!.name, product: row.product as string, was: row.was as number, became: row.became as number,
@@ -285,17 +285,18 @@ export class Products extends Stock {
 
   /** Works out the idea again, because stock and sales may have changed since it was shown. */
   useIdea(kind: string, product: string): boolean {
-    const idea = ideas(this.products().filter(({ id }) => id === product), this.sold())[0] as Idea | undefined;
+    const facts = this.facts().find((one) => one.product.id === product);
+    const idea = facts && ideaFor(facts);
     return idea?.kind === kind && this.changeProduct(product, { [idea.kind]: idea.then }, 'idea');
   }
 
   // The AI writer
 
-  /** Every product with its text, what the page lacks, and a suggestion that waits. */
+  /** Every product with its text, what the page lacks, and a suggestion that waits. `samples` says that some reviews are made up. */
   texts() {
     const saved = new Map(this.rows('SELECT * FROM texts').map((row) => [row.product as string, row]));
     const reviews = this.allReviews().filter(({ hidden }) => !hidden);
-    return this.products().map((product) => {
+    const list = this.products().map((product) => {
       const { id, name, about, hidden } = product;
       const row = saved.get(id);
       return {
@@ -304,6 +305,7 @@ export class Products extends Stock {
         old: row?.old_name ? { name: row.old_name as string, about: row.old_about as string } : null,
       };
     });
+    return { samples: reviews.some(({ sample }) => sample), list };
   }
 
   /** What the writer may know: the product, its reviews and the last suggestion. */
