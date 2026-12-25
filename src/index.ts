@@ -14,6 +14,7 @@ import { withoutContacts } from './privacy.ts';
 import { isGrouping } from './reports.ts';
 import { GUEST, may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
 import { askRoutes } from './routes/ask.ts';
+import { assistant } from './routes/assistant.ts';
 import { automation, automationWords } from './routes/automation.ts';
 import { cash, cashWords } from './routes/cash.ts';
 import { email, emailPublic, emailWords } from './routes/email.ts';
@@ -383,6 +384,7 @@ const callAs = (env: Env, origin: string, id: string, app: string): Call => {
 for (const part of [askRoutes(callAs), automation, cash, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
+app.route('/api/shop', assistant);
 for (const part of [emailPublic, productsPublic, whatsappPublic]) app.route('/', part);
 app.route('/authorize', authorize);
 
