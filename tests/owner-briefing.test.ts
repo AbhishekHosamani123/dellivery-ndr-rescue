@@ -60,7 +60,7 @@ describe('planned today', () => {
       coupons: [{ code: 'XMAS', ends: now + HOUR, active: true, campaign: null }, { code: 'CART1', ends: now + HOUR, active: true, campaign: 1 }],
       tasks: [{ key: 'todo-1', kind: 'team', title: 'Call the supplier', detail: '', evidence: '', urgent: false, link: '', due: now + 6 * HOUR }], orders: [order('a', 1, { status: 'shipped' })], report: now + 3 * DAY, now,
     });
-    expect(list.map(({ text }) => text)).toEqual(['The offer for “Left a cart” starts at 5:00 pm.', 'The offer for “Best customers” ends at 6:00 pm.', 'The coupon XMAS ends at 1:00 pm.', '“Call the supplier” is due today.', '1 parcel is on the way to customers.']);
+    expect(list.map(({ text }) => text)).toEqual(['The offer for “Added, did not buy” starts at 5:00 pm.', 'The offer for “Best customers” ends at 6:00 pm.', 'The coupon XMAS ends at 1:00 pm.', '“Call the supplier” is due today.', '1 parcel is on the way to customers.']);
   });
   it('greets by the Indian clock', () => {
     expect(['T03:00:00Z', 'T07:00:00Z', 'T13:00:00Z'].map((time) => greeting(Date.parse(`2026-12-25${time}`)))).toEqual(['Good morning', 'Good afternoon', 'Good evening']);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PRODUCTS, priceCart } from '../src/catalogue.ts';
 import { couponOff, fill, GROUPS, health, ideas, LEAST_MARGIN, messageProblem, money, people, productFor, RETURN_COST, safePercent } from '../src/growth.ts';
 import type { ShopOrder } from '../src/orders.ts';
+import { leftOut } from '../src/offers.ts';
 import { sampleDay, sampleVisits } from '../src/samples.ts';
 
 const DAY = 86_400_000;
@@ -31,7 +32,7 @@ describe('customer groups', () => {
   it('gives sample shoppers a spread of groups', () => {
     const orders = Array.from({ length: 180 }, (_, ago) => sampleDay(new Date(now - ago * DAY).toISOString().slice(0, 10), ago, now)).flat();
     const visits = sampleVisits('2026-12-24', now);
-    const all = people(orders, visits.filter(({ kind }) => kind !== 'view').map((one) => ({ ...one, sample: true, checkout: one.kind === 'checkout' })), visits.filter(({ kind }) => kind === 'view').map((one) => ({ ...one, sample: true, product: one.lines[0].id })), now);
+    const all = people(orders, visits.filter(({ kind }) => kind !== 'view').map((one) => ({ ...one, sample: true, checkout: one.kind === 'checkout' })), visits.filter(({ kind }) => kind === 'view').map((one) => ({ ...one, sample: true, product: one.lines[0].id, times: 3 })), now);
     for (const group of Object.keys(GROUPS)) expect(all.filter((person) => person.group === group).length, group).toBeGreaterThan(3);
     const names = new Map(all.map(({ id, name }) => [id, name]));
     expect(new Set(names.values()).size).toBe(names.size);
@@ -55,10 +56,12 @@ describe('offers', () => {
     const { subtotal, discount, total, shipping, codFee } = priceCart([{ id: first.id, qty: 1 }], products, () => 50);
     expect([subtotal, discount, total]).toEqual([first.price, 50, first.price - 50 + shipping + codFee]);
   });
-  it('offers what the person left, and nothing that is sold out', () => {
+  it('offers what the person left, and never another product in its place', () => {
     const [person] = people([], [cart('left', 30)], [], now);
     expect(productFor(person, products, {})!.id).toBe(second.id);
-    expect(productFor(person, products.map((one) => (one.id === second.id ? { ...one, stock: 0 } : one)), {})!.id).not.toBe(second.id);
+    const gone = productFor(person, products.map((one) => (one.id === second.id ? { ...one, stock: 0 } : one)), {});
+    expect(gone!.id).toBe(second.id);
+    expect(leftOut({ resting: false, out: false, channels: ['shop'], product: gone, percent: 5 })).toBe('soldout'); // The message says “your product”.
   });
   it('checks and fills in messages', () => {
     for (const { message } of Object.values(GROUPS)) expect(messageProblem(message)).toBeNull();

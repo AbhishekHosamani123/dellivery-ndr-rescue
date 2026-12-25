@@ -8,7 +8,8 @@ import { GROUPS } from './growth.ts';
 import { mainDesk } from './http.ts';
 import type { ShopOrder } from './orders.ts';
 import type { Actor } from './roles.ts';
-import { Team, type CampaignInput } from './team.ts';
+import type { CampaignInput, Decision } from './marketing.ts';
+import { Team } from './team.ts';
 import { FIRST_WISHES, readWishes, salesOf, trueNow, type Wishes, type WatchKind } from './watch.ts';
 
 const SCHEMA = `
@@ -112,13 +113,13 @@ export class Alerting extends Team {
     return order;
   }
 
-  override propose(input: CampaignInput, by: string, app: string | null): { id: number } | string {
-    const made = super.propose(input, by, app);
-    if (typeof made !== 'string') this.alert('campaign', { key: `proposal ${input.group}`, title: `Approve ${input.percent}% off for “${GROUPS[input.group].name}”`, detail: `Prepared by ${by}. Nobody gets it before you say yes.`, link: 'campaigns/approve', tone: 'calm' });
+  override async propose(input: CampaignInput, by: string, app: string | null): Promise<{ id: number } | string> {
+    const made = await super.propose(input, by, app);
+    if (typeof made !== 'string') this.alert('campaign', { key: `proposal ${input.group}`, title: `Approve ${input.percent ?? `up to ${this.proposals().find(({ id }) => id === made.id)!.percent}`}% off for “${GROUPS[input.group].name}”`, detail: `Prepared by ${by}. Nobody gets it before you say yes.`, link: 'campaigns/approve', tone: 'calm' });
     return made;
   }
-  override async decide(id: number, yes: boolean, name: string): Promise<{ id: number } | string> {
-    const made = await super.decide(id, yes, name);
+  override async decide(id: number, decision: Decision, name: string): Promise<{ id: number } | string> {
+    const made = await super.decide(id, decision, name);
     const group = this.proposals().find((one) => one.id === id)?.group;
     if (typeof made !== 'string') this.settle(`proposal ${group}`);
     return made;

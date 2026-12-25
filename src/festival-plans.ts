@@ -72,13 +72,13 @@ export class FestivalPlans extends Alerting {
       if (typeof made !== 'string') tasks[step] = made.id;
     }
     this.sql.exec('INSERT INTO festival_plans VALUES (?, ?, ?, ?, ?, ?, NULL)', key, now, by, language, JSON.stringify(tasks), Math.max(now, inIndia(plusDays(steps.offer, -PREPARED), '09:00')));
-    this.prepareOffers(now);
+    await this.prepareOffers(now);
     await this.wake();
     return this.planOf(key)!;
   }
 
   /** Prepares the campaigns whose time has come. The merchant still has to approve each one. */
-  private prepareOffers(now: number): void {
+  private async prepareOffers(now: number): Promise<void> {
     const festivals = new Map(coming(now).map((one) => [planKey(one), one]));
     for (const { key, by, language } of this.rows('SELECT * FROM festival_plans WHERE prepare <= ?', now) as { key: string; by: string; language: Language }[]) {
       this.sql.exec('UPDATE festival_plans SET prepare = NULL WHERE key = ?', key);
@@ -89,8 +89,8 @@ export class FestivalPlans extends Alerting {
       const starts = Math.max(now, inIndia(offer, '09:00'));
       const busy = new Set(this.proposals().filter(({ state }) => state === 'waiting').map(({ group }) => group));
       const group = this.suggestions().filter((one) => one.ready && one.most && !busy.has(one.group)).sort((a, b) => b.real - a.real || b.ready - a.ready)[0];
-      const made = group && this.propose({
-        group: group.group, percent: Math.min(festival.offer, group.most), message: festivalMessage(festival, language), whatsapp: group.whatsapp > 0 && this.shopPhone() !== null,
+      const made = group && await this.propose({
+        group: group.group, percent: Math.min(festival.offer, group.most), message: festivalMessage(festival, language), whatsapp: group.whatsapp > 0, email: group.email > 0,
         days: Math.max(1, daysBetween(istDate(starts), ship)), starts: starts > now ? starts : undefined,
       }, `your plan for ${festival.name}`, null);
       if (made && typeof made !== 'string') this.sql.exec('UPDATE festival_plans SET proposal = ? WHERE key = ?', made.id, key);

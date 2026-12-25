@@ -27,7 +27,7 @@ export function toolsFor(call: Call, contacts = false): Tool[] {
   orderTools(box, contacts);
   productTools(box);
   stockTools(box);
-  customerTools(box);
+  customerTools(box, contacts);
   emailTools(box);
   automationTools(box);
   insightsTools(box);
