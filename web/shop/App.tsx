@@ -10,6 +10,7 @@ import { Empty } from './cards';
 import { Cart } from './CartPage';
 import { Checkout } from './Checkout';
 import { find, type Shown } from './find';
+import { DemoDoor } from './DemoDoor';
 import { Footer } from './Footer';
 import { Header } from './Header';
 import { Home } from './Home';
@@ -125,6 +126,7 @@ export function App() {
       {offer && closed !== offer.code && code !== offer.code && <OfferBar offer={offer} onClose={() => setClosed(offer.code)} />}
       <main tabIndex={-1}>{content}</main>
       <Footer />
+      <DemoDoor />
       <QuickView />
       <Added />
       <Assistant open={open} chat={chat} onToggle={() => setOpen(!open)} onShopping={() => setChat(null)} onProduct={(id) => go(`p/${id}`)} />

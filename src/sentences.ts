@@ -1,5 +1,6 @@
 /** What the shop's assistant says by rule, in four languages: for easy commands, and when the language model fails. */
 
+import { RETURN_DAYS } from './returns.ts';
 import type { SizeGuide } from './catalogue.ts';
 import type { OrderStatus } from './orders.ts';
 import type { Language } from './understand.ts';
@@ -35,7 +36,7 @@ const en = {
   cart: (list: string, total: string) => `In your cart: ${list}. The total is ${total} with delivery and the cash fee, before any coupon.`,
   cleared: 'I emptied your cart.',
   changed: (name: string, qty: number) => `In your cart now: ${name} × ${qty}.`,
-  checkout: (total: string) => `Your total is ${total} before any coupon, paid in cash on delivery. Please check your address and place the order yourself.`,
+  checkout: (total: string) => `Your total is ${total} before any coupon. Please check your address, choose how to pay, and place the order yourself.`,
 
   order: {
     new: (id) => `Your order ${id} is being packed.`, packed: (id) => `Your order ${id} is packed and waits for the courier.`, shipped: (id) => `Your order ${id} is on its way.`,
@@ -48,7 +49,8 @@ const en = {
   openOrder: 'Open the order',
   coupon: (percent: number, name: string, code: string) => `Yes, ${percent}% off the ${name}. I have put the code ${code} in for you.`,
   noCoupon: 'There is no coupon for you right now.',
-  delivery: 'Delivery is free from ₹999 and costs ₹99 below that. You pay in cash when it arrives, with a ₹15 fee.',
+  delivery: 'Delivery is free from ₹999 and costs ₹99 below that. You pay in cash when it arrives, with a ₹15 fee, or online while you order.',
+  returns: `You have ${RETURN_DAYS} days after the delivery. Open your order, press “Send something back” and choose a reason. The shop then arranges it with you.`,
   noRule: 'The shop has not told me its rule for this, so I cannot promise anything.',
 
   sideBySide: 'Here they are side by side. The best in each row is marked.',
@@ -141,7 +143,7 @@ const hinglish: Phrases = {
   cart: (list, total) => `Aapke cart mein: ${list}. Total ${total}, delivery aur cash fee ke saath, coupon se pehle.`,
   cleared: 'Cart khaali kar diya.',
   changed: (name, qty) => `Ab cart mein: ${name} × ${qty}.`,
-  checkout: (total) => `Total ${total} hai, coupon se pehle, delivery par cash. Address dekhkar order khud confirm kijiye.`,
+  checkout: (total) => `Total ${total} hai, coupon se pehle. Address dekhkar, payment chunkar order khud confirm kijiye.`,
 
   order: {
     new: (id) => `Aapka order ${id} pack ho raha hai.`, packed: (id) => `Aapka order ${id} pack ho gaya hai, courier ka intezaar hai.`, shipped: (id) => `Aapka order ${id} raste mein hai.`,
@@ -154,7 +156,8 @@ const hinglish: Phrases = {
   openOrder: 'Order kholiye',
   coupon: (percent, name, code) => `Haan, ${name} par ${percent}% off hai. Code ${code} laga diya hai.`,
   noCoupon: 'Abhi aapke liye koi coupon nahi hai.',
-  delivery: '₹999 se delivery free hai, usse kam par ₹99. Paise delivery par cash mein, ₹15 fee ke saath.',
+  delivery: '₹999 se delivery free hai, usse kam par ₹99. Paise delivery par cash mein, ₹15 fee ke saath, ya order karte waqt online.',
+  returns: `Delivery ke baad ${RETURN_DAYS} din hain. Apna order kholiye, “Send something back” dabaiye aur wajah chuniye. Phir shop aapke saath sab tay karegi.`,
   noRule: 'Shop ne iska rule mujhe nahi bataya hai, isliye koi vaada nahi.',
 
   sideBySide: 'Inhe saath mein dekhiye. Har line mein sabse accha mark kiya hai.',
@@ -245,7 +248,7 @@ const hi: Phrases = {
   cart: (list, total) => `आपके कार्ट में: ${list}। कुल ${total}, डिलीवरी और कैश शुल्क के साथ, कूपन से पहले।`,
   cleared: 'कार्ट खाली कर दिया।',
   changed: (name, qty) => `अब कार्ट में: ${name} × ${qty}।`,
-  checkout: (total) => `कुल ${total} है, कूपन से पहले, डिलीवरी पर नकद। पता देखकर ऑर्डर खुद पक्का कीजिए।`,
+  checkout: (total) => `कुल ${total} है, कूपन से पहले। पता देखकर, भुगतान चुनकर ऑर्डर खुद पक्का कीजिए।`,
 
   order: {
     new: (id) => `आपका ऑर्डर ${id} पैक हो रहा है।`, packed: (id) => `आपका ऑर्डर ${id} पैक हो गया है, कूरियर का इंतज़ार है।`, shipped: (id) => `आपका ऑर्डर ${id} रास्ते में है।`,
@@ -258,7 +261,8 @@ const hi: Phrases = {
   openOrder: 'ऑर्डर खोलिए',
   coupon: (percent, name, code) => `हाँ, ${name} पर ${percent}% की छूट है। कोड ${code} लगा दिया है।`,
   noCoupon: 'अभी आपके लिए कोई कूपन नहीं है।',
-  delivery: '₹999 से डिलीवरी मुफ़्त है, उससे कम पर ₹99। पैसे डिलीवरी पर नकद, ₹15 शुल्क के साथ।',
+  delivery: '₹999 से डिलीवरी मुफ़्त है, उससे कम पर ₹99। पैसे डिलीवरी पर नकद, ₹15 शुल्क के साथ, या ऑर्डर करते समय ऑनलाइन।',
+  returns: `डिलीवरी के बाद ${RETURN_DAYS} दिन हैं। अपना ऑर्डर खोलिए, “Send something back” दबाइए और वजह चुनिए। फिर दुकान आपके साथ सब तय करेगी।`,
   noRule: 'दुकान ने इसका नियम मुझे नहीं बताया है, इसलिए इस पर कोई वादा नहीं।',
 
   sideBySide: 'इन्हें साथ में देखिए। हर लाइन में सबसे अच्छे पर निशान है।',
@@ -349,7 +353,7 @@ const ta: Phrases = {
   cart: (list, total) => `உங்கள் கார்ட்டில்: ${list}. மொத்தம் ${total}, டெலிவரி மற்றும் பணக் கட்டணத்துடன், கூப்பனுக்கு முன்.`,
   cleared: 'கார்ட்டைக் காலி செய்தேன்.',
   changed: (name, qty) => `இப்போது கார்ட்டில்: ${name} × ${qty}.`,
-  checkout: (total) => `மொத்தம் ${total}, கூப்பனுக்கு முன், டெலிவரியின்போது பணமாக. முகவரியைச் சரிபார்த்து ஆர்டரை நீங்களே உறுதி செய்யுங்கள்.`,
+  checkout: (total) => `மொத்தம் ${total}, கூப்பனுக்கு முன். முகவரியைச் சரிபார்த்து, கட்டண முறையைத் தேர்ந்தெடுத்து ஆர்டரை நீங்களே உறுதி செய்யுங்கள்.`,
 
   order: {
     new: (id) => `உங்கள் ஆர்டர் ${id} பேக் செய்யப்படுகிறது.`, packed: (id) => `உங்கள் ஆர்டர் ${id} பேக் ஆகிவிட்டது, கூரியருக்காகக் காத்திருக்கிறது.`, shipped: (id) => `உங்கள் ஆர்டர் ${id} வழியில் உள்ளது.`,
@@ -362,7 +366,8 @@ const ta: Phrases = {
   openOrder: 'ஆர்டரைத் திற',
   coupon: (percent, name, code) => `ஆம், ${name} மீது ${percent}% தள்ளுபடி உள்ளது. ${code} என்ற கோடைப் போட்டுவிட்டேன்.`,
   noCoupon: 'இப்போது உங்களுக்குக் கூப்பன் எதுவும் இல்லை.',
-  delivery: '₹999 முதல் டெலிவரி இலவசம், அதற்குக் கீழ் ₹99. டெலிவரியின்போது பணமாகக் கொடுக்கலாம், ₹15 கட்டணத்துடன்.',
+  delivery: '₹999 முதல் டெலிவரி இலவசம், அதற்குக் கீழ் ₹99. டெலிவரியின்போது பணமாகக் கொடுக்கலாம், ₹15 கட்டணத்துடன், அல்லது ஆர்டர் செய்யும்போது ஆன்லைனில்.',
+  returns: `டெலிவரிக்குப் பிறகு ${RETURN_DAYS} நாட்கள் உள்ளன. உங்கள் ஆர்டரைத் திறந்து, “Send something back” அழுத்தி, காரணத்தைத் தேர்ந்தெடுங்கள். பிறகு கடை உங்களுடன் ஏற்பாடு செய்யும்.`,
   noRule: 'இதற்கான விதியைக் கடை எனக்குச் சொல்லவில்லை, அதனால் உறுதி அளிக்க முடியாது.',
 
   sideBySide: 'இவற்றை அருகருகே பாருங்கள். ஒவ்வொரு வரியிலும் சிறந்தது குறிக்கப்பட்டுள்ளது.',

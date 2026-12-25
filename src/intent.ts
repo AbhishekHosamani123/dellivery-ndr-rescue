@@ -7,7 +7,7 @@ import { detectLanguage, type Language } from './understand.ts';
 export type Intent =
   | 'add' | 'remove' | 'quantity' | 'clear' | 'cart' | 'checkout' | 'order' | 'cancel' | 'coupon'
   | 'find' | 'open' | 'best' | 'compare' | 'about' | 'reviews' | 'size' | 'goes' | 'cheaper' | 'similar' | 'colour'
-  | 'delivery' | 'noRule' | 'hello' | 'thanks' | 'who' | 'other';
+  | 'delivery' | 'returns' | 'noRule' | 'hello' | 'thanks' | 'who' | 'other';
 
 const HINGLISH = /\b(?:dikhao|dikha|batao|bataiye|sasta|saste|sasti|mehnga|mehngi|shaadi|shadi|liye|wala|wali|tak|kuch|koi|aur|ise|isko|iske|iska|daalo|dalo|daal|accha|acchi|achha|kaunsa|kaunsi|kaisa|kaisi|kitna|kitne|sabse|mera|meri|mere|dedo|pehla|pehle|doosra|dusra|hatao|hata|kahan|kaala|kala|neela|laal|safed|joote|joota|kapde|yeh|namaste|shukriya|dhanyavaad)\b/i;
 /** Null when the text does not say, as with "L" or "checkout". */
@@ -34,7 +34,8 @@ const HEARD = {
   similar: said('similar|like (?:this|it|that)|same (?:type|kind|style)|something else|(?:others?|more|different) (?:options?|ones?|products?|designs?)|others|(?:show|see) (?:me )?more|more|ais[ae] hi|(?:aur|doosra|dusra) (?:dikhao|kuch|batao)|kuch aur', '(?:और|दूसरा|दूसरे) (?:दिखा|कुछ)|कुछ और|ऐसा ही|ऐसे ही|வேறு|வேற|இது (?:போல|மாதிரி)|இன்னும் காட்டு'),
   best: said("best|better|recommend(?:ation)?|suggest(?:ion)?|which (?:one )?(?:should|would|do you|is)|which one|your (?:choice|pick|favou?rite)|help me (?:choose|decide|pick)|sabse (?:accha|acchi|achha|badhiya)|kaun ?s[ai] (?:lu|loon|lun|lena|accha|best|better|sahi)", 'सबसे (?:अच्छ|बढ़िया|बेहतर)|कौन ?स[ाी] (?:लूं|लें|अच्छ|बेहतर|सही)|எது (?:சிறந்த|நல்ல|பெஸ்ட்|வாங்க)|சிறந்த'),
   about: said("about (?:it|this|that|the)|details?|describe|(?:is|are|does|do|can|will) (?:it|this|that|these|they)|can i|why (?:should|buy)|(?:good|ok|okay) for|what (?:colou?r|material|fabric|is (?:it|this|that|the))|material|fabric|made of|drawbacks?|in stock|available|quality|worth it|iske baare|kapda|kais[ai] hai", 'के बारे में|कपड़ा|मटीरियल|कैस[ाी] है|பற்றி|துணி|எப்படி இருக்க|தரம்'),
-  noRule: said('returns?|exchange|refund|replace(?:ment)?|warranty|guarantee|how (?:long|many days) (?:does|do|will|to|until|for)|how soon|delivery time|kitne din|kab tak', 'रिटर्न|वापस|बदल|रिफंड|वारंटी|कितने दिन|कब तक|ரிட்டர்ன்|திருப்பி|ரீஃபண்ட்|வாரண்டி|எத்தனை நாள்'),
+  returns: said('returns?|(?:send|give) (?:it |this |them |something )?back|exchange|refund|replace(?:ment)?|wapas|vapas', 'रिटर्न|वापस|बदल|रिफंड|ரிட்டர்ன்|திருப்பி|ரீஃபண்ட்'),
+  noRule: said('warranty|guarantee|how (?:long|many days) (?:does|do|will|to|until|for)|how soon|delivery time|kitne din|kab tak', 'वारंटी|कितने दिन|कब तक|வாரண்டி|எத்தனை நாள்'),
   delivery: said('deliver(?:y|ed)?|shipping|cod|cash|upi|gpay|phonepe|paytm|cards?|pay(?:ment)?', 'डिलीवरी|पेमेंट|भुगतान|नकद|டெலிவரி|பணம்|கட்டண'),
   who: said('who are you|what are you|are you (?:a |an )?(?:real|human|person|bot|robot|ai|machine)|your name|what can you do|how (?:can|do) you help|help|kaun ho|(?:aap|tum) kaun', '(?:आप|तुम) कौन|मदद|நீ(?:ங்கள்)? யார்|உதவி'),
   hello: said('hi+|hello|hey+|namaste|namaskar|vanakkam|good (?:morning|afternoon|evening)', 'नमस्ते|नमस्कार|हैलो|வணக்கம்|ஹலோ'),
@@ -185,6 +186,7 @@ export function readIntent(sentence: string, { now, here, named, shown, waiting 
   if (hears('coupon')) return thing ? 'find' : 'coupon';
   if (hears('size') || readMeasure(sentence)) return 'size';
   if (hears('cart')) return 'cart';
+  if (hears('returns')) return 'returns';
   if (hears('open') && (wishes || named)) return 'open';
   if (hears('goes')) return 'goes';
   if (hears('reviews') && !now.sort) return 'reviews';

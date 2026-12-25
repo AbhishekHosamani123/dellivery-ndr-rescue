@@ -27,6 +27,8 @@ export interface Env {
   SHOP: DurableObjectNamespace<Shop>;
   TMS_BASE_URL: string;
   TMS_API_KEY: string;
+  /** "on": visitors may look at the dashboard without a password. */
+  DEMO?: string;
   EVAL_HOOKS: string;
   REMINDER_MINUTES: string;
   CONSOLE_PASSWORD: string;

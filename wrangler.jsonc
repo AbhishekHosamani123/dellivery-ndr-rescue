@@ -11,6 +11,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }, { "tag": "v2", "new_sqlite_classes": ["Shop"] }],
   "vars": {
     "TMS_BASE_URL": "https://d2fx6o52qv8n2b.cloudfront.net",
+    "DEMO": "on",
     "EVAL_HOOKS": "on",
     "REMINDER_MINUTES": "30"
   }

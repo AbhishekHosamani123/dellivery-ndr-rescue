@@ -69,7 +69,7 @@ export class Team extends Cash {
 
   /** Whether anybody may look around without a login. It is off until the owner allows it. */
   guests(): boolean {
-    return this.get('guests') === 'on';
+    return (this.get('guests') ?? this.env.DEMO) === 'on'; // A demo shop lets them in until the owner says no.
   }
   letGuestsIn(on: boolean): void {
     this.set('guests', on ? 'on' : 'off');

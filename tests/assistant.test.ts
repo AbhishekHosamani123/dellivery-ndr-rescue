@@ -90,7 +90,7 @@ describe('without the model, the rules hold the whole conversation', () => {
     expect(ids(red)).toEqual(['polka-dress']);
     expect((await say('reviews of the white polka dress')).text).toBe('Nobody has reviewed the White Polka Dress yet.');
     expect((await say('do you have it in blue')).text).toBe('The White Polka Dress comes in one colour only: White with small dots. These come in the colour that you want.');
-    expect((await say('can I return it')).text).toMatch(/has not told me its rule/);
+    expect((await say('can I return it')).text).toMatch(/7 days/);
     expect((await say('where is my order')).text).toBe('I see no order from this browser yet.');
   });
 

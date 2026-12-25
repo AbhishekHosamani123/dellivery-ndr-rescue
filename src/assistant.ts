@@ -538,7 +538,7 @@ function obey(talk: Talk, { do: what, id, size: one, qty = 1 }: NonNullable<Retu
 
 const DOES: Record<Intent, (talk: Talk) => Answer | Promise<Answer>> = {
   add, remove, quantity, clear, cart: showCart, checkout, order, cancel, coupon, find, open, best, compare, about, reviews, size, goes, cheaper: others(true), similar: others(false), colour, other,
-  delivery: simple((say) => say.delivery), noRule: simple((say) => say.noRule), hello: simple((say) => say.hello), thanks: simple((say) => say.thanks), who: simple((say, { products }) => say.who(products.length)),
+  delivery: simple((say) => say.delivery), returns: simple((say) => say.returns), noRule: simple((say) => say.noRule), hello: simple((say) => say.hello), thanks: simple((say) => say.thanks), who: simple((say, { products }) => say.who(products.length)),
 };
 
 export async function reply(question: Question, store: Store): Promise<Answer> {

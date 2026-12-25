@@ -12,7 +12,7 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build). The as
 
 ## Test logins
 
-The dashboard at `/console` asks for a login code. The code for the jury is in the submission form, not here, because this repository is public. The shop itself needs no login.
+**No password is needed to look around.** Press **Merchant dashboard** in the shop, then **Open the dashboard**. You see everything, with customer names hidden, and cannot change anything. A login code for making changes is in the submission form, not here, because this repository is public.
 
 ## Try it in five minutes
 
@@ -109,7 +109,7 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Automatic tests | 816 of 816 |
+| Automatic tests | 817 of 817 |
 | Every dashboard page read as a guest, on a local copy with a marked customer | 72 routes read, no name, number or address found |
 | A campaign on a local copy, with a stand-in for WhatsApp and a test mail server: proposal, approval, one WhatsApp, one email, order with the code, STOP | All steps passed |
 | Shop data made by the version before, opened by the new one | All orders kept |
