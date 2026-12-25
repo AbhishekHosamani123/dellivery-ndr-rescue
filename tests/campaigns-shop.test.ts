@@ -322,7 +322,7 @@ test('what AI apps read has no names, browser numbers or contact details', async
   await pass(HOUR);
   await shop.propose({ ...input, people: [keys[1]], own: { [keys[1]]: { percent: 9 } } }, 'Owner', null);
   await shop.startCampaign({ ...input, people: [keys[2]] }, owner);
-  expect(heard.find(({ link }) => link === 'campaigns/approve')).toMatchObject({ title: 'Approve up to 9% off for “Added, did not buy”', detail: 'Prepared by Owner. Nobody gets it before you say yes.' });
+  expect(heard.find((one) => one?.link === 'campaigns/approve')).toMatchObject({ title: 'Approve up to 9% off for “Added, did not buy”', detail: 'Prepared by Owner. Nobody gets it before you say yes.' });
   const read = JSON.stringify([shop.suggestions(), shop.campaigns(), shop.proposals(), heard]);
   for (const secret of [/Asha|0000-4000|example\.com|Lake Road|CART-/, new RegExp(keys.slice(1, 3).join('|'))]) expect(read).not.toMatch(secret);
   // The browser number opens the shopper's own details in the shop, so no page gets it.

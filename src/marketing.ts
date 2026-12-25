@@ -47,7 +47,7 @@ const NEW_COLUMNS: Record<string, string[]> = {
 /** What a subscriber hears when their order moves. */
 const NEWS: Partial<Record<OrderStatus, string>> = {
   packed: 'is packed and waiting for the courier.', shipped: 'is out for delivery.', delivered: 'was delivered. Thank you for shopping with us!',
-  cancelled: 'was cancelled by the shop. You do not have to pay anything.', returned: 'is going back to the shop.',
+  cancelled: 'is cancelled. You have nothing to pay when it was cash on delivery.', returned: 'is going back to the shop.',
 };
 const STEP: Record<OrderStatus, string> = { new: 'is waiting to be packed', packed: 'is packed', shipped: 'is out for delivery', delivered: 'was delivered', failed: 'could not be delivered yet', returned: 'went back to the shop', cancelled: 'was cancelled' };
 

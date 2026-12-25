@@ -233,4 +233,10 @@ export class Shop extends Automations {
     }
     return { text: null, writing: true };
   }
+
+  /** Which first steps the merchant has done. The home page shows them as a list. */
+  setup() {
+    const has = (table: 'members' | 'campaigns') => this.rows(`SELECT 1 FROM ${table} LIMIT 1`).length > 0;
+    return { email: this.mailReady(), costs: this.get('costs') !== null && this.get('costs') !== undefined, campaign: has('campaigns'), team: has('members') };
+  }
 }

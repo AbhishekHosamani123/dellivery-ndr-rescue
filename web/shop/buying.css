@@ -50,7 +50,7 @@
 .lines.read li:first-child { padding-top: 0; }
 .lines.read li:last-child { padding-bottom: 0; }
 .lines.read .photo { width: 60px; height: 60px; }
-.lines + .plain { margin-top: 10px; }
+.lines + :is(.plain, .note) { margin-top: 10px; }
 
 .coupon { display: grid; gap: 6px; }
 .coupon div { display: flex; gap: 8px; }
