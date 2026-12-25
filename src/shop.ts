@@ -26,7 +26,7 @@ const LIMITS = { order: 120, search: 200, advice: 100, visit: 3000, coupon: 300 
 /** Change this when the samples change, so that old ones are made again. */
 const SAMPLES = '2';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
-const COST_SHARE = 0.55;
+export const COST_SHARE = 0.55;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, price INTEGER, was INTEGER, stock INTEGER, hidden INTEGER DEFAULT 0);

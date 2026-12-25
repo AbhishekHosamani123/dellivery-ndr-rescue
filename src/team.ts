@@ -224,7 +224,7 @@ export class Team extends Products {
 
   report({ by, days, city, status, product }: { by: Grouping; days: number; city?: string; status?: string; product?: string }) {
     const orders = this.ordersSince(daysStart(days)).filter((order) => (!city || order.city.toLowerCase() === city.toLowerCase()) && (!status || order.status === status) && (!product || order.lines.some(({ id }) => id === product)));
-    return { by, days, product: product && productById(product)?.name, samples: orders.some(({ sample }) => sample), rows: report(orders, this.products(), by) };
+    return { by, days, product: product && productById(product)?.name, samples: orders.some(({ sample }) => sample), rows: report(orders, this.products(), by, this.ordersSince(0)) };
   }
 
   /** Profit and returns for each day, for the small charts. */

@@ -23,6 +23,11 @@ export class Mail extends Tracking {
     super(ctx, env);
   }
 
+  /** The merchant's own address, or null while none is connected. */
+  mailAddress(): string | null {
+    return null;
+  }
+
   /** Whether the merchant has connected an email address. */
   mailReady(): boolean {
     return false;

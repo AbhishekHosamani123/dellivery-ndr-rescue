@@ -187,7 +187,7 @@ async function withRescue(env: Env, orders: ShopOrder[]) {
 ops.get('/overview', async (c) => {
   const store = shop(c.env);
   const days = daysIn(c);
-  const [report, rescue, health, daily] = await Promise.all([store.overview(days), mainDesk(c.env).then((desk) => desk.metrics()), store.health(days), store.daily(days)]);
+  const [report, rescue, health, daily] = await Promise.all([store.overview(days), mainDesk(c.env).then((desk) => desk.metrics()), store.health(), store.daily(days)]);
   return c.json({ ...report, health, needsOps: rescue.needsOps, rescued: rescue.rescued, contacted: rescue.contacted, daily });
 });
 
