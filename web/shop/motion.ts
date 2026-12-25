@@ -39,15 +39,26 @@ export function rearrange(change: () => void) {
   }
 }
 
+const root = document.documentElement;
+let scrolling = false;
+addEventListener('scroll', () => { if (scrolling) root.dataset.moving = ''; }, { passive: true });
+/** Call it when a page is shown and in its place. Everything is visible until the visitor scrolls, also for a printer or a picture of the whole page. */
+export function newPage() {
+  scrolling = false;
+  delete root.dataset.moving;
+  requestAnimationFrame(() => { scrolling = true; }); // Our own jump to the place of the page does not count.
+}
+newPage();
+
 let watcher: IntersectionObserver | undefined;
 
-/** Use as a `ref`: the element rises in the first time it is scrolled into view. Neighbours follow each other. */
+/** Use as a `ref`: the element rises in when it is first scrolled into view. Neighbours follow each other. */
 export function reveal(element: HTMLElement | null) {
   if (!element) return;
   watcher ??= new IntersectionObserver((entries) => {
     entries.filter((entry) => entry.isIntersecting).forEach(({ target }, index) => {
       (target as HTMLElement).style.setProperty('--wait', `${Math.min(index, 8) * 40}ms`);
-      (target as HTMLElement).dataset.seen = '';
+      (target as HTMLElement).dataset.seen = 'moving' in root.dataset ? 'rise' : '';
       watcher!.unobserve(target);
     });
   }, { rootMargin: '0px 0px -40px' });
