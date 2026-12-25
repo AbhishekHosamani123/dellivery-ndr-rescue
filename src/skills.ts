@@ -72,6 +72,12 @@ export const SKILLS: Skill[] = [
     steps: ['Call list_customer_groups, list_customers, and make_report with by city.', 'Explain the groups in simple words with their size and spending.', 'End with the one group to work on first.'],
   },
   {
+    id: 'why-they-leave', area: 'customers', changes: false, title: 'Find out why shoppers leave', about: 'Where they stop before they buy, and what to fix first.',
+    ask: 'Why do shoppers leave without buying, and what should I fix first?',
+    plain: ['Finds the step where people stop, compared with the time before.', 'Checks searches without a result, and products that many look at but few buy.', 'Names the one thing to fix first.'],
+    steps: ['Call get_funnel and list_searches with days 30.', 'Say of 100 visitors how many order, and which step got worse, with its figures. If none got clearly worse, say so and take the step where most people stop.', 'Look for the reason. When few look at a product: searches that found nothing. When few add to the cart: call list_products, and compare the price and stock of the products that many look at but few buy with similar ones. When few order at the checkout: the figures do not show why, so say what to check there, such as the delivery days and the ways to pay.', 'Name one thing to fix first and one that can wait. Say it when made-up samples are included.'],
+  },
+  {
     id: 'weekly-report', area: 'money', changes: false, title: 'Write the weekly report', about: 'Sales, profit, returns and what to change.',
     ask: 'Write my weekly shop report.',
     plain: ['Reads sales, profit, products and cities.', 'Writes one page, compared with the week before.', 'Ends with three things to do.'],
