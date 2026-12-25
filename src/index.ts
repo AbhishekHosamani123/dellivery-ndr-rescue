@@ -7,7 +7,7 @@ import { describe } from './activity.ts';
 import { productById } from './catalogue.ts';
 import { authorize, checkPassword, connections, MERCHANT, withMcp } from './connect.ts';
 import type { Env } from './desk.ts';
-import { body, daysIn, deskForKey, deskOf, mainDesk, readText, shop, whole, type App, type Ops, type Words } from './http.ts';
+import { body, daysIn, deskForKey, deskOf, loadProducts, mainDesk, readText, shop, whole, type App, type Ops, type Words } from './http.ts';
 import { mcpServer } from './mcp.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { isGrouping } from './reports.ts';
@@ -114,6 +114,7 @@ ops.use('*', async (c, next) => {
   if (c.req.method === 'GET' || !c.res.ok) return;
   const sent = (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
   if (path === '/orders/bulk') sent.ids = ((await c.res.clone().json()) as { moved: string[] }).moved; // Some may have been refused.
+  await loadProducts(c.env);
   const done = describe(c.req.method, path, sent, WORDS);
   if (done) await shop(c.env).log(actor, ...done);
 });
@@ -216,6 +217,7 @@ ops.post('/orders/bulk', async (c) => {
 
 ops.get('/orders.csv', async (c) => {
   const { rows } = await shop(c.env).orders({ ...orderFilter(c), all: true });
+  await loadProducts(c.env);
   const cell = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
   const table = rows.map((order) => [order.id, new Date(order.at).toISOString(), order.name, order.city,
     order.lines.map((line) => `${productById(line.id)?.name} x ${line.qty}`).join('; '), order.total, order.status, order.sample ? 'yes' : 'no']);

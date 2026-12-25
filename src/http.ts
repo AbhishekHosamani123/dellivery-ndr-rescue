@@ -1,6 +1,7 @@
 /** What every route file shares. */
 
 import type { Context } from 'hono';
+import { setProducts } from './catalogue.ts';
 import type { Env } from './desk.ts';
 import { sha256 } from './hash.ts';
 import type { Actor } from './roles.ts';
@@ -15,6 +16,12 @@ export type Words = Record<string, (change: { method: string; id: string; what: 
 const MAX_MESSAGE = 1000;
 
 export const shop = (env: Env) => env.SHOP.get(env.SHOP.idFromName('main'));
+/** Names of products that the merchant added are only in the shop's data. Call this before `productById` outside the shop. */
+export async function loadProducts(env: Env) {
+  const list = await shop(env).products();
+  setProducts(list);
+  return list;
+}
 
 /** Conversation ids start with their desk's id, so any request can find its desk. */
 const deskIdFor = async (tmsKey: string) => (await sha256(tmsKey)).slice(0, 16);
