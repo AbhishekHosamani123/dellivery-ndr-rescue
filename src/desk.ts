@@ -8,15 +8,17 @@
 import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import { DurableObject } from 'cloudflare:workers';
 import {
-  DEFAULT_POLICY, open, reminder, respond, startLanguage,
+  DEFAULT_POLICY, greeting, isOver, open, reminder, respond, startLanguage,
   type Conversation, type Policy, type Tools, type WriteResult,
 } from './agent.ts';
 import { askModel, USD_PER_TOKEN } from './llm.ts';
 import { savedText } from './replies.ts';
 import { sha256 } from './hash.ts';
-import type { Shop } from './team.ts';
+import { daytime } from './dates.ts';
+import type { Agreed } from './orders.ts';
+import type { Shop } from './owner.ts';
 import { RateLimiter, TmsClient, TmsRefused, TmsUnavailable, type NdrEvent, type Write } from './tms.ts';
-import { readWithRules, type Llm } from './understand.ts';
+import { readWithRules, type Language, type Llm } from './understand.ts';
 
 export interface Env {
   AI: Ai;
@@ -31,6 +33,8 @@ export interface Env {
   /** The WhatsApp gateway. Without these two, everything works except WhatsApp. */
   EVOLUTION_API_URL?: string;
   EVOLUTION_API_KEY?: string;
+  /** A second language model, used first when this is set. See llm.ts. */
+  MERCURY_API_KEY?: string;
   LOGIN_LIMIT: RateLimit;
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: OAuthHelpers;
@@ -58,8 +62,12 @@ const INR_PER_USD = 90;
 const MINUTE = 60_000;
 const POLL_EVERY = 5 * MINUTE;
 const RETRY_EVERY = MINUTE;
+const RING_FOR = 45_000;
 const MAX_RETRIES = 15;
 const PAGE_SIZE = 50;
+
+/** Demo chats per hour. One visitor gets at most a quarter of them. */
+const DEMOS = 60;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS phones (conversation_id TEXT PRIMARY KEY, phone TEXT);
@@ -71,21 +79,25 @@ CREATE TABLE IF NOT EXISTS conversations (
   started_at INTEGER, resolved_at INTEGER, updated_at INTEGER, due_at INTEGER, due TEXT,
   tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS conversations_due ON conversations (due_at);
+CREATE INDEX IF NOT EXISTS conversations_status ON conversations (status);
 CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, conversation_id TEXT, sender TEXT, text TEXT, at INTEGER);
 CREATE INDEX IF NOT EXISTS messages_conversation ON messages (conversation_id);
 CREATE TABLE IF NOT EXISTS decisions (
   id TEXT PRIMARY KEY, conversation_id TEXT, awb TEXT, action TEXT, body TEXT, status TEXT, tries INTEGER DEFAULT 0, at INTEGER);
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, awb TEXT, at INTEGER, kind TEXT, detail TEXT);
 CREATE INDEX IF NOT EXISTS events_awb ON events (awb);
+CREATE TABLE IF NOT EXISTS calls (conversation_id TEXT PRIMARY KEY, state TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS opted_out (customer TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 `;
+
+type Metrics = ReturnType<Desk['count']>;
 
 export class Desk extends DurableObject<Env> {
   private sql: SqlStorage;
   private limiter = new RateLimiter();
   /** One stub, so that messages keep their order. */
-  private whatsapp = this.env.SHOP.get(this.env.SHOP.idFromName('main'));
+  private shop = this.env.SHOP.get(this.env.SHOP.idFromName('main'));
   private locks = new Map<string, Promise<unknown>>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -151,9 +163,53 @@ export class Desk extends DurableObject<Env> {
     });
   }
 
-  chat(id: string): { messages: Message[]; brand: string; status: string } | null {
-    const row = this.first('SELECT c.status, s.brand FROM conversations c JOIN shipments s ON s.awb = c.awb WHERE c.id = ?', id);
-    return row && { messages: this.messages(id), brand: row.brand as string, status: row.status as string };
+  /** What the customer sees. `over` means the agent has nothing more to ask. */
+  chat(id: string) {
+    const row = this.first('SELECT c.status, c.state, s.brand FROM conversations c JOIN shipments s ON s.awb = c.awb WHERE c.id = ?', id);
+    if (!row) return null;
+    const c = JSON.parse(row.state as string) as Conversation;
+    const ringing = !!this.first(`SELECT 1 AS x FROM calls WHERE conversation_id = ? AND state = 'ringing' AND at > ?`, id, Date.now() - RING_FOR);
+    return { messages: this.messages(id), brand: row.brand as string, status: row.status as string, language: c.language, over: isOver(c), ringing, agreed: this.agreed(id, c) };
+  }
+
+  // Voice calls. The customer's browser rings, speaks and listens. What it hears goes to `receive`, like a typed message.
+
+  /** Rings the customer. Returns the reason when the agent may not call. */
+  async ring(id: string): Promise<string | null> {
+    const row = this.first('SELECT awb, state, controller FROM conversations WHERE id = ?', id);
+    if (!row) return 'No such chat.';
+    if (row.controller === 'human') return 'Hand the chat back to the agent first.';
+    if (isOver(JSON.parse(row.state as string) as Conversation)) return 'There is nothing left to ask this customer.';
+    this.sql.exec(`INSERT OR REPLACE INTO calls VALUES (?, 'ringing', ?)`, id, Date.now());
+    this.log(row.awb as string, 'CALL_STARTED');
+    await this.wakeAt(Date.now() + RING_FOR);
+    return null;
+  }
+
+  /** The customer answers, or changes the language. Returns the first words, or null when there is nothing to talk about. */
+  async answerCall(id: string, wanted?: Language): Promise<{ text: string; language: Language; languages: Language[] } | null> {
+    return this.oneAtATime(id, async () => {
+      const row = this.first('SELECT awb, state, controller FROM conversations WHERE id = ?', id);
+      const c = row && (JSON.parse(row.state as string) as Conversation);
+      if (!c || row.controller === 'human' || isOver(c)) return null;
+      const text = greeting(c, Date.now(), wanted);
+      if (this.first('SELECT state FROM calls WHERE conversation_id = ?', id)?.state !== 'talking') {
+        this.sql.exec(`INSERT OR REPLACE INTO calls VALUES (?, 'talking', ?)`, id, Date.now());
+        this.log(row.awb as string, 'CALL_ANSWERED');
+      }
+      this.saveState(id, c);
+      this.say(id, 'agent', text);
+      await this.setDue(id, 'remind');
+      return { text, language: c.language, languages: c.policy.languages };
+    });
+  }
+
+  /** The customer hangs up, or does not want to talk. */
+  endCall(id: string): void {
+    const row = this.first('SELECT s.awb, k.state, k.at FROM calls k JOIN shipments s ON s.conversation_id = k.conversation_id WHERE k.conversation_id = ?', id);
+    if (row?.state === 'ringing') this.log(row.awb as string, 'CALL_DECLINED');
+    if (row?.state === 'talking') this.log(row.awb as string, 'CALL_ENDED', `${Math.round((Date.now() - (row.at as number)) / 1000)} seconds`);
+    this.sql.exec('DELETE FROM calls WHERE conversation_id = ?', id);
   }
 
   /** From now on this chat also goes to WhatsApp, starting with what we have said since the customer last wrote. */
@@ -163,7 +219,7 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT OR REPLACE INTO phones VALUES (?, ?)', id, phone);
     const messages = this.messages(id);
     const unanswered = messages.slice(messages.findLastIndex(({ sender }) => sender === 'customer') + 1);
-    for (const { text } of unanswered) this.ctx.waitUntil(this.whatsapp.say(phone, text));
+    for (const { text } of unanswered) this.ctx.waitUntil(this.shop.say(phone, text));
   }
 
   /** Handles one customer message. Returns our replies once every TMS write has finished. */
@@ -184,10 +240,19 @@ export class Desk extends DurableObject<Env> {
       if (c.status === 'opted_out' && before !== 'opted_out') await this.rememberOptOut(awb);
       this.saveState(id, c);
       if (c.status !== before) this.log(awb, `CONVERSATION_${c.status.toUpperCase()}`);
+      this.report(awb, before, c);
       if (c.status === 'needs_ops') this.sql.exec(`UPDATE conversations SET controller = 'human' WHERE id = ?`, id);
       if (c.status === 'open') await this.setDue(id, 'remind');
       return this.messages(id, last);
     });
+  }
+
+  /** Tells the open dashboards how this chat goes on. */
+  private report(awb: string, before: string, c: Conversation): void {
+    const link = `deliveries/${awb}`;
+    this.ctx.waitUntil(this.shop.tell(c.status === before ? null
+      : c.status === 'needs_ops' ? { title: 'A customer needs a person', detail: `${c.order.brand}: ${c.order.item}`, link, tone: 'warn' }
+        : c.status === 'resolved' && !c.outcomes.includes('rto') ? { title: 'The agent saved a delivery', detail: `${c.order.brand}: ${c.order.item}`, link, tone: 'good' } : null));
   }
 
   // Ops console
@@ -218,11 +283,28 @@ export class Desk extends DurableObject<Env> {
   }
 
   /** How the given rescue chats are going, by chat id. */
-  outcomes(ids: string[]): Record<string, { status: string; rescued: boolean }> {
+  outcomes(ids: string[]): Record<string, { status: string; rescued: boolean; agreed: Agreed }> {
     return Object.fromEntries(ids.flatMap((id) => {
-      const row = this.first('SELECT status, rescued FROM conversations WHERE id = ?', id);
-      return row ? [[id, { status: row.status as string, rescued: !!row.rescued }]] : [];
+      const row = this.first('SELECT status, rescued, state FROM conversations WHERE id = ?', id);
+      return row ? [[id, { status: row.status as string, rescued: !!row.rescued, agreed: this.agreed(id, JSON.parse(row.state as string) as Conversation) }]] : [];
     }));
+  }
+
+  private agreed(id: string, { outcomes }: Conversation): Agreed {
+    const saved = (action: Write['action']): Write['body'] | null => {
+      const row = this.first(`SELECT body FROM decisions WHERE conversation_id = ? AND action = ? AND status IN ('saved', 'pending') ORDER BY at DESC LIMIT 1`, id, action);
+      return row && JSON.parse(row.body as string);
+    };
+    const [again, address] = [saved('reattempt'), saved('address')];
+    return {
+      result: outcomes.includes('rto') ? 'return' : outcomes.length ? 'again' : null, day: again?.date ?? null, slot: again?.slot ?? null,
+      online: outcomes.includes('prepaid'), address: address && [address.line1, address.landmark, address.city, address.pincode].filter(Boolean).join(', '),
+    };
+  }
+
+  /** How many chats wait for a person. */
+  waiting(): number {
+    return this.first(`SELECT COUNT(*) AS n FROM conversations WHERE status = 'needs_ops'`)!.n as number;
   }
 
   detail(awb: string) {
@@ -238,7 +320,16 @@ export class Desk extends DurableObject<Env> {
     };
   }
 
-  metrics() {
+  /** These figures read thousands of rows, so they are kept until something changes. */
+  metrics(): Metrics {
+    const kept = this.setting('metrics');
+    if (kept) return JSON.parse(kept);
+    const fresh = this.count();
+    this.setSetting('metrics', JSON.stringify(fresh));
+    return fresh;
+  }
+
+  private count() {
     const m = this.first(`SELECT COUNT(*) AS contacted, SUM(resolved_at IS NOT NULL) AS resolved, SUM(rescued) AS rescued,
       SUM(status = 'needs_ops') AS needs_ops, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out
       FROM conversations WHERE id IN (SELECT conversation_id FROM shipments) AND EXISTS (SELECT 1 FROM messages WHERE conversation_id = conversations.id)`)!;
@@ -312,14 +403,17 @@ export class Desk extends DurableObject<Env> {
   }
 
   /** Counts public demo chats, so one visitor cannot use up the TMS limit. */
-  allowDemo(): boolean {
+  allowDemo(visitor = ''): boolean {
     const hour = String(Math.floor(Date.now() / (60 * MINUTE)));
     const [savedHour, count] = (this.setting('demos') ?? '').split(':');
     const used = savedHour === hour ? Number(count) : 0;
-    if (used >= 40) return false;
+    const mine = this.visitors.get(hour + visitor) ?? 0;
+    if (used >= DEMOS || mine >= DEMOS / 4) return false;
+    this.visitors.set(hour + visitor, mine + 1);
     this.setSetting('demos', `${hour}:${used + 1}`);
     return true;
   }
+  private visitors = new Map<string, number>();
 
   brands(): Record<string, Policy> {
     return JSON.parse(this.setting('brands') ?? '{}');
@@ -347,6 +441,7 @@ export class Desk extends DurableObject<Env> {
       if (this.setting('import_page') === null) this.setSetting('poll_at', String(Date.now() + MINUTE));
     }
     await this.retryPending();
+    this.missCalls();
     const due = this.sql.exec('SELECT id FROM conversations WHERE due_at <= ? LIMIT 50', Date.now()).toArray();
     for (const row of due) await this.runDue(row.id as string);
     await this.scheduleNext();
@@ -389,6 +484,7 @@ export class Desk extends DurableObject<Env> {
       if (row.due === 'remind') {
         for (const text of reminder(c, Date.now())) this.say(id, 'agent', text);
         this.log(row.awb as string, 'REMINDER_SENT');
+        if (c.policy.calls) await this.ring(id);
         await this.setDue(id, 'hand_over');
       } else {
         c.status = 'needs_ops';
@@ -396,6 +492,15 @@ export class Desk extends DurableObject<Env> {
         this.log(row.awb as string, 'CONVERSATION_NEEDS_OPS', 'No reply after one reminder');
       }
     });
+  }
+
+  private missCalls(): void {
+    const missed = this.sql.exec(`SELECT k.conversation_id AS id, s.awb FROM calls k JOIN shipments s ON s.conversation_id = k.conversation_id
+      WHERE k.state = 'ringing' AND k.at <= ?`, Date.now() - RING_FOR).toArray();
+    for (const { id, awb } of missed) {
+      this.log(awb as string, 'CALL_MISSED');
+      this.sql.exec('DELETE FROM calls WHERE conversation_id = ?', id);
+    }
   }
 
   /** Sends decisions again that the TMS may not have received. The key stays the same, so nothing is booked twice. */
@@ -426,9 +531,11 @@ export class Desk extends DurableObject<Env> {
 
   private async setDue(id: string, step: 'remind' | 'hand_over'): Promise<void> {
     const reminded = this.first(`SELECT due FROM conversations WHERE id = ?`, id)?.due === 'hand_over';
-    const at = Date.now() + Number(this.env.REMINDER_MINUTES) * MINUTE;
+    const soon = Date.now() + Number(this.env.REMINDER_MINUTES) * MINUTE;
     // A customer who was already reminded once is not reminded again.
-    this.sql.exec('UPDATE conversations SET due = ?, due_at = ? WHERE id = ?', reminded ? 'hand_over' : step, at, id);
+    const due = reminded ? 'hand_over' : step;
+    const at = due === 'remind' ? daytime(soon) : soon;
+    this.sql.exec('UPDATE conversations SET due = ?, due_at = ? WHERE id = ?', due, at, id);
     await this.wakeAt(at);
   }
 
@@ -439,6 +546,8 @@ export class Desk extends DurableObject<Env> {
     if (this.first(`SELECT 1 AS x FROM decisions WHERE status = 'pending'`)) times.push(Date.now() + RETRY_EVERY);
     const due = this.first('SELECT MIN(due_at) AS at FROM conversations')?.at;
     if (due) times.push(due as number);
+    const rang = this.first(`SELECT MIN(at) AS at FROM calls WHERE state = 'ringing'`)?.at;
+    if (rang) times.push((rang as number) + RING_FOR);
     if (times.length) await this.wakeAt(Math.min(...times));
   }
 
@@ -472,7 +581,7 @@ export class Desk extends DurableObject<Env> {
     };
   }
 
-  private llm: Llm = (system, user) => askModel(this.env.AI, system, user);
+  private llm: Llm = (system, user) => askModel(this.env, system, user);
 
   /** Saves a decision before sending it, so a crash can never lose it or send it twice. */
   private async decide(id: string, awb: string, action: Write['action'], body: Write['body']): Promise<WriteResult> {
@@ -544,10 +653,12 @@ export class Desk extends DurableObject<Env> {
       event.awb, event.ndr_id, event.brand, event.reason_code, event.attempted_at, event.customer.name, event.address.city, JSON.stringify(event),
     );
     this.sql.exec('INSERT INTO events (awb, at, kind, detail) VALUES (?, ?, ?, ?)', event.awb, Date.parse(event.attempted_at), 'DELIVERY_FAILED', event.courier_remark);
+    this.changed();
     return true;
   }
 
   private saveState(id: string, c: Conversation): void {
+    this.changed();
     const rescued = c.outcomes.some((outcome) => outcome !== 'rto') && !c.outcomes.includes('rto') ? 1 : 0;
     this.sql.exec(
       `UPDATE conversations SET state = ?, status = ?, language = ?, rescued = ?,
@@ -561,7 +672,7 @@ export class Desk extends DurableObject<Env> {
     this.sql.exec('INSERT INTO messages (conversation_id, sender, text, at) VALUES (?, ?, ?, ?)', id, sender, text, now);
     this.sql.exec('UPDATE conversations SET updated_at = ? WHERE id = ?', now, id);
     const phone = sender !== 'customer' && (this.first('SELECT phone FROM phones WHERE conversation_id = ?', id)?.phone as string | undefined);
-    if (phone) this.ctx.waitUntil(this.whatsapp.say(phone, text));
+    if (phone) this.ctx.waitUntil(this.shop.say(phone, text));
     return this.first('SELECT MAX(id) AS id FROM messages WHERE conversation_id = ?', id)!.id as number;
   }
 
@@ -570,7 +681,10 @@ export class Desk extends DurableObject<Env> {
       .toArray() as unknown as Message[];
   }
 
+  private changed = () => this.sql.exec(`DELETE FROM settings WHERE key = 'metrics'`);
+
   private log(awb: string, kind: string, detail = ''): void {
+    this.changed();
     this.sql.exec('INSERT INTO events (awb, at, kind, detail) VALUES (?, ?, ?, ?)', awb, Date.now(), kind, detail);
   }
 

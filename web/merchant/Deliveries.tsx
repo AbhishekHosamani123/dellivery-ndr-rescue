@@ -13,46 +13,69 @@ interface Row { awb: string; brand: string; reason: string; name: string; city: 
 interface List { rows: Row[]; total: number; pageSize: number }
 interface Detail {
   event: { awb: string; brand: string; reason_code: string; courier_remark: string; cod_amount: number; items: { name: string }[]; customer: { name: string; phone: string }; address: { line1: string; city: string; pincode: string } };
-  conversation: { id: string; status: string; language: string; controller: string; tokens_in: number; tokens_out: number } | null;
+  conversation: { id: string; status: string; language: string; controller: string; rescued: number } | null;
   messages: { sender: string; text: string; at: number }[];
   timeline: { at: number; kind: string; detail: string }[];
 }
 
-const STATUS: Record<string, string> = { open: 'Chatting', resolved: 'Fixed', closed: 'Closed', opted_out: 'Opted out', needs_ops: 'Needs a person', null: 'Not contacted' };
+const STATUS: Record<string, string> = { open: 'Chatting', rescued: 'Rescued', cancelled: 'Cancelled', closed: 'Closed', opted_out: 'Opted out', needs_ops: 'Needs a person', none: 'Not contacted' };
+/** A chat that ended with an answer: the customer takes the order after all, or cancelled it. */
+const stateOf = (chat: { status: string | null; rescued: number } | null) => (chat?.status === 'resolved' ? (chat.rescued ? 'rescued' : 'cancelled') : chat?.status ?? 'none');
 const LANGUAGE: Record<string, string> = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil' };
 const SENDER: Record<string, string> = { agent: 'AI agent', customer: 'Customer', ops: 'Your team' };
 const VIEWS: [string, string][] = [['', 'All'], ['needs_ops', 'Needs a person'], ['open', 'Chatting'], ['rescued', 'Rescued'], ['closed', 'Closed'], ['waiting', 'Not contacted']];
+const CALLS: Record<string, string> = { CALL_STARTED: 'The agent rings the customer', CALL_ANSWERED: 'The customer picked up', CALL_MISSED: 'No answer', CALL_DECLINED: 'The customer declined the call', CALL_ENDED: 'The call ended' };
+const EVENTS: Record<string, string> = {
+  ...CALLS, CONVERSATION_STARTED: 'The agent wrote to the customer', NOT_CONTACTED: 'No message was sent', REMINDER_SENT: 'The agent sent a reminder',
+  CONVERSATION_NEEDS_OPS: 'The chat needs a person', CONVERSATION_RESOLVED: 'The customer has decided', CONVERSATION_CLOSED: 'The agent ended the chat', CONVERSATION_OPTED_OUT: 'The customer asked for no messages', CONVERSATION_OPEN: 'The customer wrote again',
+  OPS_TOOK_OVER: 'Your team took over the chat', OPS_HANDED_BACK: 'The agent has the chat again',
+  REATTEMPT_SCHEDULED: 'New delivery day agreed', ADDRESS_UPDATED: 'Address corrected', SWITCHED_TO_PREPAID: 'Changed to online payment', RTO_CONFIRMED: 'The customer cancelled', CUSTOMER_OPTED_OUT: 'The courier knows: no more messages',
+  TMS_WRITE_PENDING: 'Waiting for the courier to confirm', TMS_WRITE_FAILED: 'The courier did not confirm', TMS_REFUSED: 'The courier refused the change',
+};
 const words = (code: string) => code.toLowerCase().replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase()).replace(/\b(cod|tms|rto)\b/gi, (word) => word.toUpperCase()).replace(/\bops\b/g, 'team');
 
 function Chat({ awb, onChange }: { awb: string; onChange: () => unknown }) {
-  const { data, error, reload } = useLive<Detail>(`ops/shipments/${encodeURIComponent(awb)}`);
+  const { data, error, reload } = useLive<Detail>(`ops/shipments/${encodeURIComponent(awb)}`, 5); // Somebody waits here for an answer.
   const [reply, setReply] = useState('');
   const mayChange = useMe().can('POST', '/conversations');
   const thread = useRef<HTMLDivElement>(null);
-  const count = data?.messages.length;
+  const count = data && data.messages.length + data.timeline.length;
   useEffect(() => { if (thread.current) thread.current.scrollTop = thread.current.scrollHeight; }, [count]);
   if (!data || data.event.awb !== awb) return <Loading error={error} />;
   const { event, conversation: chat } = data;
   const act = (path: string, body?: unknown) => async () => { await api(`ops/${path}`, 'POST', body); await Promise.all([reload(), onChange()]); };
+  const remind = async () => {
+    const { sent } = await api<{ sent: boolean }>(`ops/conversations/${chat!.id}/remind`, 'POST');
+    toast(sent ? 'Reminder sent.' : 'Nothing was sent, because this customer already had a reminder. Your team should write now.');
+    await Promise.all([reload(), onChange()]);
+  };
   const person = mayChange && chat?.controller === 'human' && chat.status !== 'opted_out';
+  const withAgent = mayChange && chat?.status === 'open' && !person;
+  const story = [
+    ...data.messages.map(({ sender, text, at }) => ({ at, sender, text })),
+    ...data.timeline.filter(({ kind }) => kind in CALLS).map(({ kind, detail, at }) => ({ at, sender: 'call', text: `${CALLS[kind]}${detail && `, ${detail}`}` })),
+  ].sort((a, b) => a.at - b.at);
   return (
     <div className="chat-detail">
       <button className="link back" onClick={() => go('deliveries')}>← Back to the list</button>
       <header>
         <div><h2>{event.customer.name}</h2><p>{event.brand} · {event.items.map((item) => item.name).join(', ')} · {rupees(event.cod_amount)}</p></div>
-        <Badge kind={chat?.status ?? 'none'}>{STATUS[String(chat?.status ?? null)]}</Badge>
+        <Badge kind={stateOf(chat)}>{STATUS[stateOf(chat)]}</Badge>
       </header>
       <p className="why"><Icon name="alert" /><span><b>{words(event.reason_code)}.</b> {event.courier_remark}</span></p>
       <div className="chat-actions">
         {mayChange && !chat && <Do className="main" done="The agent has messaged the customer." action={act(`shipments/${awb}/contact`)}>Start the chat</Do>}
         {mayChange && chat && !person && chat.status !== 'opted_out' && <Do className="main" done="You have the chat now." action={act(`conversations/${chat.id}/takeover`)}>Take over the chat</Do>}
         {person && <Do className="plain" done="The agent has the chat again." action={act(`conversations/${chat.id}/release`)}>Hand back to the agent</Do>}
-        {mayChange && chat?.status === 'open' && !person && <Do className="plain" done="Reminder sent." action={act(`conversations/${chat.id}/remind`)}>Send a reminder</Do>}
+        {withAgent && <Do className="plain" action={remind}>Send reminder now</Do>}
+        {withAgent && <Do className="plain" done="It rings on the customer's chat page. The agent talks when they pick up." action={act(`conversations/${chat.id}/call`)}><Icon name="call" />Call the customer</Do>}
         {chat && <a className="plain" href={`/chat#${chat.id}`} target="_blank" rel="noopener">See it as the customer</a>}
       </div>
-      {data.messages.length > 0 && (
+      {story.length > 0 && (
         <div className="thread" ref={thread} aria-live="polite">
-          {data.messages.map((message, index) => <div key={index} className={`message ${message.sender}`}>{message.text}<small>{SENDER[message.sender]} · {when(message.at)}</small></div>)}
+          {story.map(({ sender, text, at }, index) => (sender === 'call'
+            ? <p key={index} className="thread-call"><Icon name="call" />{text}<small>{when(at)}</small></p>
+            : <div key={index} className={`message ${sender}`}>{text}<small>{SENDER[sender]} · {when(at)}</small></div>))}
         </div>
       )}
       {person && (
@@ -70,7 +93,7 @@ function Chat({ awb, onChange }: { awb: string; onChange: () => unknown }) {
       <details><summary>Delivery details</summary>
         <dl className="sums"><dt>Tracking number</dt><dd>{awb}</dd><dt>Address</dt><dd>{event.address.line1}, {event.address.city}, {event.address.pincode}</dd><dt>Phone</dt><dd>{event.customer.phone}</dd>{chat && <><dt>Language</dt><dd>{LANGUAGE[chat.language]}</dd></>}</dl>
       </details>
-      <details><summary>Everything that happened</summary><ol className="history">{data.timeline.map((step, index) => <li key={index}>{words(step.kind)}<small>{when(step.at)}{step.detail && ` · ${step.detail}`}</small></li>)}</ol></details>
+      <details><summary>Everything that happened</summary><ol className="history">{data.timeline.map((step, index) => <li key={index}>{EVENTS[step.kind] ?? words(step.kind)}<small>{when(step.at)}{step.detail && ` · ${step.detail}`}</small></li>)}</ol></details>
     </div>
   );
 }
@@ -114,7 +137,7 @@ export function Deliveries({ awb }: { awb: string }) {
           <ul>
             {data.rows.map((row) => (
               <li key={row.awb}><a href={`#/deliveries/${row.awb}`} aria-current={row.awb === awb ? 'true' : undefined}>
-                <b>{row.name}</b><Badge kind={row.status ?? 'none'}>{STATUS[String(row.status)]}</Badge>
+                <b>{row.name}</b><Badge kind={stateOf(row)}>{STATUS[stateOf(row)]}</Badge>
                 <small>{row.brand} · {row.city} · {words(row.reason)}</small>{row.last_message && <small className="last">{row.last_message}</small>}
               </a></li>
             ))}
@@ -128,20 +151,20 @@ export function Deliveries({ awb }: { awb: string }) {
   );
 }
 
-interface Policy { tone: string; languages: string[]; allowPrepaid: boolean; allowCancel: boolean }
-const USUAL: Policy = { tone: 'formal', languages: Object.keys(LANGUAGE), allowPrepaid: true, allowCancel: true };
+interface Policy { tone: string; languages: string[]; allowPrepaid: boolean; allowCancel: boolean; calls: boolean }
+const USUAL: Policy = { tone: 'formal', languages: Object.keys(LANGUAGE), allowPrepaid: true, allowCancel: true, calls: true };
 
 export function Rules() {
   const mayChange = useMe().can('PUT', '/brands');
   const metrics = useLive<Metrics>('ops/metrics');
-  const saved = useLive<Record<string, Policy>>('ops/brands');
+  const saved = useLive<Record<string, Partial<Policy>>>('ops/brands');
   const [brand, setBrand] = useState('');
   const [changed, setChanged] = useState<Policy | null>(null);
   if (!metrics.data || !saved.data) return <Loading error={metrics.error || saved.error} />;
   const brands = metrics.data.brands;
   const chosen = brand || (brands.includes('Shopi') ? 'Shopi' : brands[0]);
   if (!chosen) return <p className="empty">Brands appear here after the first failed delivery.</p>;
-  const policy = changed ?? saved.data[chosen] ?? USUAL;
+  const policy: Policy = { ...USUAL, ...saved.data[chosen], ...changed };
   const change = (part: Partial<Policy>) => setChanged({ ...policy, ...part });
   return (
     <>
@@ -155,6 +178,7 @@ export function Rules() {
         <fieldset><legend>The agent may</legend>
           <label><input type="checkbox" checked={policy.allowPrepaid} onChange={(event) => change({ allowPrepaid: event.target.checked })} />Send a link to pay online</label>
           <label><input type="checkbox" checked={policy.allowCancel} onChange={(event) => change({ allowCancel: event.target.checked })} />Accept a cancellation</label>
+          <label><input type="checkbox" checked={policy.calls} onChange={(event) => change({ calls: event.target.checked })} />Call when nobody answers the chat</label>
         </fieldset>
         {mayChange && <Do className="main" done={`Saved the rules for ${chosen}. New chats use them.`} action={async () => { await api(`ops/brands/${encodeURIComponent(chosen)}`, 'PUT', policy); await saved.reload(); setChanged(null); }}>Save rules</Do>}
       </section>

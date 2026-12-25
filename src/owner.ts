@@ -1,11 +1,11 @@
-/** The briefing, the shop's score, the owner report, and what the shop's AI should remember. */
+/** The briefing, the shop's score, the owner report, and what the shop's AI should remember. This is the class that runs. */
 
 import { Automations } from './automations.ts';
 import type { Env } from './desk.ts';
 import { health } from './growth.ts';
 import { LOW_STOCK } from './shop.ts';
 
-export class Owner extends Automations {
+export class Shop extends Automations {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
