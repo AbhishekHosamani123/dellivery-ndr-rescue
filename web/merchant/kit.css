@@ -117,8 +117,8 @@
 .range { position: absolute; inset: auto; margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 18px 48px rgb(16 24 40 / 0.18); opacity: 0; transform: translateY(-6px) scale(0.97); transition: opacity 120ms, transform 140ms ease-in, display 140ms allow-discrete, overlay 140ms allow-discrete; }
 .range:popover-open { display: grid; grid-template-columns: 158px auto; opacity: 1; transform: none; transition: opacity 200ms, transform 260ms var(--smooth), display 140ms allow-discrete, overlay 140ms allow-discrete; }
 @starting-style { .range:popover-open { opacity: 0; transform: translateY(-6px) scale(0.97); } }
-.range-quick { display: grid; align-content: start; max-height: 372px; overflow-y: auto; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--edge); }
-.range-quick button { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); font-weight: 500; text-align: left; white-space: nowrap; transition: background-color var(--quick), color var(--quick); }
+.range-quick { display: grid; align-content: start; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--edge); }
+.range-quick button { min-height: 31px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); font-weight: 500; text-align: left; white-space: nowrap; transition: background-color var(--quick), color var(--quick); }
 .range-quick button:hover { background: var(--wash); }
 .range-quick button[aria-pressed='true'] { background: var(--accent-wash); color: var(--accent); font-weight: 600; }
 .range-days { display: flex; gap: 24px; padding: 12px 16px 14px; }

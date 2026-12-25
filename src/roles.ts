@@ -27,16 +27,16 @@ const OWNER_ONLY = ['whatsapp', 'email', 'setup'];
 /** Full of what customers wrote, or of who did what. The rest reaches a viewer through `withoutContacts`. */
 const NOT_FOR_VIEWERS = [...OWNER_ONLY, 'inbox', 'orders.csv', 'activity', 'memory'];
 
-/** What a stranger may do in the demo. Nothing here reaches a real phone or mailbox, or puts their own words or photos into the catalogue. */
+/** What a stranger may do in the demo. The dashboard asks with the short path to know if it shows a button. Nothing here reaches a real phone or mailbox, or puts their own words or photos into the catalogue. */
 const DEMO_CHANGES = [
   /^\/(?:shipments|contact-next|orders|tasks|ask|connections|watchlist|cash|stock|cities|money|together|festivals|ideas|score)(?:\/|$)/,
-  /^\/conversations\/[^/]+\/(?:call|takeover|release|remind|messages)$/, /^\/brands\//, /^\/alerts\/read$/, /^\/automations\/write$/,
-  /^\/campaigns(?:$|\/write$|\/proposals\/|\/\d+\/stop$)/, /^\/coupons(?:\/|$)/, /^\/products\/(?:bulk|undo)$/, /^\/reviews\/[^/]+$/,
+  /^\/conversations(?:$|\/[^/]+\/(?:call|takeover|release|remind|messages)$)/, /^\/brands(?:\/|$)/, /^\/alerts\/read$/, /^\/automations\/write$/,
+  /^\/campaigns(?:$|\/write$|\/proposals(?:\/|$)|\/\d+\/stop$)/, /^\/coupons(?:\/|$)/, /^\/products\/(?:bulk|undo)$/,
 ];
 function mayInDemo(method: string, path: string): boolean {
   if (method === 'GET') return !path.endsWith('.csv');
   if (DEMO_CHANGES.some((one) => one.test(path))) return true;
-  return (method === 'PUT' && /^\/products\/[^/]+$/.test(path)) || (method === 'POST' && /^\/product-texts\/[^/]+$/.test(path));
+  return (method === 'PUT' && /^\/products(?:\/[^/]+)?$/.test(path)) || (method === 'POST' && /^\/product-texts\/[^/]+$/.test(path));
 }
 
 /** `path` starts after /api/ops. A route that is not listed is closed for the order team. */

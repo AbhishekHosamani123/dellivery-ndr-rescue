@@ -54,6 +54,8 @@ const NEWS: Partial<Record<OrderStatus, string>> = {
 };
 const STEP: Record<OrderStatus, string> = { new: 'is waiting to be packed', packed: 'is packed', shipped: 'is out for delivery', delivered: 'was delivered', failed: 'could not be delivered yet', returned: 'went back to the shop', cancelled: 'was cancelled' };
 
+const MADE_UP_MOST = 100;
+
 export interface CampaignInput {
   group: Group;
   /** One discount for all, never above what is safe for the person's product. Without it, everyone gets the discount that fits them. */
@@ -207,7 +209,14 @@ export class Marketing extends Customers {
     const reach = this.waysTo();
     const resting = new Set(this.rows(`SELECT o.who FROM offers o JOIN campaigns c ON c.id = o.campaign WHERE c.status IN ('planned', 'running')
       OR (o.at > ? AND (o.seen_at IS NOT NULL OR EXISTS (SELECT 1 FROM outbox m WHERE m.campaign = o.campaign AND m.who = o.who AND m.status = 'sent')))`, now - REST_BETWEEN_OFFERS).map(({ who }) => who as string));
-    const list = everyone.flatMap((person): Known[] => {
+    // A campaign writes a row for each person, so made-up people fill a group only up to a hundred. Those who came last stay.
+    const crowds = new Map<Group, number>();
+    const invited = [...everyone].sort((a, b) => b.last - a.last).filter(({ sample, group }) => {
+      if (!sample || !group) return true;
+      crowds.set(group, (crowds.get(group) ?? 0) + 1);
+      return crowds.get(group)! <= MADE_UP_MOST;
+    });
+    const list = invited.flatMap((person): Known[] => {
       const { id, name, city, sample, group, cart, orders } = person;
       if (!group) return [];
       const mine = stepsOf(person, steps.get(id) ?? []);

@@ -12,7 +12,8 @@ describe('the demo merchant', () => {
   it('works in the real dashboard', () => {
     for (const path of ['/overview', '/inbox', '/activity', '/team', '/whatsapp']) expect(can('GET', path)).toBe(true);
     for (const path of ['/campaigns', '/campaigns/write', '/campaigns/proposals/3', '/orders/SH-1/status', '/ask', '/tasks/x/done', '/conversations/abc/takeover', '/product-texts/x']) expect(can('POST', path)).toBe(true);
-    expect(can('PUT', '/products/linen-shirt')).toBe(true);
+    for (const path of ['/campaigns/proposals', '/conversations', '/orders', '/tasks']) expect(can('POST', path)).toBe(true); // So the buttons are there.
+    for (const path of ['/products', '/products/linen-shirt', '/brands']) expect(can('PUT', path)).toBe(true);
   });
 
   it('cannot reach real people, publish, or lock the owner out', () => {
