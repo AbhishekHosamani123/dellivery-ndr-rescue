@@ -13,13 +13,16 @@ export interface ShopOrder {
   customer?: string;
   /** Where to send it. Demo orders have none. Never show this to an AI app that may not see contact details. */
   to?: { phone: string | null; email: string | null; address: string | null; pincode: string | null };
-  lines: (CartLine & { price: number })[];
+  /** `name` is the product's name when it was bought. Older orders have none. */
+  lines: (CartLine & { price: number; name?: string })[];
   subtotal: number;
   discount?: number;
   coupon?: string;
   shipping: number;
   codFee: number;
   total: number;
+  /** Paid online, in test mode. Without it the courier collects cash. */
+  paid?: 'test';
   status: OrderStatus;
   /** The rescue chat and tracking number, once a delivery has failed. */
   chat: string | null;
@@ -27,6 +30,9 @@ export interface ShopOrder {
   history: { status: OrderStatus; at: number }[];
   sample: boolean;
 }
+
+/** What the customer and the rescue agent agreed after a failed delivery. */
+export interface Agreed { result: 'again' | 'return' | null; day: string | null; slot: string | null; online: boolean; address: string | null }
 
 /** What the merchant may do next. A failed delivery goes through `beginFailure`, because it also starts a chat. */
 export const NEXT: Record<OrderStatus, OrderStatus[]> = {

@@ -102,10 +102,10 @@ export class Store extends DurableObject<Env> {
   // Orders
 
   /** Prices the order here, so a price sent by the browser is never used. Returns a problem as text. Without details it is a demo order. */
-  placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Details): ShopOrder | string {
+  placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Details & { key?: string; paid?: 'test' }): ShopOrder | string {
     if (!this.allow('order')) return 'Too many orders this hour. Please try later.';
     const products = this.products().filter((product) => !product.hidden);
-    const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0));
+    const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0), !!details?.paid);
     if (!items.length) return 'The order has no products that are on sale.';
     const wanted = new Map<string, number>();
     for (const { product, qty } of items) wanted.set(product.id, (wanted.get(product.id) ?? 0) + qty);
@@ -116,7 +116,7 @@ export class Store extends DurableObject<Env> {
     const order: ShopOrder = {
       id: `SH-${newCode()}`, at: now, name: details?.name ?? 'Demo Customer', city: details?.city ?? 'Mumbai', customer: who,
       to: details && { phone: details.phone, email: details.email, address: details.address, pincode: details.pincode },
-      lines: items.map(({ product, qty, size }) => ({ id: product.id, qty, size, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
+      lines: items.map(({ product, qty, size }) => ({ id: product.id, qty, size, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined, paid: details?.paid,
       status: 'new', chat: null, awb: null, history: [{ status: 'new', at: now }], sample: false,
     };
     this.save(order);
@@ -236,6 +236,7 @@ export class Store extends DurableObject<Env> {
 
   /** Units sold in the last 30 days, by product. */
   sold(): Record<string, number> {
+    this.addSamples();
     const units: Record<string, number> = {};
     for (const row of this.sql.exec(`SELECT data FROM orders WHERE at >= ? AND sample <= ? AND status NOT IN ('returned', 'cancelled')`, Date.now() - 30 * DAY, this.samplesOn() ? 1 : 0)) {
       for (const { id, qty } of (JSON.parse(row.data as string) as ShopOrder).lines) units[id] = (units[id] ?? 0) + qty;
