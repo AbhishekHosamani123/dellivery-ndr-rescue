@@ -3,22 +3,52 @@
 import { maskPersonalData } from './address.ts';
 
 const HIDDEN = new Set(['phone', 'email', 'address', 'line1', 'landmark']);
-const TYPED = new Set(['text', 'detail', 'last_message', 'courier_remark']);
+const TYPED = new Set(['text', 'detail', 'title', 'last_message', 'courier_remark', 'note', 'summary']);
 /** A name next to one of these belongs to a customer. */
 const ABOUT_A_PERSON = ['city', 'phone', 'preferred_language'];
 
+type Part = Record<string, unknown>;
+const wordsOf = (text: string) => text.match(/[\p{L}\p{M}\d]{3,}/gu) ?? [];
+const hasCase = (word: string) => word.toLowerCase() !== word.toUpperCase();
+
 /** Takes the names, numbers, addresses and typed words of real customers out of `value`. */
 export function withoutContacts(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutContacts);
-  if (!value || typeof value !== 'object') return value;
-  const row = value as Record<string, unknown>;
-  if (row.sample === true) return row; // Invented for the demo.
-  const person = ABOUT_A_PERSON.some((key) => key in row);
-  return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'to').map(([key, part]) => {
-    if (typeof part !== 'string') return [key, withoutContacts(part)];
-    if (HIDDEN.has(key)) return [key, 'Hidden'];
-    if (key === 'name' && person) return [key, 'Customer'];
-    if (key === 'body') return [key, '{}']; // What was saved for a customer, such as a new address.
-    return [key, TYPED.has(key) ? maskPersonalData(part) : part];
-  }));
+  const names = new Set<string>();
+  const typed = new Set<string>(); // Words of addresses, and of what customers wrote.
+  const learn = (words: Set<string>, text: unknown) => { if (typeof text === 'string') for (const word of wordsOf(text)) words.add(word.toLowerCase()); };
+
+  function collect(part: unknown): void {
+    if (Array.isArray(part)) return part.forEach(collect);
+    if (!part || typeof part !== 'object') return;
+    const row = part as Part;
+    if (row.sample === true) return;
+    if (ABOUT_A_PERSON.some((key) => key in row)) learn(names, row.name);
+    learn(names, (row.to as Part | undefined)?.name);
+    if (row.sender === 'customer') learn(typed, row.text);
+    for (const [key, one] of Object.entries(row)) typeof one === 'string' ? (HIDDEN.has(key) || key === 'body') && learn(typed, one) : collect(one);
+  }
+
+  /** The agent greets by name and repeats the address, and a team note may name the customer too. Ordinary words stay. */
+  const clean = (text: string) => maskPersonalData(text).replace(/[\p{L}\p{M}\d]{3,}/gu, (word) => {
+    const small = word.toLowerCase();
+    return names.has(small) || (typed.has(small) && (word !== small || !hasCase(word))) ? '•••' : word;
+  });
+
+  function hide(part: unknown): unknown {
+    if (Array.isArray(part)) return part.map(hide);
+    if (!part || typeof part !== 'object') return part;
+    const row = part as Part;
+    if (row.sample === true) return row; // Invented for the demo.
+    const person = ABOUT_A_PERSON.some((key) => key in row);
+    return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'to').map(([key, one]) => {
+      if (typeof one !== 'string') return [key, hide(one)];
+      if (HIDDEN.has(key) || key === 'last_message' || (key === 'text' && row.sender === 'customer')) return [key, 'Hidden'];
+      if (key === 'name' && person) return [key, 'Customer'];
+      if (key === 'body') return [key, '{}']; // What was saved for a customer, such as a new address.
+      return [key, TYPED.has(key) ? clean(one) : one];
+    }));
+  }
+
+  collect(value);
+  return hide(value);
 }

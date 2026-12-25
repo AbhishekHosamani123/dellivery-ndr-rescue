@@ -18,7 +18,7 @@ export const GUEST: Actor = { id: 'guest', name: 'Guest', role: 'viewer' };
 const ORDER_TEAM = ['me', 'live', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox', 'alerts'];
 const ORDER_TEAM_CHANGES = ['orders', 'shipments', 'conversations', 'contact-next', 'tasks', 'connections', 'inbox', 'ask'];
 /** The owner's own accounts. */
-const OWNER_ONLY = ['whatsapp', 'email'];
+const OWNER_ONLY = ['whatsapp', 'email', 'setup'];
 /** Full of what customers wrote, or of who did what. The rest reaches a viewer through `withoutContacts`. */
 const NOT_FOR_VIEWERS = [...OWNER_ONLY, 'inbox', 'orders.csv', 'activity', 'memory'];
 

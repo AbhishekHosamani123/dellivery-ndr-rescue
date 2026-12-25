@@ -61,7 +61,7 @@ export class Alerting extends Team {
     const sent = day === today ? Number(count) : 0;
     if (!to || sent >= EMAILS_A_DAY) return;
     this.set('alert_emails', `${today} ${sent + 1}`);
-    this.queueMail({ to, who: null, kind: 'report', subject: title, text: detail, button: { label: 'Open it', url: `${this.site()}/dashboard#/${link}` } });
+    this.queueMail({ to, who: null, kind: 'report', subject: title, text: detail, button: { label: 'Open it', url: `${this.site()}/console#/${link}` } });
   }
   /** `mailAddress` belongs to the email part, which may not be there yet. */
   protected alertAddress = (): string | null => (this as { mailAddress?: () => string | null }).mailAddress?.() ?? null;

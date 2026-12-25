@@ -13,11 +13,18 @@ test('a person who only looks sees the order, but not who made it', () => {
 test('a failed delivery keeps its shape, so that the page still works', () => {
   const seen = JSON.stringify(withoutContacts({
     event: { awb: 'DL1', customer: { name: 'Kavya Rao', phone: '9876512345', preferred_language: 'en' }, address: { line1: 'Flat 12, Rose Apartments', city: 'Pune', pincode: '411001' } },
-    messages: [{ who: 'customer', text: 'Flat 12, Rose Apartments, near City Hospital, 411001' }],
+    messages: [
+      { sender: 'agent', text: 'Hello Kavya Rao, this is Dellivery about your Shopi order.' },
+      { sender: 'customer', text: 'Flat 12, Rose Apartments, near City Hospital, 411001' },
+      { sender: 'agent', text: 'I have Flat 12, Rose Apartments, near City Hospital. Is it right?' },
+    ],
+    notes: [{ name: 'Asha', text: 'kavya wants it tomorrow' }],
     decisions: [{ action: 'address', body: '{"line1":"Flat 12, Rose Apartments"}' }],
   }));
   expect(seen).toContain('"address":{"line1":"Hidden","city":"Pune"');
-  for (const secret of ['Kavya', '9876512345', 'Flat 12', 'City Hospital']) expect(seen).not.toContain(secret);
+  expect(seen).toContain('this is Dellivery about your Shopi order');
+  expect(seen).toContain('wants it tomorrow');
+  for (const secret of ['Kavya', 'kavya', 'Rose', '9876512345', 'Flat 12', 'City Hospital']) expect(seen).not.toContain(secret);
 });
 
 test('invented orders stay as they are', () => {

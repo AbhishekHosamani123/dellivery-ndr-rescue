@@ -51,7 +51,8 @@ describe('festivals', () => {
 
   it('finds products that suit it, and what they need', () => {
     const valentines = FESTIVALS.find(({ id }) => id === 'valentines')!;
-    const [first, ...others] = productsFor(valentines, [...PRODUCTS, { ...PRODUCTS[0], id: 'rose-tee', kind: 't-shirt', occasions: ['date', 'gift'] }], { 'white-dress': 3 });
+    const plain = PRODUCTS.map(({ occasions, ...product }) => product); // Without what the catalogue says about occasions, only the kind counts.
+    const [first, ...others] = productsFor(valentines, [...plain, { ...PRODUCTS[0], id: 'rose-tee', kind: 't-shirt', occasions: ['date', 'gift'] }], { 'white-dress': 3 });
     expect(first.id).toBe('rose-tee');
     expect(others.every(({ kind }) => ['watch', 'bag', 'dress'].includes(kind))).toBe(true);
     expect(needFor(30)).toBe(21);

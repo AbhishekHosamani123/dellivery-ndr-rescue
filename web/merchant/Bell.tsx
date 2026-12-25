@@ -1,18 +1,16 @@
-/** The bell in the top bar: what the shop wants to tell you. It stays away while the server has no alerts. */
+/** The bell in the top bar: what the shop wants to tell you. It stays away from people who may not see alerts. */
 
-import { useEffect, useState } from 'react';
-import { api, useLive } from './api';
+import type { Alert } from '../../src/alerts';
+import { useLive } from './api';
 import { useMe } from './me';
 import { ago, Icon } from './ui';
 
-interface Alerts { unread: number; items: { id: string | number; at: number; title: string; detail: string; link: string; tone: string }[] }
+interface Alerts { unread: number; items: Alert[] }
 
 export function Bell() {
   const { can } = useMe();
-  const [known, setKnown] = useState(false);
-  useEffect(() => { if (can('GET', '/alerts')) api('ops/alerts').then(() => setKnown(true), () => {}); }, []);
-  const { data } = useLive<Alerts>(known ? 'ops/alerts' : null);
-  if (!data?.items) return null;
+  const { data } = useLive<Alerts>(can('GET', '/alerts') ? 'ops/alerts' : null);
+  if (!data) return null;
   const { unread, items } = data;
   return (
     <details className="menu bell">

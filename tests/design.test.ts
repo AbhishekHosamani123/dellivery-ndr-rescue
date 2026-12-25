@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PRODUCTS } from '../src/catalogue.ts';
-import { cut, roundTop, smooth, type Dot } from '../web/merchant/curve.ts';
+import { cut, smooth, ticks, type Dot } from '../web/merchant/curve.ts';
 import { roll } from '../web/merchant/digits.ts';
+import { best, fit, WORDS } from '../web/merchant/find.ts';
+import { headline } from '../web/merchant/headline.ts';
 import { addressLines, itemNames, nextStep, payText, pickList, rescueText, sums, type Order } from '../web/merchant/order.ts';
 import { landing, MOVE, pillAt, resist } from '../web/merchant/pill.ts';
-import { addDays, addMonths, daysIn, monthDays, pick, quickRanges, rangeText } from '../web/merchant/ranges.ts';
+import { addDays, addMonths, daysIn, monthDays, pick, quickRanges, rangeText, walk } from '../web/merchant/ranges.ts';
 import { rowsOf, shared, wayTo, wholeTree } from '../web/merchant/tree.ts';
 
 describe('menu tree', () => {
@@ -94,8 +96,18 @@ describe('chart curves', () => {
     expect(smooth(points).match(/C/g)).toHaveLength(4);
     expect(smooth([])).toBe('');
   });
-  it('ends a chart at a round number', () => {
-    expect([0, 3, 7, 41, 1190, 25_300, 100_000].map(roundTop)).toEqual([4, 4, 8, 50, 1200, 30_000, 100_000]);
+  it('draws lines at round numbers around all figures, with zero among them', () => {
+    expect(ticks(0, 1190)).toEqual([0, 300, 600, 900, 1200]);
+    expect(ticks(0, 100)).toEqual([0, 25, 50, 75, 100]);
+    expect(ticks(0, 0)).toEqual([0, 1, 2, 3, 4]);
+    expect(ticks(-420, 950)).toEqual([-800, -400, 0, 400, 800, 1200]);
+    for (const [low, high] of [[0, 5], [0, 13], [-7, 41], [-25_300, 0], [12, 100_001]]) {
+      const lines = ticks(low, high);
+      expect(lines).toContain(0);
+      expect(lines.every(Number.isInteger)).toBe(true);
+      expect(lines[0]).toBeLessThanOrEqual(low);
+      expect(lines.at(-1)).toBeGreaterThanOrEqual(high);
+    }
   });
 });
 
@@ -123,6 +135,10 @@ describe('date ranges', () => {
     expect(pick(first, '2026-02-01')).toEqual({ from: '2026-02-01', to: '2026-02-10' });
     expect(pick(first, '2026-02-10')).toEqual({ from: '2026-02-10', to: '2026-02-10' });
   });
+  it('walks through the calendar with the keyboard', () => {
+    const day = '2026-01-31'; // A Saturday.
+    expect(['ArrowRight', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown', 'Tab'].map((key) => walk(day, key))).toEqual(['2026-02-01', '2026-01-24', '2026-01-26', '2026-02-01', '2025-12-31', '2026-02-28', undefined]);
+  });
   it('names a range in few words', () => {
     expect(rangeText(quick['Last 30 days'], today)).toBe('Last 30 days');
     expect(rangeText({ from: '2026-01-03', to: '2026-01-17' }, today)).toBe('3 Jan to 17 Jan');
@@ -133,7 +149,7 @@ describe('date ranges', () => {
 describe('an order in words', () => {
   const order = (part: object): Order => ({
     id: 'S1', at: 0, name: 'Test', city: 'Pune', lines: [], subtotal: 1000, shipping: 0, codFee: 49, total: 1049, status: 'failed', chat: 'c1', awb: null, history: [], sample: false,
-    assigned: null, notes: [], next: ['shipped', 'returned'], rescue: { status: 'open', rescued: false }, ...part,
+    assigned: null, notes: [], next: ['shipped', 'returned'], rescue: null, ...part,
   });
   const agreed = (part: object) => order({ rescue: { status: 'resolved', rescued: true, agreed: { result: 'again', day: '2026-12-26', slot: 'evening', online: false, address: null, ...part } } });
 
@@ -143,14 +159,14 @@ describe('an order in words', () => {
     expect(nextStep(agreed({}))).toBe('shipped');
   });
   it('never calls a cancelled order fixed, and offers to take it back', () => {
-    for (const one of [agreed({ result: 'return' }), order({ rescue: { status: 'resolved', rescued: false } })]) {
-      expect(rescueText(one)).toBe('Customer cancelled: take it back');
-      expect(nextStep(one)).toBe('returned');
-    }
+    expect(rescueText(agreed({ result: 'return' }))).toBe('Customer cancelled: take it back');
+    expect(nextStep(agreed({ result: 'return' }))).toBe('returned');
   });
   it('waits while the customer has not decided', () => {
-    expect(nextStep(order({}))).toBeUndefined();
-    expect(rescueText(order({ chat: null, rescue: null }))).toBe('No chat yet');
+    const talks = order({ rescue: { status: 'needs_ops', rescued: false, agreed: { result: null, day: null, slot: null, online: false, address: null } } });
+    expect(nextStep(talks)).toBeUndefined();
+    expect(rescueText(talks)).toBe('The customer needs a person');
+    expect(rescueText(order({ chat: null }))).toBe('No chat yet');
     expect(nextStep(order({ status: 'new', next: ['packed', 'cancelled'], rescue: null }))).toBe('packed');
   });
   it('shows how the total comes together, with the discount', () => {
@@ -177,5 +193,35 @@ describe('an order in words', () => {
     expect(list.filter(({ name }) => name === shirt.name)).toMatchObject([{ size: 'not given', qty: 1, orders: ['C'] }, { size: 'M', qty: 1, orders: ['B'] }, { size: 'L', qty: 3, orders: ['A', 'C'] }]);
     expect(list.find(({ name }) => name === bag.name)).toMatchObject({ size: '', qty: 1 });
     expect(itemNames({ lines: [{ id: shirt.id, qty: 2, size: 'L', price: 1 }] })).toBe(`${shirt.name} (L) × 2`);
+  });
+});
+
+describe('headline', () => {
+  const days = (...sales: number[]) => sales.map((one) => ({ sales: one, orders: one ? 1 : 0 }));
+
+  it('says in plain words how sales went', () => {
+    expect(headline(days(100, 100), 100).title).toBe('Sales are up 100% over the last 2 days');
+    expect(headline(days(50, 40), 100).title).toBe('Sales are down 10% over the last 2 days');
+    expect(headline(days(50, 51), 100).title).toBe('Sales are steady over the last 2 days');
+    expect(headline(days(50, 50), 0).title).toBe('2 orders in the last 2 days');
+    expect(headline(days(0, 0), 100).title).toBe('No orders in the last 2 days');
+  });
+  it('tells today and yesterday apart', () => {
+    expect(headline(days(1200, 0), 0).about).toBe('No order yet today. Yesterday ₹1,200 from 1 order.');
+    expect(headline(days(0, 1200), 0).about).toBe('Today so far ₹1,200 from 1 order. None came yesterday.');
+  });
+});
+
+describe('search', () => {
+  it('knows a page by the start of its name, by any word in it, and by other words for it', () => {
+    expect(fit('stock ov', 'Stock overview')).toBe(3);
+    expect(fit('plan', 'Restock planner')).toBe(2);
+    expect(fit('reorder', 'Restock planner', WORDS['stock/plan'])).toBe(1);
+    expect(fit('stock', 'Restock planner')).toBe(0);
+    expect(fit('shirt', 'Washed Blue T-Shirt')).toBe(2);
+  });
+  it('puts the best fit first and leaves out the rest', () => {
+    const pages: [string, string][] = [['Restock planner', 'stock'], ['Bought together', ''], ['Catalogue', 'stock'], ['Stock history', '']];
+    expect(best('stock', pages, (page) => page).map(([name]) => name)).toEqual(['Stock history', 'Restock planner', 'Catalogue']);
   });
 });

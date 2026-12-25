@@ -5,6 +5,7 @@ import type { Task, TaskKind, TaskList } from '../../src/tasks';
 import { istDate } from '../../src/dates';
 import { api, useLive } from './api';
 import { useMe } from './me';
+import { useSlides } from './motion';
 import { itemNames, nextStep, rescueText, type Order } from './order';
 import { Badge, Do, Drawer, go, Icon, Loading, PageTitle, toast, Views, when, type IconName } from './ui';
 
@@ -13,7 +14,7 @@ const SKIPPABLE: TaskKind[] = ['campaigns', 'stock', 'prices'];
 
 /** A customer has answered the agent. Every order gets its own line, because every customer chose their own day. */
 function answeredTask(order: Order): Task {
-  const day = order.rescue?.agreed?.day;
+  const day = order.rescue?.agreed.day;
   const again = nextStep(order) === 'shipped';
   return {
     key: `order-${order.id}`, kind: 'orders', title: rescueText(order)!, detail: itemNames(order), evidence: `${order.id} · ${order.name}, ${order.city}`,
@@ -38,7 +39,7 @@ export function TaskRow({ task, small, skipped, onDone }: { task: Task; small?: 
   const mayFinish = can('POST', '/tasks');
   const skip = (yes: boolean) => async () => { await api(`ops/tasks/${task.key}/skip`, 'POST', { skip: yes }); await onDone(); };
   return (
-    <li className={task.urgent ? 'urgent' : ''}>
+    <li data-slide={task.key}>
       <span className={`task-icon ${task.kind}`}><Icon name={icon} /></span>
       <div><b>{task.title}</b>{!small && <p>{task.detail}</p>}<small>{task.urgent && <Badge kind="failed">Urgent</Badge>}{!small && <Badge kind="none">{name}</Badge>}<span>{task.evidence}{task.member && ` · For ${task.member}`}{task.due && ` · Until ${new Date(task.due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}</span></small></div>
       <div className="buttons">
@@ -85,9 +86,10 @@ export function Tasks({ argument }: { argument: string }) {
   const { can } = useMe();
   const { data, error, reload } = useTasks();
   const [adding, setAdding] = useState(false);
+  const shown = !data ? [] : argument === 'skipped' ? data.skipped : argument in KINDS ? data.open.filter(({ kind }) => kind === argument) : data.open;
+  const list = useSlides<HTMLUListElement>(shown.map(({ key }) => key).join(), argument);
   if (!data) return <Loading error={error} />;
   const kinds = (Object.keys(KINDS) as TaskKind[]).filter((kind) => data.open.some((task) => task.kind === kind) || argument === kind);
-  const shown = argument === 'skipped' ? data.skipped : argument in KINDS ? data.open.filter(({ kind }) => kind === argument) : data.open;
   return (
     <>
       <PageTitle title="Tasks" about="Everything that waits for a person, urgent first.">{can('POST', '/tasks') && <button className="main" onClick={() => setAdding(true)}><Icon name="plus" />New task</button>}</PageTitle>
@@ -100,7 +102,7 @@ export function Tasks({ argument }: { argument: string }) {
           {argument === 'done' ? (
             <><ul className="rows">{data.done.map((one) => <li key={one.id}><Icon name="check" /><span>{one.title}<small>{one.by} · {when(one.at)}</small></span></li>)}</ul>{!data.done.length && <p className="empty">Nothing yet.</p>}</>
           ) : (
-            <><ul className="task-list">{shown.map((task) => <TaskRow key={task.key} task={task} skipped={argument === 'skipped'} onDone={reload} />)}</ul>
+            <><ul className="task-list" ref={list}>{shown.map((task) => <TaskRow key={task.key} task={task} skipped={argument === 'skipped'} onDone={reload} />)}</ul>
               {!shown.length && <div className="nothing"><Icon name="check" /><b>Nothing waits here</b><p>New work shows up by itself.</p></div>}</>
           )}
         </section>

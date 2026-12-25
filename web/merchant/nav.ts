@@ -36,12 +36,12 @@ export const SECTIONS: Section[] = [
     page('cities', 'Orders by city', '/cities', 'orders', 'Where your orders go, and where they come back from.', ['A city with many returns may be better without cash on delivery.']),
   ] },
   { id: 'stock', group: 'Business', label: 'Stock', icon: 'box', pages: [
-    page('stock', 'Stock overview', '/stock', 'products', 'How long your stock lasts, and what it is worth.', ['“Days left” counts with the sales of the last 30 days.']),
+    page('stock', 'Stock overview', '/stock', 'products', 'How long your stock lasts, and what it is worth.', ['How long a product lasts is an estimate from the sales of the last 8 weeks.']),
     page('stock/plan', 'Restock planner', '/stock/plan', 'products', 'What to order, how much, and by which day.', ['Type how many days your supplier needs, and the last day to order moves with it.']),
     page('stock/history', 'Stock history', '/stock/history', 'products', 'When each product ran out, and the sales it cost.', ['Red days had no stock.']),
   ] },
   { id: 'money', group: 'Business', label: 'Profit', icon: 'money', pages: [
-    page('money', 'Profit', '/money', 'money', 'What is left after product costs and returned parcels.', ['Type your real costs on the Products page.']),
+    page('money', 'Profit', '/money', 'money', 'What is left after all costs, and where the money goes.', ['Type what your courier and packing cost under “Your costs”.']),
     page('cash', 'Cash from courier', '/cash', 'money', 'What customers paid at the door and the courier still owes you.', ['Write down each payment when it arrives.', 'If something is missing, it names the parcels that fit the amount.']),
     page('returns', 'Returns', '/returns', 'money', 'Which products and cities send parcels back, and what that costs.', ['Each returned parcel costs you about ₹175.']),
   ] },
@@ -84,7 +84,7 @@ export const SECTIONS: Section[] = [
     page('dip', 'Why sales changed', '/dip', 'money', 'Finds what moved your sales up or down.', ['It compares two periods, product by product.']),
   ] },
   { id: 'workspace', group: 'Workspace', label: 'Workspace', icon: 'team', pages: [
-    page('ai', 'Ask AI', '/connections', 'orders', 'Run your shop from ChatGPT, Claude or Gemini.', ['Connect your app once. After that, just ask.', 'The app works with your role, so it can never do more than you.']),
+    page('ai', 'AI apps', '/connections', 'orders', 'Run your shop from ChatGPT, Claude or Gemini.', ['Connect your app once. After that, just ask.', 'The app works with your role, so it can never do more than you.']),
     page('memory', 'Shop memory', '/memory', 'team', 'Goals and rules that every AI app follows.', ['Write “never discount watches”, and no AI app will.']),
     page('team', 'Team', '/team', 'team', 'Who works here, and what each person may do.', ['Each person gets their own login code.', 'Removing someone stops their login and their AI apps at once.']),
   ] },
