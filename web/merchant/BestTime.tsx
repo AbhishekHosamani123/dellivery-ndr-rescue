@@ -1,7 +1,7 @@
 /** The hours and days on which shoppers visit and buy, as a map of one week. */
 
 import { useState, type KeyboardEvent } from 'react';
-import { percent, type timeReport } from '../../src/insights';
+import { clock, percent, WEEKDAYS, type Report, type timeReport } from '../../src/insights';
 import { useLive } from './api';
 import './insights.css';
 import { Empty, Note } from './kit';
@@ -9,14 +9,10 @@ import { useMe } from './me';
 import { pageFor } from './nav';
 import { Loading, PageTitle, Tabs } from './ui';
 
-type Report = ReturnType<typeof timeReport> & { samples: boolean };
-
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const RANKS = ['Best time', 'Second best', 'Third best'];
 /** With fewer than this, a few people can change the picture. */
 const ENOUGH = 50;
 
-const clock = (hour: number) => `${String(hour % 24).padStart(2, '0')}:00`;
 const dateOf = (at: number) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
 
 /** The arrow keys go from square to square. On a phone the map is turned, so that the days are columns. */
@@ -33,7 +29,7 @@ export function BestTime() {
   const [chosen, setChosen] = useState('orders');
   const [days, setDays] = useState('84');
   const [square, setSquare] = useState<[day: number, hour: number] | null>(null);
-  const { data, error } = useLive<Report>(`ops/insights/time?what=${chosen}&days=${days}`);
+  const { data, error } = useLive<Report<typeof timeReport>>(`ops/insights/time?what=${chosen}&days=${days}`);
   const { can } = useMe();
   const { label, about } = pageFor('insights/time');
   if (!data) return <Loading error={error} />;

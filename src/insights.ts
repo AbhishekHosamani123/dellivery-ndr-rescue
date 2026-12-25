@@ -186,7 +186,7 @@ const wishOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u
   .map((word) => word.replace(/(?<=ss|sh|ch|x)es$|(?<=[^s])s$/, '')).join('');
 
 /** People who `bought` ordered within a day after the search. */
-interface Searched { times: number; people: number; bought: number }
+export interface Searched { times: number; people: number; bought: number }
 export interface Wish extends Searched { text: string; /** Other ways in which people typed it. */ also: string[]; /** Products that the newest search found. */ found: number }
 
 /** What people look for, with the same wishes together, the most typed first. */
@@ -278,7 +278,13 @@ export interface Shopper {
   steps: Pick<ShopEvent, 'at' | 'kind' | 'product' | 'text' | 'found'>[];
 }
 
-// Words for the pages
+// For the pages and the AI tools
+
+/** What a route answers: the report, and whether made-up shoppers are in it. */
+export type Report<Rule extends (...input: never[]) => object> = ReturnType<Rule> & { samples: boolean };
+
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export const clock = (hour: number) => `${String(hour % 24).padStart(2, '0')}:00`;
 
 export const percent = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
 /** 8 minutes, 3 hours or 2 days. */

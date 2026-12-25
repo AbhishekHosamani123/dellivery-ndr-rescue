@@ -43,7 +43,7 @@ function Card({ now, shopper: { key, name, start, end, again, source, came, prod
 }
 
 export function LiveShoppers() {
-  const { data, error } = useLive<Answer>('ops/insights/live');
+  const { data, error } = useLive<Answer>('ops/insights/live', 5);
   const [shown, setShown] = useState<Answer>();
   // The cards slide to their new places. This has to wait until React has finished with the page it is just drawing.
   useEffect(() => { if (data) queueMicrotask(() => rearrange(() => setShown(data))); }, [data]);

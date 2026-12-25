@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from 'react';
 import { productById } from '../../src/catalogue';
-import { duration, percent, type pathReport, type Source } from '../../src/insights';
+import { duration, percent, type pathReport, type Report, type Source } from '../../src/insights';
 import { useLive } from './api';
 import { saveCsv } from './DataTable';
 import './insights.css';
@@ -11,7 +11,7 @@ import { pageFor } from './nav';
 import { ShortTable } from './ShortTable';
 import { Badge, Change, Count, DAYS, Icon, Loading, PageTitle, Tabs, Thumb } from './ui';
 
-type Report = ReturnType<typeof pathReport> & { samples: boolean };
+type Path = Report<typeof pathReport>;
 
 const STEPS = ['Visited the shop', 'Looked at a product', 'Added to the cart', 'Reached the checkout', 'Ordered'];
 /** When fewer people take the step with this number: what it means, who left there, and where to do something about it. */
@@ -26,7 +26,7 @@ const FROM: Record<Source, string> = { direct: 'Straight to the shop', search: '
 const whole = (value: number) => Math.round(value).toLocaleString('en-IN');
 const nameOf = (id: string) => productById(id)?.name ?? id;
 
-function Advice({ days, people, before, weakest }: Report) {
+function Advice({ days, people, before, weakest }: Path) {
   if (!weakest || !before) {
     return (
       <Note icon="gift" title={`${whole(people[2] - people[4])} people added something and did not order`}>
@@ -50,7 +50,7 @@ function Advice({ days, people, before, weakest }: Report) {
 export function Funnel() {
   const [days, setDays] = useState('30');
   const [only, setOnly] = useState('all');
-  const { data, error } = useLive<Report>(`ops/insights/funnel?days=${days}`);
+  const { data, error } = useLive<Path>(`ops/insights/funnel?days=${days}`);
   const { label, about } = pageFor('insights');
   if (!data) return <Loading error={error} />;
   const { people, before, weakest, products, time, sources, samples } = data;

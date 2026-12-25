@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { daysStart, istDate } from '../src/dates';
-import { bestWindows, customersOf, daysToSecond, due, duration, indianHour, months, path, pathByProduct, pathReport, repeatReport, salesFromRepeat, searchReport, sources, timeToOrder, visits, weakest, week, type EventKind, type ShopEvent } from '../src/insights';
+import { bestWindows, customersOf, daysToSecond, due, duration, indianHour, months, path, pathByProduct, pathReport, repeatReport, salesFromRepeat, searchReport, sources, timeReport, timeToOrder, visits, weakest, week, type EventKind, type ShopEvent, type Shopper } from '../src/insights';
 import type { ShopOrder } from '../src/orders';
 import { sampleDay, sampleSteps, sampleVisits } from '../src/samples';
+import { insightsTools } from '../src/tools/insights';
+import { toolbox } from '../src/tools/kit';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -135,11 +137,11 @@ describe('Customers who come back', () => {
   });
 });
 
-describe('Made-up steps', () => {
-  const now = ist('2026-12-24T21:00:00');
-  const orders = Array.from({ length: 41 }, (_, ago) => sampleDay(istDate(now, -ago), ago, now)).flat().filter(({ at }) => at <= now);
-  const steps = sampleSteps(orders, 40, now);
+const now = ist('2026-12-24T21:00:00');
+const orders = Array.from({ length: 41 }, (_, ago) => sampleDay(istDate(now, -ago), ago, now)).flat().filter(({ at }) => at <= now).sort((a, b) => a.at - b.at);
+const steps = sampleSteps(orders, 40, now);
 
+describe('Made-up steps', () => {
   it('always makes the same steps, marks them, and puts them in order of time', () => {
     expect(sampleSteps(orders, 40, now)).toEqual(steps);
     expect(steps.every(({ at, sample }) => sample && at <= now)).toBe(true);
@@ -164,6 +166,40 @@ describe('Made-up steps', () => {
     expect(ordered / visited).toBeGreaterThan(0.02);
     expect(ordered / visited).toBeLessThan(0.06);
     expect(searchReport(steps).wishes.find(({ text }) => text === 'saree')).toMatchObject({ found: 0, also: ['sarees'] });
+  });
+});
+
+describe('The tools for an AI', () => {
+  const live: Shopper = { key: '4f2ac01d77be', name: 'Asha Rao', start: now - 9 * MINUTE, end: now - 2 * MINUTE, again: true, source: 'offer', came: 2, product: 'linen-shirt', items: 2, worth: 1998, steps: [] };
+  const answers: Record<string, object> = {
+    funnel: { samples: true, ...pathReport(steps, 30, now) }, time: { samples: true, ...timeReport('orders', orders.map(({ at }) => at), now) },
+    searches: { samples: true, ...searchReport(steps) }, repeat: { samples: true, ...repeatReport(orders, now) }, live: { now, shoppers: [live] },
+  };
+  const asked: string[] = [];
+  const box = toolbox((path) => { asked.push(path); return Response.json(answers[/^\/insights\/(\w+)/.exec(path)![1]]); });
+  insightsTools(box);
+  const run = (name: string, input = {}): Promise<any> => box.tools.find((tool) => tool.name === name)!.run(input);
+
+  it('keep names and browser numbers out, and stay short', async () => {
+    const secrets = [live.key, live.name, ...orders.flatMap(({ name, customer }) => [name, customer!])];
+    for (const { name, kind } of box.tools) {
+      const text = JSON.stringify(await run(name));
+      expect(text.length).toBeLessThan(8000);
+      expect(secrets.filter((secret) => text.includes(secret))).toEqual([]);
+      expect(kind).toBe('look');
+    }
+  });
+  it('give every figure a name', async () => {
+    const [visit, view] = (await run('get_funnel', { days: 7 })).steps;
+    expect(asked.at(-1)).toBe('/insights/funnel?days=7');
+    expect(visit).toMatchObject({ step: 'visit', went_on_percent: null });
+    expect(view.went_on_percent).toBeCloseTo((view.people / visit.people) * 100, 1);
+    const { best, hours } = await run('get_best_times', { count: 'orders', weeks: 4 });
+    expect(asked.at(-1)).toBe('/insights/time?what=orders&days=28');
+    expect(best[0].time).toMatch(/^\w+day \d\d:00 to \d\d:00$/);
+    expect(hours.Sunday).toHaveLength(24);
+    expect((await run('list_searches', { only_nothing_found: true })).wishes.map(({ text }: any) => text)).toContain('saree');
+    expect((await run('get_live_shoppers')).shoppers).toEqual([{ furthest_step: 'cart', product_id: 'linen-shirt', cart_items: 2, cart_value: 1998, minutes_in_shop: 7, minutes_since_last_step: 2, was_here_before: true, came_from: 'offer' }]);
   });
 });
 

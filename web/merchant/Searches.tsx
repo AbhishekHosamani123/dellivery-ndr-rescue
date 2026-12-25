@@ -1,7 +1,7 @@
 /** What shoppers type into the search, and what they do not find. */
 
 import { useState } from 'react';
-import { percent, type searchReport, type Wish } from '../../src/insights';
+import { percent, type Report, type searchReport, type Wish } from '../../src/insights';
 import { useLive } from './api';
 import { saveCsv } from './DataTable';
 import './insights.css';
@@ -10,14 +10,12 @@ import { pageFor } from './nav';
 import { ShortTable } from './ShortTable';
 import { Badge, Count, DAYS, Icon, Kpi, Loading, PageTitle, Tabs } from './ui';
 
-type Report = ReturnType<typeof searchReport> & { samples: boolean };
-
 const whole = (value: number) => Math.round(value).toLocaleString('en-IN');
 const Words = ({ text, also }: Wish) => <div><b>{text}</b>{also.length > 0 && <small>also {also.join(', ')}</small>}</div>;
 
 export function Searches() {
   const [days, setDays] = useState('30');
-  const { data, error } = useLive<Report>(`ops/insights/searches?days=${days}`);
+  const { data, error } = useLive<Report<typeof searchReport>>(`ops/insights/searches?days=${days}`);
   const { label, about } = pageFor('insights/searches');
   if (!data) return <Loading error={error} />;
   const { hits, misses, wishes, samples } = data;

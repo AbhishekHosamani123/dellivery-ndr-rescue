@@ -1,6 +1,6 @@
 /** How many customers come back, after how long, and who should order again about now. */
 
-import { percent, type repeatReport } from '../../src/insights';
+import { percent, type repeatReport, type Report } from '../../src/insights';
 import { useLive } from './api';
 import { saveCsv } from './DataTable';
 import './insights.css';
@@ -9,12 +9,10 @@ import { pageFor } from './nav';
 import { ShortTable } from './ShortTable';
 import { Avatar, Count, Icon, Kpi, Loading, PageTitle, rupees, shortRupees } from './ui';
 
-type Report = ReturnType<typeof repeatReport> & { samples: boolean };
-
 const monthName = (month: string, length: 'short' | 'long') => new Date(`${month}-15`).toLocaleDateString('en-IN', { month: length, year: length === 'short' ? 'numeric' : undefined });
 
 export function RepeatBuyers() {
-  const { data, error } = useLive<Report>('ops/insights/repeat');
+  const { data, error } = useLive<Report<typeof repeatReport>>('ops/insights/repeat');
   const { label, about } = pageFor('customers/repeat');
   if (!data) return <Loading error={error} />;
   const { customers, again, months, second, sales, due, samples } = data;
