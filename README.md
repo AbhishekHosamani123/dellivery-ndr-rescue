@@ -18,24 +18,32 @@ Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build).
 4. Log in to the dashboard. **Orders** shows your order, and **Failed deliveries** shows its chat, timeline and TMS update.
 5. Press **Take over the chat**, reply as the team, then hand the chat back.
 6. Back in **Orders**, send the order out again. The shopper's order page follows along.
-7. For a campaign, open the same product twice in the shop. Then open **Campaigns**, choose **Interested** and press **Approve and start**. The offer appears in your shop within 20 seconds.
+7. For a campaign, open the same product twice in the shop. Then open **Campaigns**, choose the offer for **Interested** and press **Approve and start**. The offer appears in your shop within 20 seconds.
 
 ## The merchant dashboard
 
-| Page | What it does |
+| Section | Pages |
 |---|---|
-| Overview | Jobs waiting now, sales against the period before, a health score, sales by category, best sellers and low stock |
-| Orders | Pack, hand to the courier, mark delivered or failed, cancel, take back, search, download as CSV |
-| Products | Change price, cost and stock, take a product off sale, or hide a review. The shop follows at once |
+| Overview | Sales, orders, profit and deliveries with small charts, a day-by-day chart, **Fix now**, a health score, best sellers and low stock. **Tasks** lists everything that waits for a person. **Activity** shows who changed what, also through an AI app |
+| Orders | Ready lists, search, sorting, columns, notes, and bulk packing, assigning and printing. An **order board** to drag orders from step to step. **Failed deliveries** is the ops console with chats, human takeover and metrics. **Agent rules** sets tone, languages and allowed actions per brand |
+| Products | Price, cost, stock and on sale. The shop follows at once. **Ideas** says what to restock or make cheaper. **Reviews** can be hidden |
 | Customers | Seven groups, such as left a cart, best customers and gone quiet, with each customer's orders and offers |
-| Campaigns | An offer for each group with a coupon code. The discount is limited so that every sale still earns money. You read, change and approve it, start it now or later, and see what it sold |
-| Profit and returns | What is left after product costs, discounts and returned parcels, by product and city |
-| Ideas | What to restock or make cheaper, with one click to do it and one to undo it |
-| WhatsApp | Links your number with a QR code, and shows what was sent and read |
-| Failed deliveries | The ops console: chats, human takeover, filters and metrics |
-| Agent rules | Tone, languages and allowed actions per brand |
-| Connect AI | Connects ChatGPT, Claude, Gemini and other AI apps through MCP, and disconnects them |
-| Ask AI | Answers questions about the store's own figures. It cannot change anything |
+| Campaigns | An offer for each group with a coupon code. The discount is limited so that every sale still earns money. Start it now or later, or save it under **To approve**. Also results, coupons and WhatsApp |
+| Profit | What is left after costs, discounts and returns, and a **report builder** that groups orders by day, city, product and more |
+| Workspace | **Ask AI** connects ChatGPT, Claude or Gemini and lists ready jobs. **Team** gives each person a login and a role |
+
+`Ctrl+K` searches pages, orders, products and customers from anywhere.
+
+### Team roles
+
+| Role | May do |
+|---|---|
+| Owner | Everything. Only the owner changes the team or links WhatsApp |
+| Manager | Orders, products, customers, campaigns and profit |
+| Order team | Orders, deliveries, chats and tasks. Sees no profit, customer list or campaigns |
+| Only looks | Reads the figures, changes nothing |
+
+Each person has their own login code. It is shown once, and only its hash is stored. The server checks the role on every request, so a changed or removed login counts at once, also in AI apps.
 
 About 1,000 made-up **sample orders** fill the charts. They are marked as samples, and a link on the overview hides them.
 
@@ -52,13 +60,17 @@ People who did not write to the shop first never get a message. STOP ends everyt
 
 ## Run the shop from an AI app (MCP)
 
-The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Connect AI** in the dashboard has the steps for each app.
+The address is `https://dellivery-ndr-rescue.two27.workers.dev/mcp`. Add it as a custom connector in an app that supports remote MCP servers with OAuth. **Ask AI** in the dashboard has the steps for each app, and shows when it is connected.
 
-1. The app opens a login page of the shop. Enter the dashboard password.
-2. Choose **Only look** (12 tools) or **Look and make changes** (25 tools).
-3. Ask, for example, "Which orders should I pack today?" or "Set the stock of the White Linen Shirt to 25".
+1. The app opens a login page of the shop. Enter the dashboard password, or your own login code.
+2. Choose **Only look** (22 tools) or **Look and make changes** (46 tools).
+3. Ask, for example, "Which orders should I pack today?" or "Create a campaign for customers who left a cart".
 
-The tools cover sales, profit, orders, products, customer groups, campaigns, ideas, failed deliveries, customer chats and agent rules. They use the same routes as the dashboard, so the same checks apply. Names, phone numbers and addresses that our code recognises are hidden from the AI app.
+The app works with the role of the person who connected it, and uses the same routes as the dashboard, so the same checks apply. It can plan the day, pack and assign orders, answer customers, change prices and stock, build reports, and create and approve campaigns. A campaign it creates waits for approval first. Everything it changes is in the activity log under its name.
+
+There are 12 **skills**, such as the weekly report, the restock plan or winning back customers. Each is a list of steps, offered as an MCP prompt and through `list_skills` and `get_skill`.
+
+Names, phone numbers and addresses that our code recognises are hidden from the AI app. It cannot change the team, link WhatsApp or read a password.
 
 ## Feature status
 
@@ -133,7 +145,8 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 - The 2,000 seeded deliveries are not contacted automatically. New ones are. Use **Contact the next 20** for the old ones.
 - Unusual address formats may be read wrongly. The customer sees the address and must confirm it before it is saved.
 - The free Cloudflare plan covers roughly 1,200 AI readings a day. After that the agent continues with rules only.
-- The console has one shared password and no separate users. Everyone who has it can also connect an AI app. Changing it does not disconnect apps: use **Disconnect** for that.
+- Login codes are long and random, but there is no second factor or company login. Changing the owner's password does not disconnect the owner's AI apps: use **Disconnect** for that.
+- The AI apps are told to ask before they change anything. The shop cannot force them to.
 - MCP was tested with the official MCP client library, not yet inside ChatGPT, Claude or Gemini. Which plans and countries allow custom connectors is up to those companies.
 
 ## AI usage log
@@ -142,7 +155,8 @@ The split-flap board on the start page is [React Bits](https://reactbits.dev) Sp
 |---|---|---|
 | 24 Dec 2026 | Claude Code | Studied the brief and data, proposed the design, and wrote the code, tests and documents. Redesigned the pages, choosing a component through the React Bits MCP. Wrote the Shopi-style shop from my earlier design, then the merchant dashboard and its MCP connection |
 | 25 Dec 2026 | Claude Code | Listed the features of my two earlier projects and wrote them new here: customer groups, campaigns, coupons, profit, ideas, reviews and WhatsApp |
-| In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates. It also finds products for shoppers when the normal search finds none, and answers the merchant's questions about store figures |
+| 25 Dec 2026 | Claude Code | Redesigned the dashboard. The look is inspired by the ScaleSKUs dashboard, and the code is new. Added team roles, tasks, approvals, activity log, order board, report builder and the AI skills |
+| In the product | Gemma 4 26B on Cloudflare Workers AI | Turns a masked customer message into structured data. It never writes replies or TMS updates. It also finds products for shoppers when the normal search finds none, and drafts campaign messages |
 
 What AI got wrong during the build, and how it was caught:
 

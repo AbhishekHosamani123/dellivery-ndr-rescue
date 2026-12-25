@@ -34,7 +34,12 @@ flowchart LR
 | `src/dates.ts` | Which dates and slots can be booked |
 | `src/catalogue.ts` | The demo shop's products and search, shared by the server and the shop |
 | `src/shop.ts` | Orders, prices, stock and sales reports |
-| `src/marketing.ts` | The rest of the shop's Durable Object: customers, campaigns, coupons, reviews and the WhatsApp queue |
+| `src/marketing.ts` | Customers, campaigns, coupons, reviews and the WhatsApp queue |
+| `src/team.ts` | The class that runs as the shop's Durable Object: team, tasks, campaign approvals, notes and the activity log |
+| `src/roles.ts` | What each role may do, in one function used by the server and the dashboard |
+| `src/reports.ts` | Groups orders for the report builder |
+| `src/skills.ts` | Step-by-step jobs for AI apps |
+| `src/activity.ts` | Says in simple words what a change was |
 | `src/growth.ts` | The rules for customer groups, safe discounts, ideas and profit. No storage, so all of it is tested |
 | `src/whatsapp.ts` | The client for the WhatsApp gateway, and reading what it sends us |
 | `src/orders.ts` | The steps an order can take |
@@ -42,7 +47,7 @@ flowchart LR
 | `src/llm.ts` | The one place that calls the LLM |
 | `src/mcp.ts` | The tools for AI apps. Each calls a dashboard route |
 | `src/connect.ts` | Password check, and the OAuth login that connects AI apps |
-| `src/advice.ts` | Product suggestions for shoppers and answers for the merchant |
+| `src/advice.ts` | Product suggestions for shoppers and drafts of campaign messages |
 | `web/shop/` | The demo shop and its chat panel (React) |
 | `web/merchant/` | The merchant dashboard at `/console`, with the ops console (React) |
 | `web/chat.*` | The plain customer chat (JavaScript) |
@@ -114,8 +119,10 @@ The TMS sometimes saves a write but loses the answer. A plain retry would then b
 ## Safety
 
 - Names, phones, emails, long numbers and the addresses our parser finds are masked before the LLM. `tests/address.test.ts` and `tests/agent.test.ts` check this.
-- Shop and dashboard questions go to the LLM with emails and phone numbers masked. The merchant's answers are built from totals, never from customer details.
-- AI apps connected through MCP get no customer names, phones or addresses. They look only, unless the merchant allows changes at login. Tools that cannot be undone are marked, so an AI app can ask first. The shop itself cannot force the app to ask.
+- Shop questions go to the LLM with emails and phone numbers masked.
+- One middleware checks the role on every dashboard and MCP request, and reads it again each time. A route that is not listed is closed for the order team. Login codes have 80 random bits, and only their hash is stored.
+- The activity log keeps who, when, which AI app and what. It never keeps customer names or message texts.
+- AI apps connected through MCP get no customer names, phones or addresses. They look only, unless the person allows changes at login, and never get more than that person's role. Tools that cannot be undone are marked, so an AI app can ask first. The shop itself cannot force the app to ask.
 - WhatsApp numbers are stored only for shoppers who joined. Messages from anyone else, and from groups, are dropped without being saved. The gateway must send a secret key with each message.
 - A WhatsApp test goes only to the merchant's own number, so the dashboard cannot be used to write to strangers.
 - Password tries and app registrations are limited per visitor address.
