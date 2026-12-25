@@ -135,9 +135,9 @@ const MODE: Record<Mode, string> = { off: 'Switched off the rule', ask: 'Set to 
 export const automationWords: Words = {
   automations({ id, what, body: { mode, stop, yes } }) {
     if (id === 'write') return null;
-    if (id === 'stop') return [stop === false ? 'Started the rules again' : 'Stopped all rules', 'automations'];
-    if (id === 'log') return [yes === undefined ? 'Took back what a rule did' : `Said ${yes ? 'yes' : 'no'} to a question of a rule`, 'automations/log'];
-    return isRule(id) ? [`${what === 'run' ? 'Ran the rule' : isMode(mode) ? MODE[mode] : 'Changed the numbers of the rule'} “${RULES[id].name}”`, 'automations'] : null;
+    if (id === 'stop') return [stop === false ? 'Started the rules again' : 'Stopped all rules', 'automation'];
+    if (id === 'log') return [yes === undefined ? 'Took back what a rule did' : `Said ${yes ? 'yes' : 'no'} to a question of a rule`, 'automation/log'];
+    return isRule(id) ? [`${what === 'run' ? 'Ran the rule' : isMode(mode) ? MODE[mode] : 'Changed the numbers of the rule'} “${RULES[id].name}”`, 'automation'] : null;
   },
   alerts: ({ id }) => (id === 'settings' ? ['Changed which alerts come', 'alerts'] : null),
   watchlist: ({ method, id, what }) => [`${method === 'DELETE' ? 'Took off the watchlist:' : 'Put on the watchlist:'} ${id === 'product' ? productById(what)?.name ?? 'a product' : what}`, 'watchlist'],

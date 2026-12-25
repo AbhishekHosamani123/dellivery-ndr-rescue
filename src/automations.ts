@@ -194,7 +194,7 @@ export class Automations extends FestivalPlans {
       count++;
     }
     const waiting = this.rows(`SELECT COUNT(*) AS n FROM automation_log WHERE state = 'waiting'`)[0].n as number;
-    if (mode === 'ask' && count) this.alert('rule', { key: 'rule', title: waiting === 1 ? 'A rule needs your yes' : `${waiting} questions from your rules`, detail: `The newest comes from “${name}”.`, link: 'automations', tone: 'calm' });
+    if (mode === 'ask' && count) this.alert('rule', { key: 'rule', title: waiting === 1 ? 'A rule needs your yes' : `${waiting} questions from your rules`, detail: `The newest comes from “${name}”.`, link: 'automation', tone: 'calm' });
     this.settleQuestions();
     return count;
   }

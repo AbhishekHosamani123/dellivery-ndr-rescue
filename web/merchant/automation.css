@@ -4,6 +4,7 @@
 .au-tabs { margin: 18px 0 4px; }
 
 .au-sentence { font-size: 15px; line-height: 2; text-wrap: pretty; }
+.au-keep { white-space: nowrap; }
 .au-then { font-weight: 600; }
 input.au-number:not([type='radio'], [type='checkbox'], [type='range']) { box-sizing: content-box; width: auto; min-height: 26px; margin: 0 1px; padding: 0 7px; border-color: #b9b1e2; border-radius: 7px; background: var(--accent-wash); color: var(--accent); font-weight: 600; text-align: center; field-sizing: content; }
 .au-number:hover:not(:disabled, :focus) { border-color: var(--accent); }
