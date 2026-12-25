@@ -1,6 +1,7 @@
 /** Tools for figures, reports, tasks and the team. */
 
 import { z } from 'zod';
+import { daysStart, istDate } from '../dates.ts';
 import { GROUPINGS, type Grouping } from '../reports.ts';
 import { at, DAYS, PAGE, query, type Row, type Toolbox, TO } from './kit.ts';
 import { ORDER_STATUS } from './orders.ts';
@@ -26,12 +27,17 @@ export function businessTools({ tool, send }: Toolbox): void {
       };
     });
 
-  tool('look', 'make_report', 'Make a report', 'Orders, pieces, sales, profit and returns, grouped any way you need. Use it for every question about figures that the other tools do not answer.',
+  tool('look', 'make_report', 'Make a report', 'Orders, pieces, sales, profit and returns, grouped any way you need. By month, every month in the answer is whole, except the current one when "unfinished" names it. Use it for every question about figures that the other tools do not answer.',
     {
-      by: z.enum(Object.keys(GROUPINGS) as [Grouping, ...Grouping[]]), days: z.number().int().min(1).max(180).optional().describe('The last days to count. The default is 30'),
+      by: z.enum(Object.keys(GROUPINGS) as [Grouping, ...Grouping[]]), days: z.number().int().min(1).max(730).optional().describe('The last days to count, up to today. The default is 30. To compare two months, use at least 62'),
       city: z.string().optional(), status: z.enum(ORDER_STATUS).optional(), product_id: z.string().optional().describe('Only orders with this product'),
     },
-    ({ by, days = 30, city, status, product_id }) => send(`/report?${query({ by, days, city, status, product: product_id })}`));
+    async ({ by, days = 30, city, status, product_id }) => {
+      const now = Date.now();
+      // Half a month at the start would look like a bad month.
+      const whole = by === 'month' ? Math.round((daysStart(1, now) - Date.parse(`${istDate(now, 1 - days).slice(0, 7)}-01T00:00:00+05:30`)) / 86_400_000) + 1 : days;
+      return { ...(await send(`/report?${query({ by, days: whole, city, status, product: product_id })}`)), today: istDate(now), unfinished: by === 'month' ? istDate(now).slice(0, 7) : undefined };
+    });
 
   tool('look', 'list_tasks', 'List tasks', 'Everything that waits for a person, urgent first: orders, customers, campaigns to approve, stock, prices and tasks of the team.', {},
     async () => { const { open, skipped, done } = await send('/tasks'); return { open: open.map(({ act, link, ...task }: Row) => task), skipped: skipped.length, done: done.slice(0, 10) }; });

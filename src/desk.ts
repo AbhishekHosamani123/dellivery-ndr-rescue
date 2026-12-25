@@ -412,9 +412,20 @@ export class Desk extends DurableObject<Env> {
 
   /** Creates a new failed delivery in the sandbox and starts its chat. */
   async createTest(reason: string, language: string, name: string, order?: Partial<NdrEvent>): Promise<{ id: string; awb: string } | null> {
-    const event = await this.tms().createTestNdr({ reason_code: reason, language, customer_name: name }, crypto.randomUUID());
+    let event: NdrEvent;
+    let used: boolean;
+    let tries = 0;
+    // The sandbox gives some parcel numbers a second time. A new order must never land in the chat of an earlier shopper.
+    do {
+      event = await this.tms().createTestNdr({ reason_code: reason, language, customer_name: name }, crypto.randomUUID());
+      used = !!this.first('SELECT conversation_id AS id FROM shipments WHERE awb = ?', event.awb)?.id;
+    } while (used && ++tries < 4);
     // The sandbox always invents its own product, so orders from the demo shop keep their own details here.
-    this.saveEvent({ ...event, ...order });
+    event = { ...event, ...order };
+    if (!this.saveEvent(event)) {
+      this.sql.exec('UPDATE shipments SET conversation_id = NULL, ndr_id = ?, brand = ?, reason = ?, attempted_at = ?, name = ?, city = ?, event = ? WHERE awb = ?',
+        event.ndr_id, event.brand, event.reason_code, event.attempted_at, event.customer.name, event.address.city, JSON.stringify(event), event.awb);
+    }
     const started = await this.start(event.awb, true);
     return started && { id: started.id, awb: event.awb };
   }

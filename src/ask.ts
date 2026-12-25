@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import { languageOf } from './intent.ts';
 import type { Table, Tool } from './tools.ts';
 
 export interface Said { by: 'merchant' | 'ai'; text: string }
@@ -24,6 +25,7 @@ export interface Question {
   today: string;
 }
 
+const TONGUES = { en: 'English', hinglish: 'Hinglish (Hindi in English letters)', hi: 'Hindi', ta: 'Tamil' };
 const TURNS = 4;
 const MOST_CALLS = 3;
 const MOST_DATA = 6000;
@@ -129,12 +131,15 @@ export async function answer(question: Question, think: (system: string, user: s
   const data: string[] = [];
   const tables: Table[] = [];
   let note = '';
+  const language = languageOf(question.text);
+  const tongue = language && TONGUES[language];
 
   for (let turn = 1; turn <= TURNS; turn++) {
     const user = [
       `Today is ${question.today}. The merchant has this page open: ${pages[question.page] ?? 'Overview'}.`,
       said.length ? `Said before:\n${said.slice(-8).map(({ by, text }) => `${by === 'ai' ? 'You' : 'Merchant'}: ${text.slice(0, 500)}`).join('\n')}` : '',
       `The merchant says:\n"""${question.text}"""`,
+      tongue ? `Write "text", "next" and the table in ${tongue}, also when the data or the notes are in another language.` : '',
       data.length ? `Data you have read:\n${data.join('\n')}` : '',
       turn === TURNS ? 'Answer now. You cannot read more.' : '',
       note,
