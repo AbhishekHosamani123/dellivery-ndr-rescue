@@ -338,7 +338,7 @@ test('an AI app finds people, saves offers for them, and starts them after a yes
   expect(people[0]).toMatchObject({ why: `Added the ${shirt.name} 1 hour ago, and did not order.`, product: shirt.name, percent: 8, interest: 45 });
   const made = await aiTool('create_campaign', { group: 'cart', customer_ids: [keys[1], keys[2]], own_offers: [{ customer_id: keys[2], percent: 12, message: 'For you: {product} {offer} {code}' }] });
   expect(made).toMatchObject({ proposal_id: 1, state: 'waiting', made_by: 'Claude', people: 2, samples: 0, channels: ['shop'], discount: 'fits each person, up to 12%' });
-  expect(made.offers.map((one: any) => [keys.indexOf(one.customer_id), one.percent, one.message]).sort()).toEqual([[1, 8, undefined], [2, 12, 'For you: {product} {offer} {code}']]);
+  expect(made.offers.map((one: any) => [keys.indexOf(one.customer_id), one.percent, one.message]).sort()).toEqual([[1, 8, undefined], [2, 12, 'For you: [product] [offer] [code]']]);
   expect(shop.offer(browser(2))).toBeNull();
   expect((await aiTool('list_campaigns')).waiting_for_approval).toMatchObject([{ proposal_id: 1, people: 2, up_to_percent: 12 }]);
   await aiTool('approve_campaign', { proposal_id: 1 });

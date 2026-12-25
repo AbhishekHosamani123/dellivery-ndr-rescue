@@ -19,6 +19,11 @@ const showOffer = ({ id, city, sample, reason, product, percent, safe, channels,
   customer_id: id, city, sample, why: reason, product: product!.name, price: product!.price, cost: product!.cost, percent, most: safe, you_keep: afterOffer(product!, percent).left, reached_in: channels, interest: intent.score,
 });
 
+/** Some AI apps swallow words in curly brackets, so the blanks of a message travel as [name]. */
+const shown = (message?: string) => message?.replace(/\{(\w+)\}/g, '[$1]');
+
+const readBlanks = (message?: string) => message?.replace(/\[(name|product|offer|code|until)\]/g, '{$1}');
+
 const showCampaign = ({ id, group, status, least, percent, starts, ends, people, samples, given, held, reached, opened, buyers, heldBuyers, orders, sales, discounts, profit, verdict, ...one }: Row) => ({
   campaign_id: id, group, status, percent: least === percent ? percent : `${least} to ${percent}`, channels: ways(one), starts: date(starts), ends: date(ends), people, samples,
   got_the_offer: { people: given, reached, opened, ordered: buyers }, got_nothing: { people: held, ordered: heldBuyers }, orders, sales, discounts, profit, result: verdict.text,
@@ -34,9 +39,9 @@ export function customerTools({ tool, send }: Toolbox, contacts: boolean): void 
     const sums = rows.map(({ product, percent }: PersonOffer) => afterOffer(product!, percent));
     const sum = (key: 'off' | 'left') => sums.reduce((total: number, one: Row) => total + one[key], 0);
     return {
-      proposal_id: id, state, problem, group, made_by: app ?? by, people: rows.length, samples: rows.filter(({ sample }: Row) => sample).length, channels: ways(one), message, starts: day(starts) ?? 'after the yes', days,
+      proposal_id: id, state, problem, group, made_by: app ?? by, people: rows.length, samples: rows.filter(({ sample }: Row) => sample).length, channels: ways(one), message: shown(message), starts: day(starts) ?? 'after the yes', days,
       discount: fitted ? `fits each person, up to ${percent}%` : `${percent}% for all`, if_all_buy: { discounts: sum('off'), you_keep: sum('left') },
-      offers: rows.slice(0, MOST_PEOPLE).map((row: PersonOffer & Row) => ({ ...showOffer(row), message: row.message === message ? undefined : row.message })),
+      offers: rows.slice(0, MOST_PEOPLE).map((row: PersonOffer & Row) => ({ ...showOffer(row), message: row.message === message ? undefined : shown(row.message) })),
     };
   };
 
@@ -81,7 +86,7 @@ export function customerTools({ tool, send }: Toolbox, contacts: boolean): void 
     async () => {
       const { campaigns, proposals } = await send('/campaigns');
       return {
-        waiting_for_approval: proposals.filter(({ state }: Row) => state === 'waiting').map(({ id, group, people, percent, message, days, by, app, ...one }: Row) => ({ proposal_id: id, group, people, up_to_percent: percent, message, channels: ways(one), days, made_by: app ?? by })),
+        waiting_for_approval: proposals.filter(({ state }: Row) => state === 'waiting').map(({ id, group, people, percent, message, days, by, app, ...one }: Row) => ({ proposal_id: id, group, people, up_to_percent: percent, message: shown(message), channels: ways(one), days, made_by: app ?? by })),
         started: campaigns.slice(0, MOST_CAMPAIGNS).map(showCampaign),
       };
     });
@@ -100,8 +105,8 @@ export function customerTools({ tool, send }: Toolbox, contacts: boolean): void 
       own_offers: z.array(z.object({ customer_id: z.string(), percent: z.number().int().min(1).max(50).optional(), message: z.string().max(500).optional() })).max(100).optional().describe('Another discount or message for some people'),
     },
     async ({ customer_ids, own_offers, ...input }) => {
-      const own = own_offers && Object.fromEntries(own_offers.map(({ customer_id, ...change }) => [customer_id, change]));
-      const { id } = await send('/campaigns', 'POST', { ...input, people: customer_ids, own, propose: true });
+      const own = own_offers && Object.fromEntries(own_offers.map(({ customer_id, ...change }) => [customer_id, { ...change, message: readBlanks(change.message) }]));
+      const { id } = await send('/campaigns', 'POST', { ...input, message: readBlanks(input.message), people: customer_ids, own, propose: true });
       return showProposal(id);
     });
 

@@ -111,7 +111,7 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Automatic tests | 826 of 826 |
+| Automatic tests | 827 of 827 |
 | Every dashboard page read as the demo merchant, on a local copy with a marked customer | 72 routes read, no name, number or address found |
 | A campaign on a local copy, with a stand-in for WhatsApp and a test mail server: proposal, approval, one WhatsApp, one email, order with the code, STOP | All steps passed |
 | Shop data made by the version before, opened by the new one | All orders kept |

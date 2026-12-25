@@ -11,6 +11,14 @@ const costNames = ({ orders, cancelled, returns, gross, discounts, sales, fees, 
   ({ orders, cancelled, came_back: returns, at_full_price: gross, discounts, sales, fees_from_shoppers: fees, product_costs: cost, courier, cash_handling: cash, packing, returned_parcels: lost, monthly_costs: fixed, profit });
 const HELPS: Record<string, string> = { returns: 'Half as many returned parcels', losing: 'No product that loses money', buying: 'Buying products 5% cheaper', courier: 'A courier that is ₹10 cheaper for each parcel' };
 
+/** Says in words if a figure went up or down since the row before, because an AI mixes the two up. */
+export const withChange = (rows: Row[]): Row[] => rows.map((row, index) => {
+  const before = rows[index - 1];
+  if (!before) return row;
+  const turn = (now: number, was: number) => (now === was || !was ? 'same' : `${now > was ? 'up' : 'down'} ${Math.abs(((now - was) / Math.abs(was)) * 100).toFixed(1)}%`);
+  return { ...row, since_the_one_before: Object.fromEntries(['orders', 'sales', 'average', 'profit', 'returnRate'].map((key) => [key, turn(row[key], before[key])])) };
+});
+
 export function businessTools({ tool, send }: Toolbox): void {
   tool('look', 'get_overview', 'Sales overview', 'Sales, orders, average order, delivery success, best sellers, low stock and what is waiting, compared with the period before.',
     { days: DAYS, to: TO },
@@ -36,7 +44,9 @@ export function businessTools({ tool, send }: Toolbox): void {
       const now = Date.now();
       // Half a month at the start would look like a bad month.
       const whole = by === 'month' ? Math.round((daysStart(1, now) - Date.parse(`${istDate(now, 1 - days).slice(0, 7)}-01T00:00:00+05:30`)) / 86_400_000) + 1 : days;
-      return { ...(await send(`/report?${query({ by, days: whole, city, status, product: product_id })}`)), today: istDate(now), unfinished: by === 'month' ? istDate(now).slice(0, 7) : undefined };
+      const made = await send(`/report?${query({ by, days: whole, city, status, product: product_id })}`);
+      if (by === 'week' || by === 'month') made.rows = withChange(made.rows);
+      return { ...made, today: istDate(now), unfinished: by === 'month' ? istDate(now).slice(0, 7) : undefined };
     });
 
   tool('look', 'list_tasks', 'List tasks', 'Everything that waits for a person, urgent first: orders, customers, campaigns to approve, stock, prices and tasks of the team.', {},

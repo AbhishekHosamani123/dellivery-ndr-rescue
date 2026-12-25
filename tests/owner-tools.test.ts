@@ -22,6 +22,11 @@ async function run(name: string, input: object, answer: unknown = { ok: true }) 
 }
 
 describe('the report for an AI app', () => {
+  it('says in words what went up and what went down', async () => {
+    const row = { orders: 10, sales: 200, average: 20, profit: 50, returnRate: 0.1 };
+    const { result } = await run('make_report', { by: 'month', days: 62 }, { rows: [row, { ...row, sales: 150, average: 15, returnRate: 0.2 }] });
+    expect((result as { rows: object[] }).rows[1]).toMatchObject({ since_the_one_before: { orders: 'same', sales: 'down 25.0%', average: 'down 25.0%', returnRate: 'up 100.0%' } });
+  });
   it('starts a report by month on the first day of a month', async () => {
     const { calls: [{ path }] } = await run('make_report', { by: 'month', days: 60 }, { rows: [] });
     const start = istDate(daysStart(Number(new URLSearchParams(path.split('?')[1]).get('days'))));
