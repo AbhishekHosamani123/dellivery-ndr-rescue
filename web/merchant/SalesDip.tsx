@@ -23,7 +23,7 @@ const STEP: Record<Step, { name: string; about: (data: Data) => string }> = {
 const CAUSE: Record<Cause, (was: number, is: number) => string> = {
   out: (was, is) => (is > was ? `Sold out on ${is} ${is === 1 ? 'day' : 'days'}` : `Back in stock. It was sold out on ${was} ${was === 1 ? 'day' : 'days'} before`),
   price: (was, is) => `Price ${is > was ? 'up' : 'down'} from ${rupees(was)} to ${rupees(is)}`,
-  returns: (was, is) => `${is} pieces came back, ${was} before`,
+  returns: (was, is) => `${is} ${is === 1 ? 'piece' : 'pieces'} came back, ${was} before`,
   views: (was, is) => `Looked at ${is} times, ${was} before`,
 };
 /** What to do, by the first thing we found, when sales fell and when they rose. */

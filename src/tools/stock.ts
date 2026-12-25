@@ -26,7 +26,7 @@ const SHOW: Record<'runs_out' | 'sold_out' | 'too_much', (row: Row) => boolean> 
 };
 const PARTS: Record<Step, string> = { orders: 'Number of orders', size: 'Size of an order', discounts: 'Discounts', cancelled: 'Cancelled orders', returned: 'Returned orders' };
 const CAUSES: Record<Cause, (was: number, is: number) => string> = {
-  out: (was, is) => `Sold out on ${is} days, ${was} before`, price: (was, is) => `Average price ₹${is}, ₹${was} before`, returns: (was, is) => `${is} pieces came back, ${was} before`, views: (was, is) => `Looked at ${is} times, ${was} before`,
+  out: (was, is) => `Sold out on ${is} days, ${was} before`, price: (was, is) => `Average price ₹${is}, ₹${was} before`, returns: (was, is) => `${is} ${is === 1 ? 'piece' : 'pieces'} came back, ${was} before`, views: (was, is) => `Looked at ${is} times, ${was} before`,
 };
 
 export function stockTools({ tool, send }: Toolbox): void {
