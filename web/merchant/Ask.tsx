@@ -10,13 +10,10 @@ import './ask.css';
 import { saveCsv } from './DataTable';
 import { useMe } from './me';
 import { PAGES, pageFor } from './nav';
-import { go, Icon } from './ui';
+import { canListen, hush, listen, speak } from '../speech';
+import { ASK, go, Icon, toast } from './ui';
 
-const EVENT = 'ask-ai';
 const SAVED = 'ask-ai';
-
-/** Opens the chat from any page. With a text it asks at once, with a skill it follows the steps of that job. */
-export const askAi = (text = '', skill = '') => dispatchEvent(new CustomEvent(EVENT, { detail: { text, skill } }));
 
 type Outcome = 'done' | 'no';
 type Entry = { by: 'merchant'; text: string } | { by: 'ai'; answer: Answer; outcomes: Record<number, Outcome> } | { by: 'problem'; text: string };
@@ -108,8 +105,6 @@ const Text = ({ text, fresh }: { text: string; fresh: boolean }): ReactNode =>
   <p className={fresh ? 'helper-text fresh' : 'helper-text'}>{fresh ? text.split(/(?<=\s)/).map((word, index) => <span key={index} style={{ animationDelay: `${Math.min(index * 22, 1400)}ms` }}>{word}</span>) : text}</p>;
 
 const Microphone = () => <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>;
-interface Listener { lang: string; onresult: (event: { results: { transcript: string }[][] }) => void; onend: () => void; start(): void; stop(): void }
-const Speech = (window as unknown as { webkitSpeechRecognition?: new () => Listener }).webkitSpeechRecognition;
 
 /** Where the merchant is now, without the tab or order number behind it. */
 const here = () => pageFor(location.hash.slice(2)).path;
@@ -120,7 +115,9 @@ export function AskPanel() {
   const [entries, setEntries] = useState(saved);
   const [doing, setDoing] = useState<string[] | null>(null);
   const [text, setText] = useState('');
-  const [listening, setListening] = useState<Listener | null>(null);
+  const [listening, setListening] = useState<{ stop: () => void } | null>(null);
+  /** Who asks by voice hears the answer too. */
+  const spoken = useRef(false);
   const [fresh, setFresh] = useState(-1);
   const input = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -144,40 +141,44 @@ export function AskPanel() {
       const answer = await send({ text: question, said, skill, page: here(), pages }, (title) => setDoing((old) => [...(old ?? []), title]));
       setFresh(now.current.length);
       keep([...now.current, { by: 'ai', answer, outcomes: {} }]);
+      if (spoken.current) speak(answer.text, 'en');
     } catch (error) {
       keep([...now.current, { by: 'problem', text: (error as Error).message }]);
     }
+    spoken.current = false;
     setDoing(null);
   };
   const latest = useRef(ask);
   latest.current = ask;
 
   useEffect(() => {
-    const listen = (event: Event) => {
+    const show = (event: Event) => {
       const { text, skill } = (event as CustomEvent<{ text: string; skill: string }>).detail;
       setOpen(true);
       if (text) latest.current(text, skill);
     };
-    addEventListener(EVENT, listen);
-    return () => removeEventListener(EVENT, listen);
+    addEventListener(ASK, show);
+    return () => removeEventListener(ASK, show);
   }, []);
-  useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  useEffect(() => { if (open) input.current?.focus(); else hush(); }, [open]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [entries.length, doing?.length, open]);
 
   if (!open) return null;
 
   const decide = (at: number, card: number, outcome: Outcome) =>
     keep(now.current.map((entry, index) => (index === at && entry.by === 'ai' ? { ...entry, outcomes: { ...entry.outcomes, [card]: outcome } } : entry)));
-  const talk = () => {
+  const talk = async () => {
     if (listening) return listening.stop();
-    const listener = new Speech!();
-    listener.lang = 'en-IN';
-    listener.onresult = ({ results }) => ask(results[0][0].transcript);
-    listener.onend = () => setListening(null);
-    listener.start();
-    setListening(listener);
+    hush();
+    const { heard, stop } = listen('en', setText);
+    setListening({ stop });
+    const words = await heard.catch(() => null);
+    setListening(null);
+    if (words === null) return toast('This browser may not use the microphone. Allow it next to the address.', true);
+    spoken.current = words !== '';
+    ask(words);
   };
-  const submit = (event?: FormEvent) => { event?.preventDefault(); ask(text); };
+  const submit = (event?: FormEvent) => { event?.preventDefault(); hush(); ask(text); };
 
   return (
     <aside className="helper" aria-label="Shopi AI" onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}>
@@ -213,7 +214,7 @@ export function AskPanel() {
       <form onSubmit={submit}>
         <textarea ref={input} rows={1} value={text} maxLength={1000} placeholder={listening ? 'Listening…' : 'Ask about your shop'} aria-label="Your question"
           onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && submit(event)} />
-        {Speech && <button type="button" className={listening ? 'helper-voice on' : 'helper-voice'} onClick={talk} aria-label={listening ? 'Stop listening' : 'Speak your question'}><Microphone /></button>}
+        {canListen && <button type="button" className={listening ? 'helper-voice on' : 'helper-voice'} onClick={talk} aria-label={listening ? 'Stop listening' : 'Speak your question'}><Microphone /></button>}
         <button className="helper-send" disabled={!text.trim() || !!doing} aria-label="Ask"><Icon name="up" /></button>
       </form>
     </aside>
