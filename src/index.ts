@@ -14,6 +14,7 @@ import { isGrouping } from './reports.ts';
 import { may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
 import { askRoutes } from './routes/ask.ts';
 import { automation, automationWords } from './routes/automation.ts';
+import { cash, cashWords } from './routes/cash.ts';
 import { email, emailPublic, emailWords } from './routes/email.ts';
 import { inbox, inboxWords } from './routes/inbox.ts';
 import { insights, insightsWords } from './routes/insights.ts';
@@ -31,7 +32,7 @@ export { Shop } from './owner.ts';
 const app = new Hono<App>();
 
 const SESSION_HOURS = 12;
-const WORDS: Words = { ...automationWords, ...emailWords, ...inboxWords, ...insightsWords, ...marketingWords, ...ownerWords, ...productsWords, ...stockWords, ...whatsappWords };
+const WORDS: Words = { ...automationWords, ...cashWords, ...emailWords, ...inboxWords, ...insightsWords, ...marketingWords, ...ownerWords, ...productsWords, ...stockWords, ...whatsappWords };
 
 app.onError((error, c) => {
   console.error(error.name, c.req.method); // No path: it can hold a chat id.
@@ -339,7 +340,7 @@ const callAs = (env: Env, id: string, app: string): Call => {
   return (path, init) => ops.request(path, init, asPerson);
 };
 
-for (const part of [askRoutes(callAs), automation, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
+for (const part of [askRoutes(callAs), automation, cash, email, inbox, insights, marketing, owner, products, stock, whatsapp]) ops.route('/', part);
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
 for (const part of [emailPublic, productsPublic, whatsappPublic]) app.route('/', part);

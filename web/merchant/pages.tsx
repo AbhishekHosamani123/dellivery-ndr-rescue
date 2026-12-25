@@ -23,6 +23,7 @@ const load = <Name extends string>(file: () => Promise<Record<Name, View>>, name
 const Briefing = load(() => import('./Briefing'), 'Briefing');
 const Watchlist = load(() => import('./Watchlist'), 'Watchlist');
 const Alerts = load(() => import('./Alerts'), 'Alerts');
+const Cash = load(() => import('./Cash'), 'Cash');
 const Cities = load(() => import('./Cities'), 'Cities');
 const Stock = load(() => import('./Stock'), 'Stock');
 const Returns = load(() => import('./Returns'), 'Returns');
@@ -60,6 +61,7 @@ export const VIEWS: Record<string, (argument: string) => ReactNode> = {
   'stock/plan': () => <Stock argument="plan" />,
   'stock/history': () => <Stock argument="history" />,
   money: () => <Money />,
+  cash: () => <Cash argument="" />,
   returns: (argument) => <Returns argument={argument} />,
   campaigns: (argument) => <Campaigns tab="" argument={argument} />,
   'campaigns/approve': () => <Campaigns tab="approve" argument="" />,

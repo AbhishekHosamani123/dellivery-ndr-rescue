@@ -42,6 +42,7 @@ export const SECTIONS: Section[] = [
   ] },
   { id: 'money', group: 'Business', label: 'Profit', icon: 'money', pages: [
     page('money', 'Profit', '/money', 'money', 'What is left after product costs and returned parcels.', ['Type your real costs on the Products page.']),
+    page('cash', 'Cash from courier', '/cash', 'money', 'What customers paid at the door and the courier still owes you.', ['Write down each payment when it arrives.', 'If something is missing, it names the parcels that fit the amount.']),
     page('returns', 'Returns', '/returns', 'money', 'Which products and cities send parcels back, and what that costs.', ['Each returned parcel costs you about ₹175.']),
   ] },
   { id: 'campaigns', group: 'Growth', label: 'Marketing', icon: 'megaphone', pages: [
