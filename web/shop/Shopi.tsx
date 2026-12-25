@@ -21,9 +21,7 @@ const READ_MS = 1600;
 const WORD_MS = 32;
 const ALL_WORDS_MS = 1100;
 
-/** The size goes to the cart as soon as cart lines keep one. */
-const put: (id: string, size?: string) => boolean = addToCart;
-const setLine: (id: string, qty: number, size?: string) => void = setQty;
+
 const held = (cart: CartLine[], id: string, size?: string) => cart.find((line) => line.id === id && (line.size ?? size) === size)?.qty ?? 0;
 
 const openPage = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent).join('/');
@@ -196,7 +194,7 @@ export function Shopi({ open, hidden, onClose, onProduct }: { open: boolean; hid
     if (!action || action.do === 'coupon' || action.do === 'open') return;
     const before = now.current;
     if (action.do === 'clear') clearCart();
-    else setLine(action.id, action.do === 'remove' ? 0 : action.qty + (action.do === 'add' ? held(before, action.id, action.size) : 0), action.size);
+    else setQty(action.id, action.do === 'remove' ? 0 : action.qty + (action.do === 'add' ? held(before, action.id, action.size) : 0), action.size);
     if (action.do === 'add') flyToCart(box.current?.parentElement?.querySelector('.sa-about img'));
     return before;
   }
@@ -204,8 +202,8 @@ export function Shopi({ open, hidden, onClose, onProduct }: { open: boolean; hid
     const { answer: done, before = [] } = talk[index];
     const id = done?.action && 'id' in done.action ? done.action.id : undefined;
     const touched = (line: CartLine) => !id || line.id === id;
-    for (const line of now.current.filter(touched)) setLine(line.id, 0, line.size);
-    for (const line of before.filter(touched)) setLine(line.id, line.qty, line.size);
+    for (const line of now.current.filter(touched)) setQty(line.id, 0, line.size);
+    for (const line of before.filter(touched)) setQty(line.id, line.qty, line.size);
     change(index, { undone: true });
   }
 
@@ -233,7 +231,7 @@ export function Shopi({ open, hidden, onClose, onProduct }: { open: boolean; hid
     ask(text);
   };
   const add = (product: Product, size: string | undefined, card: Element | null) => {
-    if (!put(product.id, size)) return false;
+    if (!addToCart(product.id, size)) return false;
     flyToCart(card?.querySelector('img'));
     turnTo(product, [say.next.goes, say.next.cart, say.next.checkout]);
     return true;
@@ -273,7 +271,7 @@ export function Shopi({ open, hidden, onClose, onProduct }: { open: boolean; hid
                   {one.table && <Compared table={one.table} say={its} onView={view} />}
                   {one.cards.length > 0 && <ul>{one.cards.map((card, place) => (
                     <Item key={card.id} card={card} place={place} say={its} pick={one.cards.length > 1 && one.about === shownIn(one)[0] && card === one.cards[0]} waiting={isLast ? one.waiting : undefined}
-                      onView={view} onAdd={add} onUndo={(product, size) => setLine(product.id, held(now.current, product.id, size) - 1, size)}
+                      onView={view} onAdd={add} onUndo={(product, size) => setQty(product.id, held(now.current, product.id, size) - 1, size)}
                       onAsk={(product) => { turnTo(product, askAbout(product, say)); input.current?.focus(); }} />
                   ))}</ul>}
                   {before && isLast && <p className="sa-undo">{undone ? its.panel.undone : <button onClick={() => undo(index)}><Sign name="again" />{its.panel.undo}</button>}</p>}
