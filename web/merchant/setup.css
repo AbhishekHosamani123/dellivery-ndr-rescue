@@ -14,3 +14,7 @@
 .setup .is-done b, .setup .is-done small { opacity: .6; }
 .setup .is-done .setup-mark { background: #dff5e6; color: #14703a; }
 @media (prefers-reduced-motion: reduce) { .setup-bar i, .setup li a { transition: none; } .setup li a:hover { transform: none; } }
+@media (max-width: 640px) {
+  .setup ol { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; margin: 0 -16px; padding: 2px 16px 6px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 16px; }
+  .setup li { scroll-snap-align: start; }
+}
