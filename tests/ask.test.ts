@@ -24,6 +24,11 @@ describe('the chat in the dashboard', () => {
     expect(describeTool(profit)).toBe('get_profit(days?: 7|30): Sales and profit');
     expect(describeTool(price)).toBe('change_product*(product_id: string, price?: number): Changes the price.');
   });
+  it('answers in the language of the question', async () => {
+    const done = [{ text: 'Fine.' }];
+    expect((await talk(done, { text: 'What should I do first today?' })).asked[0]).toContain('table in English');
+    expect((await talk(done, { text: 'Aaj sabse pehle kya karna chahiye?' })).asked[0]).toContain('table in Hinglish');
+  });
   it('reads the data first and then answers', async () => {
     const { text, asked, steps, pages } = await talk([{ calls: [{ tool: 'get_profit', input: { days: 30 } }] }, { text: 'You kept ₹12,100 from sales of ₹48,250.', pages: ['money', 'nowhere'] }]);
     expect(steps).toEqual(['Profit and returns']);

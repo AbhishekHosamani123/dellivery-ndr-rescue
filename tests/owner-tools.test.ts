@@ -22,6 +22,11 @@ async function run(name: string, input: object, answer: unknown = { ok: true }) 
 }
 
 describe('the report for an AI app', () => {
+  it('starts a report by month on the first day of a month', async () => {
+    const { calls: [{ path }] } = await run('make_report', { by: 'month', days: 60 }, { rows: [] });
+    const start = istDate(daysStart(Number(new URLSearchParams(path.split('?')[1]).get('days'))));
+    expect(start).toBe(`${istDate(Date.now(), -59).slice(0, 7)}-01`);
+  });
   it('names every chapter, and stays short enough for a chat', () => {
     for (const days of [7, 30, 90]) {
       const report = reportForAi(made(days)) as { chapters: Record<string, string> };
