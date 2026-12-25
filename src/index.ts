@@ -1,5 +1,6 @@
 /** HTTP routes: test hooks, customer chat, ops console and the TMS webhook. */
 
+import { linkStatus } from './whatsapp.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getSignedCookie, setSignedCookie } from 'hono/cookie';
@@ -366,6 +367,11 @@ ops.get('/report', async (c) => {
 // AI apps that are connected through MCP. The owner sees all of them, others only their own.
 
 const connectionsOf = async (env: Env, actor: Actor) => (await connections(env)).filter(({ member }) => actor.role === 'owner' || member === actor.id);
+
+ops.get('/setup', async (c) => {
+  const [done, { state }, apps] = await Promise.all([shop(c.env).setup(), linkStatus(c.env), connections(c.env)]);
+  return c.json({ ...done, whatsapp: state === 'connected' || state === 'reconnecting', ai: apps.length > 0 });
+});
 
 ops.get('/connections', async (c) => c.json(await connectionsOf(c.env, c.get('actor'))));
 
