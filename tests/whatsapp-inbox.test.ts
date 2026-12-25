@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { forAi, phoneText, shownPhone, tickOf, wantsPerson } from '../src/chats.ts';
 import type { Env } from '../src/desk.ts';
+import type { News } from '../src/news.ts';
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class { ctx: unknown; env: unknown; constructor(ctx: unknown, env: unknown) { this.ctx = ctx; this.env = env; } } }));
 const { Inbox } = await import('../src/inbox.ts');
@@ -17,7 +18,8 @@ async function open() {
     return { toArray: () => rows };
   };
   const storage = { sql: { exec }, setAlarm: async () => {}, transactionSync: (work: () => void) => work() };
-  const shop = new Inbox({ storage, waitUntil() {} } as unknown as DurableObjectState, {} as Env);
+  const told: News[] = [];
+  const shop = new Inbox({ storage, waitUntil() {}, getWebSockets: () => [{ send: (text: string) => told.push(JSON.parse(text)) }] } as unknown as DurableObjectState, {} as Env);
   shop.setSite('https://shop.test');
   shop.setShopPhone('919000000001');
   const order = shop.placeOrder([{ id: 'linen-shirt', qty: 1, size: 'M' }], 'browser-1');
@@ -27,7 +29,7 @@ async function open() {
   await write(`Send me news about order ${order.id}`);
   const [{ id }] = shop.inboxChats('', '');
   const said = () => shop.inboxChat(id)!.lines.map(({ by, text }) => [by, text.split('\n')[0].slice(0, 30)]);
-  return { shop, order, write, id, said, db };
+  return { shop, order, write, id, said, db, told };
 }
 
 describe('the inbox', () => {

@@ -1,8 +1,20 @@
 /** Talks to the server, and keeps what is on screen up to date. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 export const LOGGED_OUT = 'logged-out';
+const CHANGED = 'changed';
+
+/** The last answer for every path, so that a page that was open before shows at once. */
+const answers = new Map<string, unknown>();
+/** Requests on their way. Pieces that need the same path at the same time share one. */
+const running = new Map<string, Promise<unknown>>();
+
+let waiting = 0;
+const WAITING = 'waiting';
+const wait = (change: 1 | -1) => { waiting += change; dispatchEvent(new Event(WAITING)); };
+/** Some page waits for data that it asked for just now. A refresh does not count. */
+export const useWaiting = () => useSyncExternalStore((tell) => { addEventListener(WAITING, tell); return () => removeEventListener(WAITING, tell); }, () => waiting > 0);
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`/api/${path}`, {
@@ -11,33 +23,63 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (response.status === 401 || path === 'logout') answers.clear();
   if (response.status === 401 && path !== 'login') dispatchEvent(new Event(LOGGED_OUT));
   if (!response.ok) throw new Error(data.error ?? 'Something went wrong. Please try again.');
+  if (method !== 'GET' && path.startsWith('ops/')) {
+    running.clear(); // What was asked before the change is old now.
+    dispatchEvent(new Event(CHANGED));
+  }
   return data;
 }
 
-/** Loads `path` now and again every `seconds`. While a new path loads, the old data stays on screen. */
+function ask<T>(path: string): Promise<T> {
+  const request = (running.get(path) as Promise<T> | undefined) ?? api<T>(path);
+  running.set(path, request);
+  const done = () => { if (running.get(path) === request) running.delete(path); };
+  request.then(done, done);
+  return request;
+}
+
+/**
+ * Loads `path` now, after every change, when the tab comes back, and every minute. Every load costs part of the
+ * free daily limit, so give fewer `seconds` only where a person waits for news. While a new path loads, the old data stays on screen.
+ */
 export function useLive<T>(path: string | null, seconds = 60) {
-  const [data, setData] = useState<T>();
+  const [data, setData] = useState(() => answers.get(path ?? '') as T | undefined);
   const [error, setError] = useState('');
   const latest = useRef(path);
   latest.current = path;
+  const newest = useRef<Promise<T>>(null);
   const load = useCallback(async () => {
     const asked = latest.current;
     if (!asked) return;
+    const request = ask<T>(asked);
+    newest.current = request;
     try {
-      const fresh = await api<T>(asked);
-      if (asked !== latest.current) return;
+      const fresh = await request;
+      if (request !== newest.current) return; // A newer answer is on its way.
+      answers.set(asked, fresh);
       setData((old) => (JSON.stringify(old) === JSON.stringify(fresh) ? old : fresh));
       setError('');
     } catch (problem) {
-      if (asked === latest.current) setError((problem as Error).message);
+      if (request === newest.current) setError((problem as Error).message);
     }
   }, []);
   useEffect(() => {
-    load();
-    const timer = setInterval(() => document.hidden || load(), seconds * 1000);
-    return () => clearInterval(timer);
+    if (!path) return;
+    if (answers.has(path)) setData(answers.get(path) as T);
+    wait(1);
+    load().finally(() => wait(-1));
+    const look = () => { if (!document.hidden) load(); };
+    const timer = setInterval(look, seconds * 1000);
+    document.addEventListener('visibilitychange', look);
+    addEventListener(CHANGED, load);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+      removeEventListener(CHANGED, load);
+    };
   }, [path, load, seconds]);
   return { data, error, reload: load };
 }

@@ -37,6 +37,14 @@ function chat({ reason = 'CUSTOMER_NOT_REACHABLE', llm, served = () => true, res
   return { c, writes, send };
 }
 
+test('an address in another city gets that city', async () => {
+  const { send, writes } = chat({ reason: 'ADDRESS_ISSUE' });
+  await send('12 MG Road, Pune 411001');
+  await send('near the station');
+  await send('yes');
+  expect(writes[0]).toEqual({ action: 'address', body: { line1: '12 MG Road', landmark: 'near the station', city: 'Pune', pincode: '411001' } });
+});
+
 test('nothing is written before the customer confirms', async () => {
   const { send, writes } = chat();
   expect(await send('tomorrow evening')).toContain('Friday 25 Dec, evening');
@@ -72,7 +80,7 @@ test('an address is collected piece by piece', async () => {
   const { send, writes } = chat({ reason: 'ADDRESS_ISSUE' });
   expect(await send('Flat 12, Rose Apartments')).toContain('landmark');
   expect(await send('City Hospital')).toContain('pincode');
-  expect(await send('560038')).toContain('Flat 12, Rose Apartments, (City Hospital), Mumbai, 560038');
+  expect(await send('560038')).toContain('Flat 12, Rose Apartments, (City Hospital), Bengaluru, 560038');
   await send('yes');
   expect(writes).toMatchObject([{ action: 'address', body: { line1: 'Flat 12, Rose Apartments', landmark: 'City Hospital', pincode: '560038' } }]);
 });

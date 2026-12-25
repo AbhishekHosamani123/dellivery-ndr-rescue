@@ -12,9 +12,9 @@
 .hero-tile.warn b { color: var(--amber); }
 .hero-tile.bad b { color: var(--red); }
 
-.switch { position: relative; flex: none; width: 38px; height: 22px; border-radius: 99px; background: var(--edge-2); transition: background-color var(--fast); }
+.switch { position: relative; flex: none; width: 38px; height: 22px; border-radius: 99px; background: #8b94a0; transition: background-color var(--fast); }
 .switch i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(16 24 40 / 0.25); transition: transform var(--slow) cubic-bezier(0.34, 1.56, 0.64, 1); }
-.switch[aria-checked='true'] { background: var(--accent); }
+.switch:is([aria-checked='true'], .on) { background: var(--accent); }
 .switch[aria-checked='true'] i { transform: translateX(16px); }
 
 .dial { position: relative; display: grid; place-content: center; justify-items: center; }
@@ -25,9 +25,11 @@
 .dial.bad .dial-value { stroke: var(--red); }
 .dial b { font: 600 28px/1.1 var(--head); letter-spacing: -0.03em; }
 
-.bar-list { display: grid; gap: 10px; }
-.bar-list li { display: grid; grid-template-columns: minmax(90px, 1.1fr) 2fr auto; align-items: center; gap: 4px 12px; }
-.bar-list small { grid-column: 2 / -1; margin-top: -4px; }
+.bar-list { display: grid; grid-template-columns: fit-content(40%) minmax(48px, 1fr) auto; gap: 11px 12px; }
+.bar-list li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: 3px; }
+.bar-label { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.bar-list li > b { text-align: right; font-variant-numeric: tabular-nums; }
+.bar-list small { grid-column: 2 / -1; margin-top: -2px; }
 .bar-track { height: 8px; border-radius: 99px; background: var(--wash); overflow: hidden; }
 .bar-track i { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width 600ms var(--smooth); }
 .bar-list .good .bar-track i { background: var(--green); }

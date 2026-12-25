@@ -9,8 +9,9 @@ import { DurableObject } from 'cloudflare:workers';
 import { priceCart, PRODUCTS, productById, setProducts, type CartLine, type Product } from './catalogue.ts';
 import type { Contact, Details } from './contacts.ts';
 import { istDate } from './dates.ts';
-import { couponOff } from './growth.ts';
 import type { Env } from './desk.ts';
+import { couponOff } from './growth.ts';
+import type { News } from './news.ts';
 import { NEXT, type OrderStatus, type ShopOrder } from './orders.ts';
 import { sampleDay } from './samples.ts';
 
@@ -21,8 +22,9 @@ export const DAY = 86_400_000;
 const HISTORY_DAYS = 180;
 const PAGE_SIZE = 20;
 export const LOW_STOCK = 5;
-/** Per hour. */
-const LIMITS = { order: 120, search: 200, advice: 100, visit: 3000, coupon: 300 };
+/** Per hour, for the whole shop. One visitor gets at most a quarter of it. */
+const LIMITS = { order: 60, search: 200, advice: 100, visit: 3000, coupon: 300, ask: 100 };
+const MOST_PIECES = 20;
 /** Change this when the samples change, so that old ones are made again. */
 const SAMPLES = '2';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
@@ -30,21 +32,23 @@ const COST_SHARE = 0.55;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, price INTEGER, was INTEGER, stock INTEGER, hidden INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, at INTEGER, status TEXT, sample INTEGER, search TEXT, data TEXT);
-CREATE INDEX IF NOT EXISTS orders_at ON orders (at);
+CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, at INTEGER, status TEXT, sample INTEGER, data TEXT);
+CREATE INDEX IF NOT EXISTS orders_real ON orders (sample, status);
+DROP INDEX IF EXISTS orders_at;
+CREATE TABLE IF NOT EXISTS order_keys (key TEXT PRIMARY KEY, order_id TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS own_products (id TEXT PRIMARY KEY, data TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS stock_moves (id INTEGER PRIMARY KEY, at INTEGER, product TEXT, change INTEGER, stock INTEGER, why TEXT);
 CREATE TABLE IF NOT EXISTS contacts (who TEXT PRIMARY KEY, name TEXT, email TEXT, phone TEXT, address TEXT, city TEXT, pincode TEXT, offers INTEGER, confirmed INTEGER, at INTEGER);
 `;
 
-/** Ready-made order lists. The text goes into SQL, so it never comes from a request. */
-const OPEN = `status IN ('new', 'packed', 'shipped', 'failed')`;
-const VIEWS: Record<string, string> = {
-  late: `status IN ('new', 'packed') AND at < unixepoch() * 1000 - 86400000`,
-  free: `${OPEN} AND id NOT IN (SELECT order_id FROM assigned)`,
-  big: `${OPEN} AND json_extract(data, '$.total') >= 2000`,
-  real: 'sample = 0',
+/** Ready-made order lists. `assigned` says who does which order. */
+const OPEN: OrderStatus[] = ['new', 'packed', 'shipped', 'failed'];
+const VIEWS: Record<string, (order: ShopOrder, assigned: Map<string, string>) => boolean> = {
+  late: ({ status, at }) => (status === 'new' || status === 'packed') && at < Date.now() - DAY,
+  free: ({ id, status }, assigned) => OPEN.includes(status) && !assigned.has(id),
+  big: ({ status, total }) => OPEN.includes(status) && total >= 2000,
+  real: ({ sample }) => !sample,
 };
 
 export interface ProductChange { price?: number; stock?: number; cost?: number; hidden?: boolean }
@@ -56,6 +60,8 @@ export interface Job { next: () => number | null; run: (now: number) => Promise<
 
 export class Store extends DurableObject<Env> {
   protected sql: SqlStorage;
+  /** Every order, while the shop is awake. Reading them all again for each page would use up the free daily limit. */
+  private known: Map<string, ShopOrder> | null = null;
   /** Each part of the shop adds its own timed work. One alarm serves them all. */
   protected jobs: Job[] = [];
 
@@ -101,31 +107,41 @@ export class Store extends DurableObject<Env> {
 
   // Orders
 
-  /** Prices the order here, so a price sent by the browser is never used. Returns a problem as text. Without details it is a demo order. */
-  placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Details): ShopOrder | string {
-    if (!this.allow('order')) return 'Too many orders this hour. Please try later.';
+  /**
+   * Prices the order here, so a price sent by the browser is never used. Returns a problem as text.
+   * Without details it is a demo order, which takes nothing from the stock, so the demo never sells out.
+   * `key` comes from the checkout page. The same key gives the same order, so a repeated request cannot order twice.
+   */
+  placeOrder(lines: CartLine[], who?: string, coupon?: Discount, details?: Details & { key?: string }, visitor?: string): ShopOrder | string {
+    const before = details?.key && this.rows('SELECT order_id FROM order_keys WHERE key = ?', details.key)[0];
+    if (before) return this.order(before.order_id as string)!;
     const products = this.products().filter((product) => !product.hidden);
     const { items, ...cost } = priceCart(lines, products, (cart) => (coupon ? couponOff(coupon.percent, cart as { product: (typeof products)[number]; qty: number }[]).discount : 0));
     if (!items.length) return 'The order has no products that are on sale.';
+    if (items.reduce((sum, { qty }) => sum + qty, 0) > MOST_PIECES) return `One order can have up to ${MOST_PIECES} pieces.`;
     const wanted = new Map<string, number>();
     for (const { product, qty } of items) wanted.set(product.id, (wanted.get(product.id) ?? 0) + qty);
-    for (const { id, name, stock } of products) {
+    for (const { id, name, stock } of details ? products : []) {
       if ((wanted.get(id) ?? 0) > stock) return stock ? `Only ${stock} left of ${name}.` : `${name} is sold out.`;
     }
+    if (!this.allow('order', visitor)) return 'Too many orders this hour. Please try later.';
     const now = Date.now();
     const order: ShopOrder = {
       id: `SH-${newCode()}`, at: now, name: details?.name ?? 'Demo Customer', city: details?.city ?? 'Mumbai', customer: who,
       to: details && { phone: details.phone, email: details.email, address: details.address, pincode: details.pincode },
-      lines: items.map(({ product, qty, size }) => ({ id: product.id, qty, size, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
+      lines: items.map(({ product, qty, size }) => ({ id: product.id, name: product.name, qty, size, price: product.price })), ...cost, coupon: cost.discount ? coupon?.code : undefined,
       status: 'new', chat: null, awb: null, history: [{ status: 'new', at: now }], sample: false,
     };
     this.save(order);
-    this.moveStock(order, -1);
+    if (details?.key) this.sql.exec('INSERT INTO order_keys VALUES (?, ?)', details.key, order.id);
+    if (details) this.moveStock(order, -1);
     this.placed(order);
+    this.tell({ title: `New order: ₹${order.total.toLocaleString('en-IN')} from ${order.city}`, detail: order.lines.map(({ name, qty }) => (qty > 1 ? `${qty} × ${name}` : name)).join(', '), link: `orders/${order.id}`, tone: 'good' });
     return order;
   }
 
   order(id: string): ShopOrder | null {
+    if (this.known) return this.known.get(id) ?? null;
     const row = this.sql.exec('SELECT data FROM orders WHERE id = ?', id).toArray()[0];
     return row ? (JSON.parse(row.data as string) as ShopOrder) : null;
   }
@@ -135,7 +151,7 @@ export class Store extends DurableObject<Env> {
     const order = this.order(id);
     if (!order || !NEXT[order.status].includes(status)) return null;
     this.step(order, status);
-    if (BACK_IN_STOCK.includes(status) && !order.sample) this.moveStock(order, 1);
+    if (BACK_IN_STOCK.includes(status) && !order.sample && order.to) this.moveStock(order, 1);
     return order;
   }
 
@@ -161,31 +177,28 @@ export class Store extends DurableObject<Env> {
 
   /** `view` is one of VIEWS, and `member` is who an order is assigned to. */
   orders({ status, q, page = 1, all = false, view, member, sort, up }: { status?: string; q?: string; page?: number; all?: boolean; view?: string; member?: string; sort?: string; up?: boolean }) {
-    this.addSamples();
-    const where = ['sample <= ?', 'instr(search, ?) > 0'];
-    const values: SqlStorageValue[] = [this.samplesOn() ? 1 : 0, (q ?? '').trim().toLowerCase()];
-    if (member) {
-      where.push('id IN (SELECT order_id FROM assigned WHERE member = ?)');
-      values.push(member);
-    }
-    if (view && Object.hasOwn(VIEWS, view)) where.push(VIEWS[view]);
-    const counts = Object.fromEntries(this.sql.exec(`SELECT status, COUNT(*) AS n FROM orders WHERE ${where.join(' AND ')} GROUP BY status`, ...values)
-      .toArray().map((row) => [row.status as string, row.n as number]));
-    if (status) {
-      where.push('status = ?');
-      values.push(status);
-    }
-    const rows = this.sql.exec(
-      `SELECT data FROM orders WHERE ${where.join(' AND ')} ORDER BY ${sort === 'total' ? `json_extract(data, '$.total')` : 'at'} ${up ? 'ASC' : 'DESC'} LIMIT ? OFFSET ?`, ...values, all ? 5000 : PAGE_SIZE, (page - 1) * PAGE_SIZE,
-    ).toArray().map((row) => JSON.parse(row.data as string) as ShopOrder);
-    const total = status ? counts[status] ?? 0 : Object.values(counts).reduce((sum, n) => sum + n, 0);
-    return { rows, counts, total, pageSize: PAGE_SIZE };
+    const words = (q ?? '').trim().toLowerCase();
+    const assigned = view === 'free' || member ? this.assigned() : new Map<string, string>();
+    const found = this.ordersSince(0).filter((order) => (!view || !Object.hasOwn(VIEWS, view) || VIEWS[view](order, assigned))
+      && (!member || assigned.get(order.id) === member) && (!words || textOf(order).includes(words)));
+    const counts: Partial<Record<OrderStatus, number>> = {};
+    for (const order of found) counts[order.status] = (counts[order.status] ?? 0) + 1;
+    const by = sort === 'total' ? ({ total }: ShopOrder) => total : ({ at }: ShopOrder) => at;
+    const rows = (status ? found.filter((order) => order.status === status) : found).sort((a, b) => (by(a) - by(b)) * (up ? 1 : -1));
+    return { rows: all ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), counts, total: rows.length, pageSize: PAGE_SIZE };
+  }
+
+  orderCounts() {
+    return this.orders({}).counts;
   }
 
   /** How many orders each view has. */
   viewCounts(): Record<string, number> {
-    return Object.fromEntries(Object.entries(VIEWS).map(([view, where]) => [view, this.sql.exec(`SELECT COUNT(*) AS n FROM orders WHERE sample <= ? AND ${where}`, this.samplesOn() ? 1 : 0).one().n as number]));
+    const [orders, assigned] = [this.ordersSince(0), this.assigned()];
+    return Object.fromEntries(Object.entries(VIEWS).map(([view, fits]) => [view, orders.filter((order) => fits(order, assigned)).length]));
   }
+
+  private assigned = () => new Map(this.rows('SELECT order_id, member FROM assigned').map((row) => [row.order_id as string, row.member as string]));
 
   // Reports
 
@@ -237,8 +250,8 @@ export class Store extends DurableObject<Env> {
   /** Units sold in the last 30 days, by product. */
   sold(): Record<string, number> {
     const units: Record<string, number> = {};
-    for (const row of this.sql.exec(`SELECT data FROM orders WHERE at >= ? AND sample <= ? AND status NOT IN ('returned', 'cancelled')`, Date.now() - 30 * DAY, this.samplesOn() ? 1 : 0)) {
-      for (const { id, qty } of (JSON.parse(row.data as string) as ShopOrder).lines) units[id] = (units[id] ?? 0) + qty;
+    for (const { status, lines } of this.ordersSince(Date.now() - 30 * DAY)) {
+      if (!NOT_A_SALE.includes(status)) for (const { id, qty } of lines) units[id] = (units[id] ?? 0) + qty;
     }
     return units;
   }
@@ -247,14 +260,36 @@ export class Store extends DurableObject<Env> {
     this.set('samples', on ? 'on' : 'off');
   }
 
-  /** Counts public requests, so one visitor cannot use up the shop's limits. */
-  allow(what: keyof typeof LIMITS): boolean {
+  /** Counts public requests. `visitor` is an internet address, kept only in memory. */
+  allow(what: keyof typeof LIMITS, visitor?: string): boolean {
     const hour = String(Math.floor(Date.now() / 3_600_000));
     const [savedHour, count] = (this.get(`used_${what}`) ?? '').split(':');
     const used = savedHour === hour ? Number(count) : 0;
-    if (used >= LIMITS[what]) return false;
+    const key = `${hour} ${what} ${visitor}`;
+    const mine = visitor ? this.visitors.get(key) ?? 0 : 0;
+    if (used >= LIMITS[what] || mine >= LIMITS[what] / 4) return false;
+    if (visitor) this.visitors.set(key, mine + 1);
     this.set(`used_${what}`, `${hour}:${used + 1}`);
     return true;
+  }
+  private visitors = new Map<string, number>();
+
+  // News for the open dashboards
+
+  /** A dashboard keeps this line open. It hears that something changed, and then loads what it shows. */
+  override fetch(): Response {
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override webSocketClose(line: WebSocket): void {
+    line.close();
+  }
+
+  /** `news` is also shown as a short message. */
+  tell(news: News | null = null): void {
+    for (const line of this.ctx.getWebSockets()) line.send(JSON.stringify(news));
   }
 
   // Contact details of shoppers
@@ -316,7 +351,9 @@ export class Store extends DurableObject<Env> {
   /** Every order since then, with the samples unless they are switched off. */
   protected ordersSince(at: number): ShopOrder[] {
     this.addSamples();
-    return this.sql.exec('SELECT data FROM orders WHERE at >= ? AND sample <= ? ORDER BY at', at, this.samplesOn() ? 1 : 0).toArray().map((row) => JSON.parse(row.data as string) as ShopOrder);
+    this.known ??= new Map(this.sql.exec('SELECT id, data FROM orders').toArray().map((row) => [row.id as string, JSON.parse(row.data as string) as ShopOrder]));
+    const samples = this.samplesOn();
+    return [...this.known.values()].filter((order) => order.at >= at && (samples || !order.sample)).sort((a, b) => a.at - b.at);
   }
 
   protected samplesOn = () => this.get('samples') !== 'off';
@@ -331,7 +368,7 @@ export class Store extends DurableObject<Env> {
       for (let ago = days; ago >= 0; ago--) {
         for (const order of sampleDay(istDate(now, -ago), ago, now)) if (order.at > last && order.at <= now) this.save(order);
       }
-      const old = this.sql.exec(`SELECT data FROM orders WHERE sample = 1 AND at < ? AND status IN ('new', 'packed', 'shipped')`, now - 4 * DAY).toArray();
+      const old = this.sql.exec(`SELECT data FROM orders WHERE sample = 1 AND status IN ('new', 'packed', 'shipped') AND at < ?`, now - 4 * DAY).toArray();
       for (const row of old) this.step(JSON.parse(row.data as string) as ShopOrder, 'delivered');
       this.set('sampled_until', String(now));
     });
@@ -342,6 +379,7 @@ export class Store extends DurableObject<Env> {
     order.history.push({ status, at: Date.now() });
     this.save(order);
     this.moved(order);
+    if (!order.sample) this.tell();
   }
 
   /** Called after someone ordered. Sample orders do not come here. */
@@ -351,9 +389,8 @@ export class Store extends DurableObject<Env> {
   protected moved(_order: ShopOrder): void {}
 
   protected save(order: ShopOrder): void {
-    const search = [order.id, order.name, order.city, order.awb, ...order.lines.map(({ id }) => productById(id)?.name)].join(' ').toLowerCase();
-    this.sql.exec('INSERT OR REPLACE INTO orders (id, at, status, sample, search, data) VALUES (?, ?, ?, ?, ?, ?)',
-      order.id, order.at, order.status, order.sample ? 1 : 0, search, JSON.stringify(order));
+    this.sql.exec('INSERT OR REPLACE INTO orders (id, at, status, sample, data) VALUES (?, ?, ?, ?, ?)', order.id, order.at, order.status, order.sample ? 1 : 0, JSON.stringify(order));
+    this.known?.set(order.id, order);
   }
 
   protected moveStock(order: ShopOrder, sign: 1 | -1): void {
@@ -378,6 +415,8 @@ export class Store extends DurableObject<Env> {
 }
 
 export type Row = Record<string, SqlStorageValue>;
+/** What the search looks through. */
+const textOf = ({ id, name, city, awb, lines }: ShopOrder) => [id, name, city, awb, ...lines.map((line) => line.name ?? productById(line.id)?.name)].join(' ').toLowerCase();
 const readContact = (row: Row): Contact => ({
   who: row.who as string, name: row.name as string, email: row.email as string | null, phone: row.phone as string | null, address: row.address as string | null,
   city: row.city as string, pincode: row.pincode as string | null, offers: !!row.offers, confirmed: row.confirmed as number | null, at: row.at as number,
