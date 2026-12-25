@@ -381,7 +381,7 @@ export class Automations extends FestivalPlans {
   alertSettings(): AlertSettings {
     const rules = this.rules();
     return {
-      address: this.alertAddress(), stopped: this.stopped(),
+      address: this.mailAddress(), stopped: this.stopped(),
       kinds: (Object.keys(ALERTS) as AlertKind[]).map((kind) => {
         const { on, email } = this.alertSetting(kind);
         const rule = ALERTS[kind].rule;

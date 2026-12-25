@@ -55,7 +55,7 @@ export class Alerting extends Team {
 
   /** Goes only to the merchant's own address. */
   private mailAlert(title: string, detail: string, link: string): void {
-    const to = this.alertAddress();
+    const to = this.mailAddress();
     const today = istDate(Date.now());
     const [day, count] = (this.get('alert_emails') ?? '').split(' ');
     const sent = day === today ? Number(count) : 0;
@@ -63,8 +63,6 @@ export class Alerting extends Team {
     this.set('alert_emails', `${today} ${sent + 1}`);
     this.queueMail({ to, who: null, kind: 'report', subject: title, text: detail, button: { label: 'Open it', url: `${this.site()}/console#/${link}` } });
   }
-  /** `mailAddress` belongs to the email part, which may not be there yet. */
-  protected alertAddress = (): string | null => (this as { mailAddress?: () => string | null }).mailAddress?.() ?? null;
 
   protected alertSetting(kind: AlertKind): AlertSetting {
     return (JSON.parse(this.get('alert_settings') ?? '{}') as Partial<Record<AlertKind, AlertSetting>>)[kind] ?? { on: true, email: false };
