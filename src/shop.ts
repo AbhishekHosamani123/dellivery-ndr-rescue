@@ -8,7 +8,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { priceCart, PRODUCTS, productById, setProducts, type CartLine, type Product } from './catalogue.ts';
 import type { Contact, Details } from './contacts.ts';
-import { istDate } from './dates.ts';
+import { istDate, type Span } from './dates.ts';
 import type { Env } from './desk.ts';
 import { couponOff } from './growth.ts';
 import type { News } from './news.ts';
@@ -19,14 +19,14 @@ const BACK_IN_STOCK: OrderStatus[] = ['returned', 'cancelled'];
 const NOT_A_SALE = BACK_IN_STOCK;
 
 export const DAY = 86_400_000;
-const HISTORY_DAYS = 180;
+const HISTORY_DAYS = 800;
 const PAGE_SIZE = 20;
 export const LOW_STOCK = 5;
 /** Per hour, for the whole shop. One visitor gets at most a quarter of it. */
 const LIMITS = { order: 60, search: 200, advice: 100, visit: 3000, coupon: 300, ask: 100 };
 const MOST_PIECES = 20;
 /** Change this when the samples change, so that old ones are made again. */
-const SAMPLES = '3';
+const SAMPLES = '5';
 /** What we assume a product costs to buy, until the merchant types the real cost. */
 export const COST_SHARE = 0.55;
 
@@ -209,9 +209,8 @@ export class Store extends DurableObject<Env> {
   // Reports
 
   /** Everything on the overview page. Each figure is compared with the same number of days before. */
-  overview(days: number) {
+  overview({ days, now = Date.now() }: Partial<Span> & { days: number }) {
     this.addSamples();
-    const now = Date.now();
     const dates = Array.from({ length: days * 2 }, (_, index) => istDate(now, index - days * 2 + 1));
     const orders = this.ordersSince(now - (days * 2 + 1) * DAY);
     const perDay = new Map(dates.map((date) => [date, { date, sales: 0, orders: 0 }]));

@@ -166,3 +166,17 @@
   .cam-funnel span { font-size: 13px; }
   .cam-coupons { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Generate campaigns */
+.gen-list li { justify-content: space-between; transition: background-color var(--quick); }
+.gen-list label { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+.gen-list :is(b, small) { display: block; }
+.gen-sign { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-wash); color: var(--accent); }
+.gen-step { max-width: 46%; color: var(--soft); font-size: 13px; text-align: right; }
+.gen-list [data-step='writing'] .gen-step { color: transparent; background: linear-gradient(90deg, var(--accent) 35%, #c9c2f2 50%, var(--accent) 65%) 0 / 250% 100%; background-clip: text; animation: gen-shine 1.4s linear infinite; }
+.gen-list [data-step='ready'] .gen-step { color: var(--green); font-weight: 600; }
+.gen-list [data-step='ready'] .gen-sign { background: var(--green-wash, #e5f5ec); color: var(--green); animation: gen-pop 400ms var(--smooth); }
+.gen-list [data-step='problem'] .gen-step { color: var(--red); }
+.gen-language { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+@keyframes gen-shine { from { background-position: 125% 0; } to { background-position: -25% 0; } }
+@keyframes gen-pop { from { transform: scale(0.6); } 60% { transform: scale(1.12); } }

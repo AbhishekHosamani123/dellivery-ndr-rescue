@@ -5,13 +5,13 @@ import type { Kind } from '../../src/catalogue';
 import { api, useLive } from './api';
 import { DataTable, saveCsv } from './DataTable';
 import { headline } from './headline';
-import { Bars } from './kit';
+import { Bars, usePeriod } from './kit';
 import { useMe } from './me';
 import { calm } from './motion';
 import { dayName, SalesChart, type Point } from './SalesChart';
 import { Setup } from './Setup';
 import { TaskRow, useTasks } from './Tasks';
-import { Change, Count, DaySwitch, Do, Icon, Kpi, Loading, PageTitle, rupees, shortRupees, Thumb, type IconName } from './ui';
+import { Change, Count, Do, Icon, Kpi, Loading, PageTitle, rupees, shortRupees, Thumb, type IconName } from './ui';
 
 interface Totals { sales: number; orders: number; delivered: number; ended: number }
 interface Report {
@@ -91,11 +91,12 @@ type Row = Report['days'][number] & Report['daily'][number];
 
 export function Overview() {
   const { can } = useMe();
-  const [days, setDays] = useState('30');
+  const period = usePeriod();
+  const { days } = period;
   const [shown, setShown] = useState('sales');
   const [everyDay, setEveryDay] = useState(false);
   const chart = useRef<HTMLElement>(null);
-  const { data, error, reload } = useLive<Report>(`ops/overview?days=${days}`);
+  const { data, error, reload } = useLive<Report>(`ops/overview?${period.query}`);
   if (!data) return <Loading error={error} />;
   const { now, before } = data.totals;
   const average = ({ sales, orders }: { sales: number; orders: number }) => (orders ? sales / orders : 0);
@@ -119,7 +120,7 @@ export function Overview() {
   const all = data.kinds.reduce((sum, { sales }) => sum + sales, 0);
   return (
     <>
-      <PageTitle {...headline(data.days, before.sales)}><DaySwitch value={days} onChange={setDays} /></PageTitle>
+      <PageTitle {...headline(data.days, before.sales)}>{period.picker}</PageTitle>
       <Setup />
       <section className="kpis press" aria-label="Choose what the chart shows">
         {figures.map((one) => <Kpi key={one.id} label={one.label} change={one.change} spark={pointsOf(one).map(({ value }) => value)} pressed={one.id === shown} onPress={() => show(one.id)}>{one.total}</Kpi>)}

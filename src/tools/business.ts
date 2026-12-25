@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { GROUPINGS, type Grouping } from '../reports.ts';
-import { at, DAYS, PAGE, query, type Row, type Toolbox } from './kit.ts';
+import { at, DAYS, PAGE, query, type Row, type Toolbox, TO } from './kit.ts';
 import { ORDER_STATUS } from './orders.ts';
 
 /** The names say what each amount is, so that an AI cannot mix them up. */
@@ -12,13 +12,13 @@ const HELPS: Record<string, string> = { returns: 'Half as many returned parcels'
 
 export function businessTools({ tool, send }: Toolbox): void {
   tool('look', 'get_overview', 'Sales overview', 'Sales, orders, average order, delivery success, best sellers, low stock and what is waiting, compared with the period before.',
-    { days: DAYS },
-    ({ days = 30 }) => send(`/overview?days=${days}`));
+    { days: DAYS, to: TO },
+    ({ days = 30, to }) => send(`/overview?${query({ days, to })}`));
 
   tool('look', 'get_profit', 'Profit and costs', 'What is left after product costs, courier, cash handling, packing, returns and monthly costs, in total and by product, compared with the period before.',
-    { days: DAYS },
-    async ({ days = 30 }) => {
-      const { samples, guessed, total, before, products, helps } = await send(`/money?days=${days}`);
+    { days: DAYS, to: TO },
+    async ({ days = 30, to }) => {
+      const { samples, guessed, total, before, products, helps } = await send(`/money?${query({ days, to })}`);
       return {
         samples, parcel_costs_are_our_guess: guessed, now: costNames(total), before: costNames(before), would_have_left_more: helps.map(({ id, rupees }: Row) => ({ step: HELPS[id], rupees })),
         lose_money: products.filter(({ profit }: Row) => profit < 0).map(({ name }: Row) => name),

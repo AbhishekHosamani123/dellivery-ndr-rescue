@@ -7,7 +7,7 @@
 
 import { maskContacts } from './address.ts';
 import type { CartLine } from './catalogue.ts';
-import { daysStart } from './dates.ts';
+import { daysStart, type Span } from './dates.ts';
 import type { Env } from './desk.ts';
 import { sha256 } from './hash.ts';
 import { KEEP_DAYS, pathReport, reached, repeatReport, searchReport, timeReport, visits, type EventKind, type Shopper, type ShopEvent } from './insights.ts';
@@ -65,8 +65,8 @@ export class Tracking extends Store {
 
   // What the insight pages ask for
 
-  pathToOrder(days: number) {
-    return { samples: this.samplesOn(), ...pathReport(this.events(KEEP_DAYS), days, Date.now()) };
+  pathToOrder({ days, now }: Span) {
+    return { samples: this.samplesOn(), ...pathReport(this.events(KEEP_DAYS).filter(({ at }) => at <= now), days, now) };
   }
 
   /** Whole weeks up to now, so that every weekday has the same chance. */
@@ -76,8 +76,9 @@ export class Tracking extends Store {
     return { samples: this.samplesOn(), ...timeReport(what, times, now) };
   }
 
-  searched(days: number) {
-    return { samples: this.samplesOn(), ...searchReport(this.events(days).filter(({ at }) => at >= daysStart(days))) };
+  searched({ days, now }: Span) {
+    const start = daysStart(days, now);
+    return { samples: this.samplesOn(), ...searchReport(this.events(KEEP_DAYS).filter(({ at }) => at >= start && at <= now)) };
   }
 
   repeatBuyers() {

@@ -5,17 +5,19 @@ import { percent, type Report, type searchReport, type Wish } from '../../src/in
 import { useLive } from './api';
 import { saveCsv } from './DataTable';
 import './insights.css';
-import { Empty } from './kit';
+import { KEEP_DAYS } from '../../src/insights';
+import { Empty, usePeriod } from './kit';
 import { pageFor } from './nav';
 import { ShortTable } from './ShortTable';
-import { Badge, Count, DAYS, Icon, Kpi, Loading, PageTitle, Tabs } from './ui';
+import { Badge, Count, Icon, Kpi, Loading, PageTitle, Tabs } from './ui';
 
 const whole = (value: number) => Math.round(value).toLocaleString('en-IN');
 const Words = ({ text, also }: Wish) => <div><b>{text}</b>{also.length > 0 && <small>also {also.join(', ')}</small>}</div>;
 
 export function Searches() {
-  const [days, setDays] = useState('30');
-  const { data, error } = useLive<Report<typeof searchReport>>(`ops/insights/searches?days=${days}`);
+  const period = usePeriod(KEEP_DAYS);
+  const { days } = period;
+  const { data, error } = useLive<Report<typeof searchReport>>(`ops/insights/searches?${period.query}`);
   const { label, about } = pageFor('insights/searches');
   if (!data) return <Loading error={error} />;
   const { hits, misses, wishes, samples } = data;
@@ -24,7 +26,7 @@ export function Searches() {
   const lost = (misses.people * rate) / 100;
   return (
     <>
-      <PageTitle title={label} about={about}><Tabs label="Time" options={DAYS} chosen={days} onChoose={setDays} /></PageTitle>
+      <PageTitle title={label} about={about}>{period.picker}</PageTitle>
       {!wishes.length ? <section className="panel"><Empty icon="search" title="Nobody searched in this time"><p>What people type into the search of your shop shows up here.</p><a className="main" href="/" target="_blank" rel="noopener">Open the shop</a></Empty></section> : <>
         <section className="kpis" aria-label="Figures">
           <Kpi label="Searches" change={<span className="change">{wishes.length} different wishes</span>}><Count value={hits.times + misses.times} format={whole} /></Kpi>

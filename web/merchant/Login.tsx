@@ -1,9 +1,7 @@
-/** The login, and the look around for guests, which the owner can allow on the Team page. */
+/** The login, and the demo without a password, which the owner can close on the Team page. */
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { GUEST } from '../../src/roles';
-import { api, LOGGED_OUT } from './api';
-import { useMe } from './me';
+import { api } from './api';
 import { Icon } from './ui';
 import './login.css';
 
@@ -38,16 +36,9 @@ export function Login({ onDone }: { onDone: () => void }) {
         <label>Password or login code<input type="password" name="password" autoComplete="current-password" required autoFocus /></label>
         <button className="main" disabled={busy}>{busy ? 'Checking…' : 'Log in'}</button>
         {error && <p className="problem" role="alert">{error}</p>}
-        {guests && <button type="button" className="look-around" disabled={busy} onClick={() => enter({ guest: true })}><Icon name="search" /><span><b>Look around without a login</b>See every number and the AI. Customer names stay hidden, and nothing can be changed.</span></button>}
+        {guests && <button type="button" className="look-around" disabled={busy} onClick={() => enter({ guest: true })}><Icon name="search" /><span><b>Open the demo, without a password</b>The real dashboard, with the AI. Real customers stay hidden.</span></button>}
         <a href="/">Back to the shop</a>
       </form>
     </main>
   );
-}
-
-/** Tells a guest what they can do here. */
-export function GuestBar() {
-  const { actor } = useMe();
-  if (actor.id !== GUEST.id) return null;
-  return <p className="guest-bar"><Icon name="search" /><span>You are looking around as a guest. Customer names are hidden, and nothing can be changed.</span><button className="small" onClick={async () => { await api('logout', 'POST'); dispatchEvent(new Event(LOGGED_OUT)); }}>Log in</button></p>;
 }

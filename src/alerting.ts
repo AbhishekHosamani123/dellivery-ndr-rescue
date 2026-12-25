@@ -118,8 +118,8 @@ export class Alerting extends Team {
     if (typeof made !== 'string') this.alert('campaign', { key: `proposal ${input.group}`, title: `Approve ${input.percent ?? `up to ${this.proposals().find(({ id }) => id === made.id)!.percent}`}% off for “${GROUPS[input.group].name}”`, detail: `Prepared by ${by}. Nobody gets it before you say yes.`, link: 'campaigns/approve', tone: 'calm' });
     return made;
   }
-  override async decide(id: number, decision: Decision, name: string): Promise<{ id: number } | string> {
-    const made = await super.decide(id, decision, name);
+  override async decide(id: number, decision: Decision, name: string, inShop = false): Promise<{ id: number } | string> {
+    const made = await super.decide(id, decision, name, inShop);
     const group = this.proposals().find((one) => one.id === id)?.group;
     if (typeof made !== 'string') this.settle(`proposal ${group}`);
     return made;

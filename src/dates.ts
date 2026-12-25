@@ -42,3 +42,16 @@ export function openDates(now: number): string[] {
 
 /** Midnight in India at the start of the last `days` days. Today is the last of them. Every report starts here, so their figures agree. */
 export const daysStart = (days: number, now = Date.now()): number => Date.parse(`${istDate(now, 1 - days)}T00:00:00+05:30`);
+
+/** How far back the shop's history goes for a report. */
+export const MOST_DAYS = 730;
+/** The days a report covers: how many, and the moment it ends. */
+export interface Span { days: number; now: number }
+/** Reads `from` and `to` as days like 2026-12-25, both included, or `days` up to today. Without a sensible choice it is the last 30 days. */
+export function readSpan({ from = '', to = '', days = '' }: Record<string, string | undefined>, now = Date.now()): Span {
+  const midnight = (day: string) => (/^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T00:00:00+05:30`) : NaN);
+  const today = daysStart(1, now);
+  const last = Math.min(Number.isNaN(midnight(to)) ? today : midnight(to), today);
+  const whole = (count: number) => (Number.isInteger(count) && count >= 1 && count <= MOST_DAYS ? count : 30);
+  return { days: whole(from ? Math.round((last - midnight(from)) / 86_400_000) + 1 : Number(days)), now: last === today ? now : last + 86_400_000 - 1 };
+}

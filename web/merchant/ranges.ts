@@ -46,13 +46,19 @@ export function walk(day: string, key: string): string | undefined {
   }
 }
 
-export const QUICK = [7, 14, 30, 90];
+export const QUICK = [7, 14, 30, 90, 180, 365];
 export function quickRanges(today: string): [string, Range][] {
   const month = today.slice(0, 7);
+  const year = today.slice(0, 4);
+  const before = String(Number(year) - 1);
   return [
+    ['Today', { from: today, to: today }],
+    ['Yesterday', { from: addDays(today, -1), to: addDays(today, -1) }],
     ...QUICK.map((days): [string, Range] => [`Last ${days} days`, { from: addDays(today, 1 - days), to: today }]),
     ['This month', { from: `${month}-01`, to: today }],
     ['Last month', monthOf(addMonths(month, -1))],
+    ['This year', { from: `${year}-01-01`, to: today }],
+    ['Last year', { from: `${before}-01-01`, to: `${before}-12-31` }],
   ];
 }
 
@@ -66,11 +72,20 @@ const show = (day: string, options: Intl.DateTimeFormatOptions) => new Date(time
 export const dayText = (day: string) => show(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 export const monthText = (month: string) => show(`${month}-01`, { month: 'long', year: 'numeric' });
 
-/** Last 30 days, or 3 Dec to 17 Dec. */
-export function rangeText(range: Range, today: string): string {
-  const quick = quickRanges(today).find(([, { from, to }]) => from === range.from && to === range.to);
-  if (quick) return quick[0];
+/** Last 30 days, or 3 Dec to 17 Dec. Without `quick` always the dates. */
+export function rangeText(range: Range, today: string, quick = true): string {
+  const known = quick ? quickRanges(today).find(([, { from, to }]) => from === range.from && to === range.to) : undefined;
+  if (known) return known[0];
   const year = range.from.slice(0, 4) === today.slice(0, 4) && range.to.slice(0, 4) === today.slice(0, 4) ? undefined : '2-digit';
   const [from, to] = [range.from, range.to].map((day) => show(day, { day: 'numeric', month: 'short', year }));
   return from === to ? from : `${from} to ${to}`;
+}
+
+/** The same number of days before it. */
+export const rangeBefore = (range: Range): Range => ({ from: addDays(range.from, -daysIn(range)), to: addDays(range.from, -1) });
+/** All months between two days, the newest first. */
+export function monthsBetween(from: string, to: string): string[] {
+  const months = [to.slice(0, 7)];
+  while (months.at(-1)! > from.slice(0, 7)) months.push(addMonths(months.at(-1)!, -1));
+  return months;
 }

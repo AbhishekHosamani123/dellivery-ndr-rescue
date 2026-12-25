@@ -83,9 +83,11 @@ export const SECTIONS: Section[] = [
     page('reports/score', 'Shop score', '/score', 'money', 'How healthy your shop is, out of 100, and how to raise it.', ['Each part says what it counts and what to do next.']),
     page('dip', 'Why sales changed', '/dip', 'money', 'Finds what moved your sales up or down.', ['It compares two periods, product by product.']),
   ] },
-  { id: 'workspace', group: 'Workspace', label: 'Workspace', icon: 'team', pages: [
-    page('ai', 'AI apps', '/connections', 'orders', 'Run your shop from ChatGPT, Claude or Gemini.', ['Connect your app once. After that, just ask.', 'The app works with your role, so it can never do more than you.']),
+  { id: 'mcp', group: 'Workspace', label: 'Connect AI (MCP)', icon: 'plug', pages: [
+    page('ai', 'AI apps (MCP)', '/connections', 'orders', 'Run your shop from ChatGPT, Claude or Gemini.', ['Connect your app once. After that, just ask.', 'The app works with your role, so it can never do more than you.']),
     page('memory', 'Shop memory', '/memory', 'team', 'Goals and rules that every AI app follows.', ['Write “never discount watches”, and no AI app will.']),
+  ] },
+  { id: 'workspace', group: 'Workspace', label: 'Team', icon: 'team', pages: [
     page('team', 'Team', '/team', 'team', 'Who works here, and what each person may do.', ['Each person gets their own login code.', 'Removing someone stops their login and their AI apps at once.']),
   ] },
 ];

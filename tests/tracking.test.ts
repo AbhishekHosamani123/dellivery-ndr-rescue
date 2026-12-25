@@ -56,7 +56,7 @@ it('stores a hundred steps in one row, and forgets them after 90 days', () => {
 
 it('keeps phone numbers and addresses out of the searches', () => {
   shop.track(asha, 'search', { text: 'Red Saree call 9876543210', found: 0 });
-  expect(shop.searched(7).wishes).toEqual([expect.objectContaining({ found: 0, times: 1, text: expect.not.stringContaining('9876543210') })]);
+  expect(shop.searched({ days: 7, now: Date.now() }).wishes).toEqual([expect.objectContaining({ found: 0, times: 1, text: expect.not.stringContaining('9876543210') })]);
 });
 
 it('shows who is here now, without the number of their browser', async () => {

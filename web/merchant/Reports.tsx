@@ -2,19 +2,18 @@
 
 import { useState } from 'react';
 import { PRODUCTS, type Kind } from '../../src/catalogue';
-import { istDate } from '../../src/dates';
+import { istDate, MOST_DAYS } from '../../src/dates';
 import { GROUPINGS, type Grouping, type ReportRow } from '../../src/reports';
 import { useLive } from './api';
 import { DataTable, saveCsv, type Column } from './DataTable';
-import { Bars, LineChart, RangePicker } from './kit';
+import { Bars, LineChart, usePeriod } from './kit';
 import { KIND } from './Overview';
-import { addDays, daysIn, quickRanges, rangeText } from './ranges';
+import { addDays, daysIn, rangeText } from './ranges';
 import { askAi, Icon, Loading, PageTitle, rupees, shortRupees, STATUS, Tabs } from './ui';
 
 interface Report { by: Grouping; samples: boolean; rows: ReportRow[] }
 type Measure = 'sales' | 'orders' | 'units' | 'profit' | 'returnRate';
 const MEASURES: Record<Measure, string> = { sales: 'Sales', orders: 'Orders', units: 'Pieces', profit: 'Profit', returnRate: 'Return rate' };
-const LONGEST = 180;
 const MOST_BARS = 12;
 const show = (key: Measure | 'average', value: number) => (key === 'returnRate' ? `${Math.round(value * 100)}%` : ['orders', 'units'].includes(key) ? Math.round(value).toLocaleString('en-IN') : rupees(value));
 const date = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', options);
@@ -35,12 +34,12 @@ const stepName = (by: Grouping, key: string) => (by === 'month' ? date(`${key}-1
 export function Reports() {
   const today = istDate(Date.now());
   const [by, setBy] = useState<Grouping>('city');
-  const [range, setRange] = useState(() => quickRanges(today).find(([name]) => name === 'Last 30 days')![1]);
+  const { range, picker } = usePeriod();
   const [measure, setMeasure] = useState<Measure>('sales');
   const [filters, setFilters] = useState({ city: '', status: '', product: '' });
   const query = new URLSearchParams({ by, days: String(daysIn({ from: range.from, to: today })), ...(range.to < today && { to: range.to }), ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) });
   const { data, error } = useLive<Report>(`ops/report?${query}`);
-  const { data: cities } = useLive<Report>(`ops/report?by=city&days=${LONGEST}`);
+  const { data: cities } = useLive<Report>(`ops/report?by=city&days=${MOST_DAYS}`);
   if (!data) return <Loading error={error} />;
 
   const { rows } = data;
@@ -55,7 +54,7 @@ export function Reports() {
   const column = (key: Measure | 'average', label: string): Column<ReportRow> => ({ key, label, right: true, value: (row) => row[key], cell: (row) => <span className={row[key] < 0 ? 'low' : ''}>{show(key, row[key])}</span> });
   return (
     <>
-      <PageTitle title="Report builder" about="Group your orders any way you like, then download the table."><RangePicker value={range} onChange={setRange} back={LONGEST} /></PageTitle>
+      <PageTitle title="Report builder" about="Group your orders any way you like, then download the table.">{picker}</PageTitle>
       <section className="panel builder">
         <label>Group by<select value={by} onChange={(event) => setBy(event.target.value as Grouping)}>{Object.entries(GROUPINGS).map(([id, text]) => <option key={id} value={id}>{text}</option>)}</select></label>
         <div><span>Only</span>{select('city', 'Every city', (cities?.rows ?? []).map(({ key }): [string, string] => [key, key]).sort())}{select('status', 'Every status', Object.entries(STATUS))}{select('product', 'Every product', PRODUCTS.map(({ id, name }) => [id, name]))}</div>

@@ -9,7 +9,7 @@ import './kit.css';
 
 export { celebrate } from './celebrate';
 export { LineChart } from './LineChart';
-export { RangePicker } from './RangePicker';
+export { RangePicker, usePeriod } from './RangePicker';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'calm';
 export interface Tile { label: string; value: ReactNode; note?: ReactNode; tone?: Tone; href?: string }
@@ -32,6 +32,9 @@ export const Switch = ({ on, onChange, label, disabled }: { on: boolean; onChang
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/** An open sheet with one crease. kit.css folds it into a dart. */
+const PaperPlane = () => <svg className="paper" viewBox="0 0 24 24" aria-hidden="true"><path className="wing" d="M10.5 13.5L10.5 13.5L10.5 13.5Z" /><path className="sheet" d="M21 3L3 10.5L10.5 13.5L13.5 21Z" /><path d="M21 3L10.5 13.5" /></svg>;
+
 /**
  * For what is sent or approved: the button folds into a paper plane, which waits for the work, flies off and leaves `done` behind.
  * After a problem it offers to try again. The page loads its new data once the plane is gone, `onDone` is for everything else.
@@ -44,9 +47,9 @@ export function SendButton({ action, label, done, onDone, className = 'main', di
     setStep('fold');
     try {
       await quietly(async () => {
-        await Promise.all([action(), wait(calm.matches ? 0 : 480)]);
+        await Promise.all([action(), wait(calm.matches ? 0 : 620)]);
         setStep('fly');
-        await wait(calm.matches ? 0 : 570);
+        await wait(calm.matches ? 0 : 680);
         setStep('done');
         await wait(1000);
       });
@@ -61,11 +64,14 @@ export function SendButton({ action, label, done, onDone, className = 'main', di
   return (
     <span className="send" data-step={step}>
       <button type="button" className={className} disabled={disabled} aria-busy={step === 'fold'} aria-label={step === 'failed' ? `${label}: try again` : step === 'done' ? done : label} onClick={send}>
-        <span>{label}</span>
+        <span><PaperPlane />{label}</span>
         <span><Icon name="retry" />Try again</span>
         <span><svg className="icon draws" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" /></svg>{done}</span>
       </button>
-      <span className="plane" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21.5 2.5 2.5 10l7.5 3.5z" /><path d="M21.5 2.5 10 13.5l3.5 8z" /></svg><i /><i /></span>
+      <span className="plane" aria-hidden="true">
+        <svg className="trail" viewBox="0 0 110 110"><path d="M4 106Q46 98 104 8" pathLength="1" /><path d="M14 108Q44 104 82 56" pathLength="1" /></svg>
+        <PaperPlane />
+      </span>
       <span className="hidden-text" role="status">{step === 'done' && done}</span>
     </span>
   );

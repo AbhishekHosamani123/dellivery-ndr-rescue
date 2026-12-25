@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Cause, Step } from '../dip.ts';
 import { cityName, REASONS } from '../parcels.ts';
 import type { Advice } from '../restock.ts';
-import { at, DAYS, type Row, type Toolbox } from './kit.ts';
+import { at, DAYS, type Row, type Toolbox, query, TO } from './kit.ts';
 
 /** A big shop would fill the whole answer. The rows that matter most come first. */
 const MOST_ROWS = 35;
@@ -66,9 +66,9 @@ export function stockTools({ tool, send }: Toolbox): void {
     ({ stock_order_id, pieces }) => send(`/stock/orders/${stock_order_id}/arrived`, 'POST', { pieces }));
 
   tool('look', 'get_returns', 'Parcels that came back', 'How many parcels came back and what they cost, by product, city and reason, compared with the period before. "would_save" is what you would have kept if this product or city sent back as few parcels as the others.',
-    { days: DAYS },
-    async ({ days = 30 }) => {
-      const { samples, total, before, products, cities, reasons, savings, noCash } = await send(`/returns?days=${days}`);
+    { days: DAYS, to: TO },
+    async ({ days = 30, to }) => {
+      const { samples, total, before, products, cities, reasons, savings, noCash } = await send(`/returns?${query({ days, to })}`);
       const sums = ({ returned, ended, courier, sales, loss }: Row) => ({ came_back: returned, finished_parcels: ended, courier_cost: courier, sales_lost: sales, profit_lost: loss });
       const list = (rows: Row[]) => rows.slice(0, 12).map(({ id, name, returned, ended, loss }) => ({ name: name ?? id, came_back: returned, finished_parcels: ended, profit_lost: loss }));
       return {
@@ -79,9 +79,9 @@ export function stockTools({ tool, send }: Toolbox): void {
     });
 
   tool('look', 'get_cities', 'Orders by city', 'Orders, sales, failed deliveries and returns of each city, compared with the period before. With a city it also says what people there buy and why deliveries fail.',
-    { days: DAYS, city: z.string().optional() },
-    async ({ days = 30, city }) => {
-      const { samples, rows } = await send(`/cities?days=${days}`);
+    { days: DAYS, to: TO, city: z.string().optional() },
+    async ({ days = 30, to, city }) => {
+      const { samples, rows } = await send(`/cities?${query({ days, to })}`);
       const show = (row: Row) => ({
         city: row.city, orders: row.orders, orders_before: row.ordersBefore, sales: row.sales, sales_before: row.salesBefore, finished_parcels: row.ended, arrived_on_first_try: row.firstTry, failed_once: row.failed, came_back: row.returned, cancelled: row.cancelled,
         clearly_more_returns_than_others: row.risky || undefined, payment_first: row.noCash || undefined,
@@ -89,7 +89,7 @@ export function stockTools({ tool, send }: Toolbox): void {
       if (!city) return { samples, found: rows.length, cities: rows.slice(0, MOST_ROWS).map(show) };
       const own = rows.find((row: Row) => row.city === cityName(city));
       if (!own) throw new Error(`No orders from ${cityName(city)} in the last ${days * 2} days.`);
-      const { products, problems } = await send(`/cities/${at(own.city)}?days=${days}`);
+      const { products, problems } = await send(`/cities/${at(own.city)}?${query({ days, to })}`);
       return {
         samples, ...show(own), best_products: products.map(({ name, units, sales }: Row) => ({ name, sold: units, sales })),
         failed_deliveries: problems.map(({ id, count }: Row) => ({ reason: reason(id), parcels: count })),
@@ -97,9 +97,9 @@ export function stockTools({ tool, send }: Toolbox): void {
     });
 
   tool('look', 'explain_sales_change', 'Why sales changed', 'Why sales went up or down against the period before: parts that add up to the change exactly, and the products that moved most with their evidence. "can_be_chance" marks products with too few pieces to judge.',
-    { days: DAYS },
-    async ({ days = 30 }) => {
-      const { samples, verdict, now, before, change, steps, usual, movers, viewsSince } = await send(`/dip?days=${days}`);
+    { days: DAYS, to: TO },
+    async ({ days = 30, to }) => {
+      const { samples, verdict, now, before, change, steps, usual, movers, viewsSince } = await send(`/dip?${query({ days, to })}`);
       return {
         samples, summary: verdict, sales: now.sales, sales_before: before.sales, change, orders: now.orders, orders_before: before.orders, orders_differ_by_chance_up_to: usual,
         parts: steps.map(({ id, rupees }: Row) => ({ part: PARTS[id as Step], rupees })),

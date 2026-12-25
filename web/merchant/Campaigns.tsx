@@ -9,6 +9,7 @@ import { Coupons } from './Coupons';
 import { Field, Meter, Modal, Switch } from './kit';
 import { useMe } from './me';
 import { GroupSign, offers, persons, type Data, type Suggestion } from './offers';
+import { Generate } from './Generate';
 import { Results } from './Results';
 import { Studio } from './Studio';
 import { Badge, Do, Icon, Loading, PageTitle, rupees } from './ui';
@@ -69,7 +70,8 @@ function Opportunities({ data, reload }: Page) {
   const { can } = useMe();
   const mayChange = can('PUT', '/campaigns/rules');
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const [making, setMaking] = useState(false);
+  const close = useCallback(() => { setOpen(false); setMaking(false); }, []);
   const waiting = proposals.filter(({ state }) => state === 'waiting').length;
   const running = campaigns.filter(({ status }) => status === 'running' || status === 'planned').length;
   const find = (group: Group) => suggestions.find((one) => one.group === group)!;
@@ -77,7 +79,7 @@ function Opportunities({ data, reload }: Page) {
   return (
     <>
       <PageTitle title="Opportunities" about="People who almost bought, and customers worth bringing back. Nothing is sent before you approve it, here or through your AI app.">
-        <a className="plain" href="#/ai/campaigns"><Icon name="spark" />Let AI do it</a>
+        {can('POST', '/campaigns') && <button className="main" onClick={() => setMaking(true)}><Icon name="spark" />Generate campaigns</button>}
         {mayChange && <button className="plain" onClick={() => setOpen(true)}><Icon name="rules" />Sending rules</button>}
       </PageTitle>
       <section className={`panel cam-strip ${rules.stopped ? 'is-stopped' : ''}`}>
@@ -90,6 +92,7 @@ function Opportunities({ data, reload }: Page) {
       </section>
       <div className="cam-path">{ON_THE_WAY.map((group) => <Tile key={group} one={find(group)} />)}</div>
       <section className="panel cam-list"><header><h2>Customers to bring back</h2></header>{TO_BRING_BACK.map((group) => <Known key={group} one={find(group)} />)}</section>
+      {making && <Generate data={data} onClose={close} reload={reload} />}
       {open && <SendingRules rules={rules} onClose={close} reload={reload} />}
     </>
   );

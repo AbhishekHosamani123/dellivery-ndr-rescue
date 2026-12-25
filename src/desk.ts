@@ -285,6 +285,11 @@ export class Desk extends DurableObject<Env> {
     return { rows, total, pageSize: PAGE_SIZE };
   }
 
+  /** The latest chats. */
+  chatIds(): string[] {
+    return this.sql.exec<{ id: string }>('SELECT id FROM conversations ORDER BY rowid DESC LIMIT 2000').toArray().map(({ id }) => id);
+  }
+
   /** How the given rescue chats are going, by chat id. */
   outcomes(ids: string[]): Record<string, { status: string; rescued: boolean; agreed: Agreed }> {
     return Object.fromEntries(ids.flatMap((id) => {

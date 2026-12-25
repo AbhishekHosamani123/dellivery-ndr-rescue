@@ -75,6 +75,7 @@ marketing.post('/campaigns', async (c) => {
   const sent = await body(c);
   const input = readCampaign(sent);
   if (typeof input === 'string') return c.json({ error: input }, 400);
+  if (c.get('actor').role === 'demo') input.whatsapp = input.email = false; // Offers of a stranger stay inside the shop.
   const store = shop(c.env);
   await store.setSite(new URL(c.req.url).origin);
   const { name, app } = c.get('actor');
@@ -97,7 +98,7 @@ marketing.post('/campaigns/proposals/:id', async (c) => {
   if (typeof yes !== 'boolean') return c.json({ error: 'Say yes or no.' }, 400);
   await shop(c.env).setSite(new URL(c.req.url).origin);
   const decision = yes ? { yes, people: ids(people) } : { yes, why: isKey(WHYS, why) ? why : ('other' as Why), note: typeof note === 'string' ? note.trim().slice(0, 200) : '' };
-  const made = await shop(c.env).decide(Number(c.req.param('id')), decision, c.get('actor').name);
+  const made = await shop(c.env).decide(Number(c.req.param('id')), decision, c.get('actor').name, c.get('actor').role === 'demo');
   return typeof made === 'string' ? c.json({ error: made }, 409) : c.json(made);
 });
 

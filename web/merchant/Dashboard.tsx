@@ -7,7 +7,7 @@ import { skillsFor } from '../../src/skills';
 import { api, LOGGED_OUT, useLive, useWaiting } from './api';
 import { AskPanel } from './Ask';
 import { Bell } from './Bell';
-import { GuestBar, Login, Logo } from './Login';
+import { Login, Logo } from './Login';
 import { MeContext, useMe, type Me } from './me';
 import { calm, ringOnClick, usePill } from './motion';
 import { pageFor, type Section } from './nav';
@@ -125,6 +125,7 @@ function Frame({ error }: { error: string }) {
           <button className="find" onClick={() => setSearching(true)}><Icon name="search" /><span>Search orders, products, customers</span><kbd>Ctrl K</kbd></button>
           <button className="guide-button" onClick={() => setGuiding(true)}><Icon name="guide" /><span>Guide</span></button>
           <button className="ask" onClick={() => askAi()}><Icon name="spark" /><span>Ask AI</span></button>
+          <a className="mcp-button" href="#/ai" title="Run the shop from ChatGPT, Claude or Gemini"><Icon name="plug" /><span>MCP</span></a>
           <Bell />
           <details className="menu account"><summary aria-label="Your account"><Avatar name={actor.name} /><Icon name="down" /></summary>
             <div>
@@ -139,7 +140,6 @@ function Frame({ error }: { error: string }) {
           <span className={`live ${error ? 'behind' : ''}`} title="New every minute, and at once after a change">{error ? 'Not connected' : 'Live'}</span>
           <i className={`sweep ${waiting ? 'on' : ''}`} />
         </div>
-        <GuestBar />
         <main className="page" key={page.path} ref={content} tabIndex={-1} aria-busy={waiting}>
           <Safe><Suspense fallback={<Loading />}>{VIEWS[page.path](open.slice(page.path.length).replace(/^\//, ''))}</Suspense></Safe>
         </main>

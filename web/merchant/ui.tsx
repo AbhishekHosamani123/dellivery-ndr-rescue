@@ -169,9 +169,6 @@ export const PageTitle = ({ title, about, children }: { title: string; about: st
   <div className="page-title"><div><h1>{title}</h1><p>{about}</p></div>{children && <div className="buttons">{children}</div>}</div>
 );
 
-export const DAYS: [string, string][] = [['7', '7 days'], ['30', '30 days'], ['90', '90 days']];
-export const DaySwitch = ({ value, onChange }: { value: string; onChange: (days: string) => void }) => <Tabs label="Time" options={DAYS} chosen={value} onChoose={onChange} />;
-
 export interface ViewGroup { title: string; items: { id: string; label: string; count?: number; dot?: string }[] }
 /** Ready lists beside a table. */
 export function Views({ groups, chosen, onChoose, children }: { groups: ViewGroup[]; chosen: string; onChoose: (id: string) => void; children?: ReactNode }) {

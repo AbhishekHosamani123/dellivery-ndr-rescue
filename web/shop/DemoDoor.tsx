@@ -35,8 +35,8 @@ export function DemoDoor() {
   if (!shown) return null;
   return (
     <Window title="This is a demo" className="demo-door" onClose={() => { setShown(false); setBusy(false); }}>
-      <p><b>No password is set.</b> You can go straight into the merchant dashboard and look at everything.</p>
-      <p>Customer names stay hidden, and nothing can be changed. The owner can log in there to do more.</p>
+      <p><b>No password is set.</b> You can go straight into the merchant dashboard and use it.</p>
+      <p>Try it: pack an order, approve a campaign, ask the AI, or connect ChatGPT with MCP. Real customers stay hidden.</p>
       <div className="buttons">
         <button className="solid" ref={focus} disabled={busy} onClick={enter}>{busy ? 'Opening…' : 'Open the dashboard'} <Icon name="right" /></button>
         <button className="outline" disabled={busy} onClick={(event) => event.currentTarget.closest('dialog')!.close()}>Stay in the shop</button>

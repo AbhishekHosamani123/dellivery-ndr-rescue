@@ -130,10 +130,12 @@ input:is([type='checkbox'], [type='radio']):disabled { opacity: 0.5; cursor: def
 .find { flex: 0 1 420px; display: flex; align-items: center; gap: 9px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 9px; background: var(--wash); color: var(--soft); text-align: left; transition: border-color var(--quick), background-color var(--quick), box-shadow var(--quick); }
 .find:hover { border-color: #b9b1e2; background: #fff; box-shadow: 0 0 0 3px var(--accent-wash); }
 .find span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.guide-button, .ask { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 13px; border-radius: 9px; color: var(--accent); font-weight: 600; white-space: nowrap; transition: background-color var(--quick), color var(--quick), box-shadow var(--fast), transform var(--quick); }
+.guide-button, .ask, .mcp-button { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 13px; border-radius: 9px; color: var(--accent); font-weight: 600; white-space: nowrap; transition: background-color var(--quick), color var(--quick), box-shadow var(--fast), transform var(--quick); }
 .guide-button { padding: 0 10px; color: var(--ink-2); }
 .guide-button:hover { background: var(--wash); color: var(--accent); }
 .ask { background: var(--accent-wash); }
+.mcp-button { color: var(--accent); font-weight: 600; }
+.mcp-button:hover { background: var(--accent-wash); }
 .ask:hover { background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgb(75 63 158 / 0.25); }
 .ask .icon { fill: currentColor; transition: transform var(--slow) var(--smooth); }
 .ask:hover .icon { transform: rotate(90deg); }
@@ -716,10 +718,10 @@ fieldset label { display: flex; align-items: center; gap: 8px; }
   .menu-shade { z-index: 12; }
   .menu-button { display: grid; }
   .topbar { gap: 6px; padding: 0 10px; }
-  .crumbs :is(a, .icon), .ask span { display: none; }
+  .crumbs :is(a, .icon), :is(.ask, .mcp-button) span { display: none; }
   .find { flex: none; width: 36px; padding: 0 8px; border-color: transparent; background: none; }
   .find span { display: none; }
-  .guide-button, .ask { width: 36px; padding: 0; }
+  .guide-button, .ask, .mcp-button { width: 36px; padding: 0; }
   .subnav { padding: 0 10px 6px; }
   .page { padding: 14px 12px 90px; }
   .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); }

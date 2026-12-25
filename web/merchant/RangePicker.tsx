@@ -1,15 +1,15 @@
 /** A button with a panel for choosing days: quick choices beside a calendar. */
 
 import { useId, useRef, useState, type KeyboardEvent, type ToggleEvent } from 'react';
-import { istDate } from '../../src/dates';
-import { addDays, addMonths, daysIn, dayText, monthDays, monthText, pick, quickRanges, rangeText, walk, type Range } from './ranges';
+import { istDate, MOST_DAYS } from '../../src/dates';
+import { addDays, addMonths, daysIn, dayText, monthDays, monthsBetween, monthText, pick, quickRanges, rangeBefore, rangeText, walk, type Range } from './ranges';
 import { Icon } from './ui';
 
 const WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const GAP = 8;
 
 /** `back` is how many days can be chosen, counted from today. */
-export function RangePicker({ value, onChange, back = 365 }: { value: Range; onChange: (range: Range) => void; back?: number }) {
+export function RangePicker({ value, onChange, back = MOST_DAYS }: { value: Range; onChange: (range: Range) => void; back?: number }) {
   const today = istDate(Date.now());
   const first = addDays(today, 1 - back);
   const id = useId();
@@ -61,7 +61,7 @@ export function RangePicker({ value, onChange, back = 365 }: { value: Range; onC
             <section key={place} aria-label={monthText(one)}>
               <header>
                 <button type="button" className="round" aria-label="Month before" disabled={one <= first.slice(0, 7)} onClick={() => setMonth(addMonths(month, -1))}><Icon name="left" /></button>
-                <h3>{monthText(one)}</h3>
+                <select aria-label={`Month, now ${monthText(one)}`} value={one} onChange={(event) => setMonth(place ? event.target.value : addMonths(event.target.value, 1))}>{monthsBetween(first, place ? today : addMonths(today.slice(0, 7), -1)).map((each) => <option key={each} value={each}>{monthText(each)}</option>)}</select>
                 <button type="button" className="round" aria-label="Next month" disabled={one >= today.slice(0, 7)} onClick={() => setMonth(addMonths(month, 1))}><Icon name="right" /></button>
               </header>
               <div className="range-month">
@@ -75,11 +75,30 @@ export function RangePicker({ value, onChange, back = 365 }: { value: Range; onC
           ))}
         </div>
         <footer>
-          <span aria-live="polite">{draft.to ? `${count} ${count === 1 ? 'day' : 'days'} chosen` : 'Now choose the last day'}</span>
+          <span aria-live="polite">{draft.to ? <><b>{count} {count === 1 ? 'day' : 'days'}</b>, compared with {rangeText(rangeBefore(shown), today, false)}</> : 'Now choose the last day'}</span>
           <button type="button" className="small" onClick={close}>Cancel</button>
           <button type="button" className="main" disabled={!draft.to} onClick={() => choose(shown)}>Apply</button>
         </footer>
       </div>
     </>
   );
+}
+
+const KEPT = 'report-days';
+/** The days that every report page looks at. The choice stays when the merchant opens another page. `back` is for pages that know fewer days. */
+export function usePeriod(back = MOST_DAYS) {
+  const today = istDate(Date.now());
+  const first = addDays(today, 1 - back);
+  const [chosen, setChosen] = useState<Range>(() => {
+    const [name, from, to] = (sessionStorage.getItem(KEPT) ?? 'Last 30 days').split('|');
+    return quickRanges(today).find(([quick]) => quick === name)?.[1] ?? { from, to };
+  });
+  const last30: Range = { from: addDays(today, -29), to: today };
+  const range = chosen.to < first ? last30 : chosen.from < first ? { from: first, to: chosen.to } : chosen;
+  function choose(next: Range) {
+    const name = quickRanges(today).find(([, { from, to }]) => from === next.from && to === next.to)?.[0];
+    sessionStorage.setItem(KEPT, name ?? `|${next.from}|${next.to}`); // A name, because tomorrow the last 30 days are other days.
+    setChosen(next);
+  }
+  return { range, days: daysIn(range), query: `from=${range.from}&to=${range.to}`, name: rangeText(range, today), before: rangeText(rangeBefore(range), today, false), picker: <RangePicker value={range} onChange={choose} back={back} /> };
 }

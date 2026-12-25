@@ -4,10 +4,10 @@ import { useState } from 'react';
 import type { Cause, Mover, SalesChange, Step } from '../../src/dip';
 import { useLive } from './api';
 import { DataTable, saveCsv } from './DataTable';
-import { Note } from './kit';
+import { Note, usePeriod } from './kit';
 import { pageFor } from './nav';
 import { dayName, SalesChart } from './SalesChart';
-import { DAYS, Icon, Loading, PageTitle, rupees, shortRupees, Tabs, Thumb } from './ui';
+import { Icon, Loading, PageTitle, rupees, shortRupees, Tabs, Thumb } from './ui';
 import './money.css';
 import { signed, Waterfall } from './Waterfall';
 
@@ -41,9 +41,10 @@ function nextStep({ id, causes, chance, change }: Mover): [string, string] | nul
 }
 
 export function SalesDip({ argument: _argument }: { argument: string }) {
-  const [days, setDays] = useState('30');
+  const period = usePeriod();
+  const { days } = period;
   const [way, setWay] = useState('all');
-  const { data, error } = useLive<Data>(`ops/dip?days=${days}`);
+  const { data, error } = useLive<Data>(`ops/dip?${period.query}`);
   if (!data) return <Loading error={error} />;
   const { now, before, change, steps, usual, movers, onTheWay, viewsSince } = data;
   const [down, up] = [movers.filter((one) => one.change < 0), movers.filter((one) => one.change > 0)];
@@ -53,7 +54,7 @@ export function SalesDip({ argument: _argument }: { argument: string }) {
   const { label, about } = pageFor('dip');
   return (
     <>
-      <PageTitle title={label} about={about}><Tabs label="Time" options={DAYS} chosen={days} onChoose={setDays} /></PageTitle>
+      <PageTitle title={label} about={about}>{period.picker}</PageTitle>
       <section className={`panel mo-verdict ${change < 0 ? 'fell' : change > 0 ? 'rose' : ''}`}>
         <span aria-hidden="true">{change < 0 ? '▼' : change > 0 ? '▲' : '='}</span>
         <div><h2 aria-live="polite">{data.verdict}</h2>
@@ -63,7 +64,7 @@ export function SalesDip({ argument: _argument }: { argument: string }) {
         <section className="panel">
           <header><h2>Step by step</h2><span className="muted">The steps add up to the rupee</span></header>
           <Waterfall label="From the sales before to the sales now" rows={[
-            { id: 'before', label: `${days} days before`, amount: before.sales, total: true }, ...steps.map(({ id, rupees: amount }) => ({ id, label: STEP[id].name, amount, note: STEP[id].about(data) })), { id: 'now', label: `Last ${days} days`, amount: now.sales, total: true },
+            { id: 'before', label: `${days} days before`, amount: before.sales, total: true }, ...steps.map(({ id, rupees: amount }) => ({ id, label: STEP[id].name, amount, note: STEP[id].about(data) })), { id: 'now', label: `${period.name}`, amount: now.sales, total: true },
           ]} />
         </section>
         <section className="panel mo-notes">

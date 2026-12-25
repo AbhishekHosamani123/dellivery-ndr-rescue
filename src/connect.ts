@@ -7,7 +7,7 @@ import { html } from 'hono/html';
 import type { Env } from './desk.ts';
 import { sha256 } from './hash.ts';
 import type { Allowed } from './mcp.ts';
-import { may, OWNER, ROLES, type Actor } from './roles.ts';
+import { GUEST, hidesPeople, may, OWNER, ROLES, type Actor } from './roles.ts';
 
 /** Every connection is kept under this one user. `member` in its data says who made it. */
 export const MERCHANT = 'merchant';
@@ -68,7 +68,8 @@ const page = (content: unknown) => html`<!doctype html>
 <main>${content}</main>
 </html>`;
 
-const askMerchant = (app: ConsentDescription, handle: string, problem: string) => page(html`
+const demoIsOpen = (env: Env) => env.SHOP.get(env.SHOP.idFromName('main')).guests();
+const askMerchant = (app: ConsentDescription, handle: string, problem: string, demo: boolean) => page(html`
   <h1>Connect ${app.clientName} to your shop?</h1>
   <p>${app.clientDomain ? html`This app is published by <b>${app.clientDomain}</b>.` : 'This app gave its own name, so we could not check it.'} Access goes to <b>${app.redirectHost}</b>.</p>
   ${app.redirectIsLoopback ? html`<p class="warning">This is an app on your computer. Go on only if you just started connecting it yourself.</p>` : ''}
@@ -86,6 +87,7 @@ const askMerchant = (app: ConsentDescription, handle: string, problem: string) =
     <label class="password">Dashboard password or your login code<input type="password" name="password" autocomplete="current-password" autofocus></label>
     ${problem ? html`<p class="problem" role="alert">${problem}</p>` : ''}
     <div class="buttons"><button class="main" name="decision" value="allow">Connect</button><button name="decision" value="deny">Cancel</button></div>
+    ${demo ? html`<button name="decision" value="demo">Connect to the demo, without a password</button>` : ''}
   </form>
   <p>You can disconnect it at any time in the dashboard, under AI apps.</p>`);
 
@@ -105,7 +107,7 @@ async function show(env: Env, request: Request, problem = '') {
   const app = await oauth.describeConsent(asked);
   const { handle, headers } = await oauth.beginConsent(asked);
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  return new Response(String(await askMerchant(app, handle, problem)), { status: problem ? 401 : 200, headers });
+  return new Response(String(await askMerchant(app, handle, problem, await demoIsOpen(env))), { status: problem ? 401 : 200, headers });
 }
 
 authorize.get('/', (c) => show(c.env, c.req.raw));
@@ -115,14 +117,15 @@ authorize.post('/', async (c) => {
   const form = await c.req.formData();
   const handle = String(form.get('handle'));
   const go = (headers: Headers) => new Response(null, { status: 302, headers });
-  if (form.get('decision') !== 'allow') return go((await oauth.denyConsent(c.req.raw, handle)).headers);
+  const demo = form.get('decision') === 'demo';
+  if (!demo && form.get('decision') !== 'allow') return go((await oauth.denyConsent(c.req.raw, handle)).headers);
 
-  const person = await checkPassword(c.env, c.req.raw, form.get('password'));
+  const person = !demo ? await checkPassword(c.env, c.req.raw, form.get('password')) : (await demoIsOpen(c.env)) ? GUEST : 'This shop has no demo login now.';
   // The address still holds the app's request, so the page can be shown again.
   if (typeof person === 'string') return show(c.env, new Request(c.req.url, { headers: c.req.raw.headers }), person);
 
   const canChange = form.get('access') === 'change' && person.role !== 'viewer';
-  const contacts = form.get('contacts') === 'on' && may(person.role, 'GET', '/contacts');
+  const contacts = form.get('contacts') === 'on' && !hidesPeople(person.role) && may(person.role, 'GET', '/contacts');
   const { request, headers } = await oauth.approveConsent(c.req.raw, handle, { scope: [VIEW, ...(canChange ? [CHANGE] : []), ...(contacts ? [CONTACTS] : [])] });
   const app = await oauth.describeConsent(request);
   const { redirectTo } = await oauth.completeAuthorization({

@@ -38,5 +38,7 @@ export const at = encodeURIComponent;
 export const date = (time: number) => new Date(time).toISOString();
 
 export const PAGE = z.number().int().min(1).optional().describe('Page number, from 1');
-export const DAYS = z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe('Period in days. The default is 30');
+export const DAYS = z.number().int().min(1).max(730).optional().describe('How many days to look at. The default is 30');
+/** The day the period ends, so that also last month or the same weeks of last year can be read. */
+export const TO = z.string().regex(/^\d{4}-\d\d-\d\d$/).optional().describe('The last day, like 2026-11-30. Leave it out for today');
 export const LANGUAGES = ['en', 'hinglish', 'hi', 'ta'] as const;

@@ -3,7 +3,7 @@
 import { Automations } from './automations.ts';
 import { doFirst, greeting, planned, worth, writeNote, yesterday, type Briefing } from './briefing.ts';
 import { productById } from './catalogue.ts';
-import { daysStart, istDate } from './dates.ts';
+import { daysStart, istDate, type Span } from './dates.ts';
 import type { Env } from './desk.ts';
 import { DAY, dayWord } from './figures.ts';
 import { mainDesk } from './http.ts';
@@ -46,7 +46,7 @@ export class Shop extends Automations {
   // Owner report
 
   /** `now` can be in the past, so that a report by email covers full days. */
-  async ownerReport(days: number, now = Date.now()): Promise<OwnerReport> {
+  async ownerReport({ days, now }: Span): Promise<OwnerReport> {
     const products = this.products();
     const rescue = await (await mainDesk(this.env)).work(daysStart(days, now));
     return ownerReport({
@@ -58,10 +58,10 @@ export class Shop extends Automations {
   }
 
   /** Sends the report to the merchant's own address, never to another one. Returns a problem as text, or null. */
-  async mailReport(days: number, now = Date.now()): Promise<string | null> {
+  async mailReport({ days, now }: Span): Promise<string | null> {
     const to = this.mailAddress();
     if (!to) return 'Connect your email first. Then the shop can send you the report.';
-    const report = await this.ownerReport(days, now);
+    const report = await this.ownerReport({ days, now });
     this.queueMail({ to, who: null, kind: 'report', subject: `Your shop report, ${dayWord(report.from)} to ${dayWord(report.to)}`, text: asText(report), button: { label: 'Open the full report', url: `${this.site()}/console#/reports/owner` } });
     return null;
   }
@@ -82,7 +82,7 @@ export class Shop extends Automations {
   /** Covers the full days until yesterday. A report that is more than a day late is left out. */
   private async sendPlanned(now: number): Promise<void> {
     const { every, next } = this.reportPlan();
-    if (now - next! < DAY && !(await this.mailReport(every === 'week' ? 7 : 30, daysStart(1, now) - 1))) this.tell({ title: `Your report for the ${every} is on its way to your email`, link: 'reports/owner', tone: 'good' });
+    if (now - next! < DAY && !(await this.mailReport({ days: every === 'week' ? 7 : 30, now: daysStart(1, now) - 1 }))) this.tell({ title: `Your report for the ${every} is on its way to your email`, link: 'reports/owner', tone: 'good' });
     this.set('report_next', String(nextReport(every!, now)));
   }
 

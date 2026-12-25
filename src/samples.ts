@@ -41,12 +41,17 @@ function moment(start: number, part: number): number {
   return Math.round(start + (hour + 1 + left / BUSY[hour]) * HOUR);
 }
 
+/** How the shop does in each month, from January on. October and November have the big festivals. */
+const SEASON = [1.05, 0.85, 0.9, 0.95, 0.95, 0.8, 0.8, 0.95, 1.05, 1.45, 1.35, 1.1];
+/** The shop grew by about a third a year, and every month has its own season. */
+const busyness = (date: string) => SEASON[Number(date.slice(5, 7)) - 1] * Math.min(1.4, Math.max(0.4, 1 + (0.33 * (dayNumber(date) - Date.parse('2026-12-01') / DAY)) / 365));
+
 /** `ago` is how many days have passed. Orders from the last three days are still on their way. */
 export function sampleDay(date: string, ago: number, now: number): ShopOrder[] {
   const start = midnight(date);
   const next = random(start / HOUR);
   const weekend = [0, 6].includes(weekday(date));
-  const count = 3 + Math.floor(next() * 4) + (weekend ? 3 : 0) + (ago < 60 ? 1 : 0);
+  const count = Math.max(1, Math.round((6 + Math.floor(next() * 6) + (weekend ? 5 : 0)) * busyness(date)));
   return Array.from({ length: count }, (_, index) => {
     // Squaring makes the first products of the shuffled list sell more than the last ones.
     const line = () => ({ id: PRODUCTS[(Math.floor(next() ** 2 * PRODUCTS.length) * 11 + 20) % PRODUCTS.length].id, qty: next() < 0.88 ? 1 : 2 });
@@ -129,8 +134,8 @@ function visitorsOn(date: string): ShopEvent[] {
   const day = dayNumber(date);
   const start = midnight(date);
   const next = random(day * 24 + 2);
-  const looking = crowd(date, 58, 1, next());
-  const leaving = crowd(date, 70, 0, next());
+  const looking = crowd(date, 87, 1, next());
+  const leaving = crowd(date, 105, 0, next());
   const left = leftOn(date).flatMap(({ who, kind, lines: [{ id }], at }) =>
     (kind === 'view' ? [...visit(next, who, kind, at - DAY, [id]), ...visit(next, who, kind, at, [id, looked(next()), id])] : visit(next, who, kind, at, [id])));
   const others = Array.from({ length: looking + leaving }, (_, index) => {

@@ -1,5 +1,6 @@
 /** What every route file shares. */
 
+import { readSpan } from './dates.ts';
 import type { Context } from 'hono';
 import { setProducts } from './catalogue.ts';
 import type { Env } from './desk.ts';
@@ -47,4 +48,5 @@ export async function readText(c: Context): Promise<string | null> {
 
 export const body = async (c: Context) => (await c.req.json<Record<string, unknown> | null>().catch(() => null)) ?? {};
 export const whole = (value: unknown, from: number, to: number): value is number => Number.isInteger(value) && (value as number) >= from && (value as number) <= to;
-export const daysIn = (c: Context) => ([7, 30, 90].includes(Number(c.req.query('days'))) ? Number(c.req.query('days')) : 30);
+/** The days that a report should cover. */
+export const spanIn = (c: Context) => readSpan(c.req.query());

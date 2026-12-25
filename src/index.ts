@@ -8,12 +8,12 @@ import type { Policy } from './agent.ts';
 import { describe } from './activity.ts';
 import { authorize, checkPassword, connections, MERCHANT, withMcp } from './connect.ts';
 import type { Env } from './desk.ts';
-import { body, daysIn, deskForKey, deskOf, loadProducts, mainDesk, readText, shop, whole, type App, type Ops, type Words } from './http.ts';
+import { body, spanIn, deskForKey, deskOf, loadProducts, mainDesk, readText, shop, whole, type App, type Ops, type Words } from './http.ts';
 import { mcpServer } from './mcp.ts';
 import { lineName, NEXT, type Agreed, type OrderStatus, type ShopOrder } from './orders.ts';
-import { withoutContacts } from './privacy.ts';
+import { hideKeys, withoutContacts } from './privacy.ts';
 import { isGrouping } from './reports.ts';
-import { GUEST, may, OWNER, ROLES, type Actor, type Role } from './roles.ts';
+import { GUEST, hidesPeople, may, OWNER, ROLES, TEAM_ROLES, type Actor, type Role } from './roles.ts';
 import { askRoutes } from './routes/ask.ts';
 import { assistant } from './routes/assistant.ts';
 import { automation, automationWords } from './routes/automation.ts';
@@ -134,11 +134,11 @@ ops.use('*', async (c, next) => {
   if (!person) return c.json({ error: 'Please log in.' }, 401);
   const actor: Actor = { ...person, app: known.app };
   const path = c.req.path.replace(/^\/api\/ops/, '');
-  if (!may(actor.role, c.req.method, path)) return c.json({ error: `Your role (${ROLES[actor.role].name}) cannot do this.` }, 403);
+  if (!may(actor.role, c.req.method, path)) return c.json({ error: actor.role === 'demo' ? 'This is a demo. Only the owner can do this, after logging in.' : `Your role (${ROLES[actor.role].name}) cannot do this.` }, 403);
   c.set('actor', actor);
   await next();
   if (!c.res.ok) return;
-  if (actor.role === 'viewer' && c.res.headers.get('Content-Type')?.includes('application/json')) c.res = c.json(withoutContacts(await c.res.json()));
+  if (hidesPeople(actor.role) && c.res.headers.get('Content-Type')?.includes('application/json')) c.res = c.json(withoutContacts(await c.res.json()));
   if (c.req.method === 'GET') {
     if (actor.app && path.startsWith('/contacts')) await shop(c.env).log(actor, 'Read contact details of customers', 'customers');
     return;
@@ -169,30 +169,37 @@ ops.post('/shipments/:awb/contact', async (c) => {
 
 ops.post('/contact-next', async (c) => c.json({ contacted: await (await mainDesk(c.env)).contactNext(20) }));
 
+/** Someone who may not see customers gets a short name for each chat, because its real number opens the whole chat. */
+const chatId = async (c: Context<Ops>) => {
+  const id = c.req.param('id') ?? '';
+  return id.includes('hidden-') ? (await (await mainDesk(c.env)).chatIds()).find((one) => hideKeys(one) === id) ?? id : id;
+};
+
 ops.post('/conversations/:id/call', async (c) => {
-  const problem = await (await mainDesk(c.env)).ring(c.req.param('id'));
+  const problem = await (await mainDesk(c.env)).ring(await chatId(c));
   return problem ? c.json({ error: problem }, 409) : c.json({ ok: true });
 });
 
 ops.post('/conversations/:id/takeover', async (c) => {
-  await (await mainDesk(c.env)).control(c.req.param('id'), 'human');
+  await (await mainDesk(c.env)).control(await chatId(c), 'human');
   return c.json({ ok: true });
 });
 
 ops.post('/conversations/:id/release', async (c) => {
-  await (await mainDesk(c.env)).control(c.req.param('id'), 'agent');
+  await (await mainDesk(c.env)).control(await chatId(c), 'agent');
   return c.json({ ok: true });
 });
 
 ops.post('/conversations/:id/remind', async (c) => {
-  const sent = await (await mainDesk(c.env)).remindNow(c.req.param('id'));
+  const sent = await (await mainDesk(c.env)).remindNow(await chatId(c));
   return c.json({ ok: true, sent });
 });
 
 ops.post('/conversations/:id/messages', async (c) => {
+  if (c.get('actor').role === 'demo' && (await shop(c.env).shopPhone())) return c.json({ error: 'This is a demo. Only the owner can write to customers while WhatsApp is linked.' }, 403);
   const text = await readText(c);
   if (!text) return c.json({ error: 'Please type a message.' }, 400);
-  const sent = await (await mainDesk(c.env)).sendAsOps(c.req.param('id'), text);
+  const sent = await (await mainDesk(c.env)).sendAsOps(await chatId(c), text);
   return sent ? c.json({ ok: true }) : c.json({ error: 'Take over the chat first. Customers who opted out cannot be messaged.' }, 409);
 });
 
@@ -225,8 +232,8 @@ async function withRescue(env: Env, orders: ShopOrder[]) {
 
 ops.get('/overview', async (c) => {
   const store = shop(c.env);
-  const days = daysIn(c);
-  const [report, rescue, health, daily] = await Promise.all([store.overview(days), mainDesk(c.env).then((desk) => desk.metrics()), store.health(), store.daily(days)]);
+  const span = spanIn(c);
+  const [report, rescue, health, daily] = await Promise.all([store.overview(span), mainDesk(c.env).then((desk) => desk.metrics()), store.health(), store.daily(span)]);
   return c.json({ ...report, health, needsOps: rescue.needsOps, rescued: rescue.rescued, contacted: rescue.contacted, daily });
 });
 
@@ -327,7 +334,7 @@ ops.post('/tasks/:key/skip', async (c) => {
   return c.json({ ok: true });
 });
 
-const isRole = (role: unknown): role is Role => typeof role === 'string' && role !== 'owner' && Object.hasOwn(ROLES, role);
+const isRole = (role: unknown): role is Exclude<Role, 'owner' | 'demo'> => (TEAM_ROLES as unknown[]).includes(role);
 
 ops.get('/team', async (c) => c.json(await shop(c.env).team()));
 
@@ -361,7 +368,7 @@ ops.get('/activity', async (c) => c.json(await shop(c.env).activity({ who: c.req
 
 ops.get('/report', async (c) => {
   const { by, days = '30', to, city, status, product } = c.req.query();
-  if (!isGrouping(by) || !whole(Number(days), 1, 180)) return c.json({ error: 'Choose a grouping, and 1 to 180 days.' }, 400);
+  if (!isGrouping(by) || !whole(Number(days), 1, 1500)) return c.json({ error: 'Choose a grouping, and at most 1500 days.' }, 400);
   return c.json(await shop(c.env).report({ by, days: Number(days), to, city, status, product }));
 });
 

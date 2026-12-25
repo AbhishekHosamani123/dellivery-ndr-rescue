@@ -6,11 +6,11 @@ import { RETURN_COST } from '../../src/growth';
 import type { Costs, everyHundred, helps, Part, Statement } from '../../src/profit';
 import { api, useLive } from './api';
 import { DataTable, saveCsv, type Column } from './DataTable';
-import { Field, Modal, Note } from './kit';
+import { Field, Modal, Note, usePeriod } from './kit';
 import { useMe } from './me';
 import { pageFor } from './nav';
 import { KIND } from './Overview';
-import { Badge, Change, Count, DAYS, Do, Icon, Kpi, Loading, PageTitle, rupees, Tabs, Thumb } from './ui';
+import { Badge, Change, Count, Do, Icon, Kpi, Loading, PageTitle, rupees, Tabs, Thumb } from './ui';
 import { exact, signed, Waterfall, type Fall } from './Waterfall';
 
 type Total = Statement['total'];
@@ -57,10 +57,11 @@ function Hundred({ parts, loss }: { parts: Data['hundred']; loss: boolean }) {
 }
 
 export function Money() {
-  const [days, setDays] = useState('30');
+  const period = usePeriod();
+  const { days } = period;
   const [by, setBy] = useState<'products' | 'kinds' | 'cities'>('products');
   const [typing, setTyping] = useState(false);
-  const { data, error, reload } = useLive<Data>(`ops/money?days=${days}`);
+  const { data, error, reload } = useLive<Data>(`ops/money?${period.query}`);
   const may = useMe().can('PUT', '/money/costs');
   if (!data) return <Loading error={error} />;
   const { total, before, costs, guessed, hundred, helps: help } = data;
@@ -94,7 +95,7 @@ export function Money() {
   ];
   return (
     <>
-      <PageTitle title={label} about={about}><Tabs label="Time" options={DAYS} chosen={days} onChoose={setDays} />{may && <button className="plain" onClick={() => setTyping(true)}><Icon name="edit" />Your costs</button>}</PageTitle>
+      <PageTitle title={label} about={about}>{period.picker}{may && <button className="plain" onClick={() => setTyping(true)}><Icon name="edit" />Your costs</button>}</PageTitle>
       {guessed && <div className="mo-note"><Note tone="warn" icon="edit" title="Some costs are our guesses">We count {rupees(costs.courier)} for the courier, {rupees(costs.cash)} for collecting cash, and 55% of the price for products without a cost of your own. {may && <button className="link" onClick={() => setTyping(true)}>Type your real costs</button>}</Note></div>}
       <div className="kpis mo-top">
         <Kpi label="Sales" change={<Change now={total.sales} before={before.sales} />}><Count value={total.sales} format={rupees} /></Kpi>
@@ -104,7 +105,7 @@ export function Money() {
       </div>
       <Hundred parts={hundred} loss={total.profit < 0} />
       <div className="two wide">
-        <section className="panel"><header><h2>From sales to what is left</h2><span className="muted">Last {days} days</span></header>
+        <section className="panel"><header><h2>From sales to what is left</h2><span className="muted">{period.name}</span></header>
           <Waterfall costs label="From sales to what is left" rows={falls} />
           <p className="muted">Orders on their way count as if they arrive. {!costs.fixed && 'Rent and salaries are not in here yet. Add them under “Your costs”.'}</p>
         </section>
@@ -115,9 +116,9 @@ export function Money() {
         </section>
       </div>
       <section className="panel table-panel mo-statement">
-        <div className="tools"><h2>The full statement</h2><button className="small" onClick={() => saveCsv(`profit-${days}-days`, [['', `Last ${days} days`, `${days} days before`], ...steps.map(({ label: name, now, before: old }) => [name, now, old])])}><Icon name="download" />Download</button></div>
-        <table className="table"><thead><tr><th>Line</th><th className="right">Last {days} days</th><th className="right">{days} days before</th><th className="right">Change</th></tr></thead>
-          <tbody>{steps.map(({ id, label: name, now, before: old, note, total: whole }) => <tr key={id} className={whole ? 'whole' : ''}><td>{name}<small>{note}</small></td><td className="right" data-label={`Last ${days} days`}>{exact(now)}</td><td className="right" data-label="Before">{exact(old)}</td><td className="right" data-label="Change">{now === old ? '–' : signed(now - old)}</td></tr>)}</tbody></table>
+        <div className="tools"><h2>The full statement</h2><button className="small" onClick={() => saveCsv(`profit-${days}-days`, [['', `${period.name}`, `${days} days before`], ...steps.map(({ label: name, now, before: old }) => [name, now, old])])}><Icon name="download" />Download</button></div>
+        <table className="table"><thead><tr><th>Line</th><th className="right">{period.name}</th><th className="right">{days} days before</th><th className="right">Change</th></tr></thead>
+          <tbody>{steps.map(({ id, label: name, now, before: old, note, total: whole }) => <tr key={id} className={whole ? 'whole' : ''}><td>{name}<small>{note}</small></td><td className="right" data-label={`${period.name}`}>{exact(now)}</td><td className="right" data-label="Before">{exact(old)}</td><td className="right" data-label="Change">{now === old ? '–' : signed(now - old)}</td></tr>)}</tbody></table>
       </section>
       <DataTable key={by} name={`money-${by}`} rows={rows} id={(row) => row.id} empty="No sales in this time."
         tools={<><Tabs label="Group" options={[['products', 'By product'], ['kinds', 'By kind'], ['cities', 'By city']]} chosen={by} onChoose={(value) => setBy(value as typeof by)} /><button className="small" onClick={() => saveCsv(`profit-by-${by}-${days}-days`, [['Name', by === 'cities' ? 'Orders' : 'Sold', 'Sales', 'Back', 'Left'], ...rows.map((row) => [row.name, row.orders ?? row.units, row.sales, row.returned, row.profit])])}><Icon name="download" />Download</button>{losing > 0 && <span className="low">{losing} {losing === 1 ? 'loses' : 'lose'} money</span>}</>}

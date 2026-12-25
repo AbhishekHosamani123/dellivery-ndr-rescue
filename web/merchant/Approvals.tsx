@@ -8,6 +8,7 @@ import { api, useLive } from './api';
 import { Chips, Empty, Field, Modal, Note, SendButton } from './kit';
 import { useMe } from './me';
 import { GroupSign, offers, persons, type Data, type Proposal } from './offers';
+import { Generate } from './Generate';
 import { Preview } from './Preview';
 import type { Idea } from './Studio';
 import { Avatar, Badge, Do, go, Icon, Loading, PageTitle, rupees, Thumb, when } from './ui';
@@ -78,7 +79,7 @@ function Waiting({ one, reload }: { one: Proposal; reload: () => Promise<unknown
       <footer>
         <span>{one.starts && one.starts > Date.now() ? `Starts ${when(one.starts)}, for ${one.days} days.` : `Starts at once, for ${one.days} ${one.days === 1 ? 'day' : 'days'}.`} {['In the shop', one.whatsapp && 'WhatsApp', one.email && 'email'].filter(Boolean).join(', ')}.</span>
         {mayDecide && <><button className="plain" onClick={() => setSaysNo(true)}>Say no</button>
-          {!data?.problem && <><a className="plain" href={`#/campaigns/${one.group}/idea-${one.id}`}><Icon name="edit" />Change it</a><SendButton disabled={!list.length} label={data ? `Approve for ${persons(list.length)}` : 'Approve'} done={one.starts && one.starts > Date.now() ? 'Planned' : 'Started'} action={approve} onDone={showResults} /></>}</>}
+          {!data?.problem && <><a className="plain" href={`#/campaigns/${one.group}/idea-${one.id}`}><Icon name="edit" />Change it</a><SendButton disabled={!list.length} label={data ? `Approve for ${persons(list.length)}` : 'Approve'} done="Approved" action={approve} onDone={showResults} /></>}</>}
       </footer>
       {saysNo && <SayNo one={one} onClose={close} reload={reload} />}
     </section>
@@ -91,11 +92,15 @@ function words(message: string, { group, days, starts }: Proposal, name: string,
 }
 
 export function Approvals({ data, reload }: { data: Data; reload: () => Promise<unknown> }) {
+  const [making, setMaking] = useState(false);
+  const mayMake = useMe().can('POST', '/campaigns');
+  const close = useCallback(() => setMaking(false), []);
   const waiting = data.proposals.filter(({ state }) => state === 'waiting');
   const decided = data.proposals.filter(({ state }) => state !== 'waiting');
   return (
     <>
-      <PageTitle title="To approve" about="Campaigns that your team or an AI app prepared. Nothing is sent before you approve it, here or through your AI app." />
+      <PageTitle title="To approve" about="Campaigns that your team or an AI app prepared. Nothing is sent before you approve it, here or through your AI app.">{mayMake && <button className="main" onClick={() => setMaking(true)}><Icon name="spark" />Generate campaigns</button>}</PageTitle>
+      {making && <Generate data={data} onClose={close} reload={reload} />}
       {waiting.map((one) => <Waiting key={one.id} one={one} reload={reload} />)}
       {!waiting.length && <section className="panel"><Empty icon="check" title="Nothing waits for you"><p>Ask your AI app to prepare an offer, or start with the people who almost bought.</p><div className="buttons"><a className="main" href="#/campaigns">See the opportunities</a><a className="plain" href="#/ai/campaigns"><Icon name="spark" />Let AI do it</a></div></Empty></section>}
       {decided.length > 0 && (

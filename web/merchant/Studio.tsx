@@ -7,7 +7,7 @@ import { afterOffer, ENOUGH, type PersonOffer } from '../../src/offers';
 import type { Language } from '../../src/understand';
 import { api, useLive } from './api';
 import { DataTable, Pages, type Column } from './DataTable';
-import { Bars, Dial, Empty, Note, Switch } from './kit';
+import { Bars, Dial, Empty, Note, Switch, SendButton } from './kit';
 import { useMe } from './me';
 import { count, Interest, Person, persons, Reach, Story, type Audience, type Chosen, type Data, type Happened, type Proposal } from './offers';
 import { Preview, type Offer } from './Preview';
@@ -145,10 +145,9 @@ function Desk({ audience, only, idea, data, reload }: { audience: Audience; only
   const write = (person?: string) => api<{ message: string; byAi: boolean }>('ops/campaigns/write', 'POST', { group, language, person });
   const send = async (propose: boolean) => {
     await api('ops/campaigns', 'POST', { group, percent: same || undefined, message, whatsapp: whatsapp && data.whatsapp, email: email && data.email, starts, days, people: list.map(({ id }) => id), own, propose, idea: idea?.id });
-    await reload();
-    toast(propose ? 'It waits for approval now.' : later ? 'The campaign is planned.' : 'The campaign has started.');
-    go(propose ? 'campaigns/approve' : 'campaigns/results');
+    if (propose) await showNext('It waits for approval now.', 'campaigns/approve');
   };
+  const showNext = async (text: string, page: string) => { await reload(); toast(text); go(page); };
 
   const columns: Column<PersonOffer>[] = [
     { key: 'name', label: 'Person', value: ({ name }) => name, cell: (one) => <Person {...one} /> },
@@ -229,7 +228,7 @@ function Desk({ audience, only, idea, data, reload }: { audience: Audience; only
         {data.rules.control && real.length >= ENOUGH && <p className="muted">{persons(Math.round(real.length / 10))} of them get no offer, so that you can compare.</p>}
         {mayStart && <fieldset className="buttons" disabled={!list.length || !!messageProblem(message)}>
           <Do className="plain" action={() => send(true)}>Send for approval</Do>
-          <Do className="main" action={() => send(false)}>{later ? 'Approve and plan it' : 'Approve and start'}</Do>
+          <SendButton action={() => send(false)} label={later ? 'Approve and plan it' : 'Approve and start'} done="Approved" onDone={() => showNext(later ? 'The campaign is planned.' : 'The campaign has started.', 'campaigns/results')} />
         </fieldset>}
       </div>
       {opened && <OnePerson key={open} one={opened} offer={offerOf(opened)} own={own[open]?.message ?? message} changed={own[open]?.percent || own[open]?.message ? own[open] : undefined} write={() => write(open)} onOwn={(change) => setOwn({ ...own, [open]: change })} onClose={close} />}

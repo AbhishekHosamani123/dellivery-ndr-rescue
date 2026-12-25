@@ -5,10 +5,10 @@ import { RETURN_COST } from '../../src/growth';
 import { REASONS, type CityRow } from '../../src/parcels';
 import { api, useLive } from './api';
 import { DataTable, saveCsv } from './DataTable';
-import { Bars, Note, Switch } from './kit';
+import { Bars, Note, Switch, usePeriod } from './kit';
 import { useMe } from './me';
 import { pageFor } from './nav';
-import { Badge, Change, DAYS, Drawer, go, Icon, Loading, PageTitle, rupees, Tabs, Thumb, toast } from './ui';
+import { Badge, Change, Drawer, go, Icon, Loading, PageTitle, rupees, Tabs, Thumb, toast } from './ui';
 import './money.css';
 
 type City = CityRow & { noCash: boolean };
@@ -31,8 +31,8 @@ async function payFirst(city: string, on: boolean, reload: () => void) {
   } catch (problem) { toast((problem as Error).message, true); }
 }
 
-function CityPlan({ row, days, onClose, reload }: { row: City; days: string; onClose: () => void; reload: () => void }) {
-  const { data, error } = useLive<Detail>(`ops/cities/${encodeURIComponent(row.city)}?days=${days}`);
+function CityPlan({ row, days, query, onClose, reload }: { row: City; days: number; query: string; onClose: () => void; reload: () => void }) {
+  const { data, error } = useLive<Detail>(`ops/cities/${encodeURIComponent(row.city)}?${query}`);
   const may = useMe().can('PUT', '/cities/x');
   return (
     <Drawer title={row.city} onClose={onClose}>
@@ -51,9 +51,10 @@ function CityPlan({ row, days, onClose, reload }: { row: City; days: string; onC
 
 /** `argument` is the city that is open. */
 export function Cities({ argument }: { argument: string }) {
-  const [days, setDays] = useState('30');
+  const period = usePeriod();
+  const { days } = period;
   const [measure, setMeasure] = useState('sales');
-  const { data, error, reload } = useLive<Data>(`ops/cities?days=${days}`);
+  const { data, error, reload } = useLive<Data>(`ops/cities?${period.query}`);
   const close = useCallback(() => go('cities'), []);
   const may = useMe().can('PUT', '/cities/x');
   if (!data) return <Loading error={error} />;
@@ -66,7 +67,7 @@ export function Cities({ argument }: { argument: string }) {
   const { label, about } = pageFor('cities');
   return (
     <>
-      <PageTitle title={label} about={about}><Tabs label="Time" options={DAYS} chosen={days} onChoose={setDays} /></PageTitle>
+      <PageTitle title={label} about={about}>{period.picker}</PageTitle>
       <div className="two wide">
         <section className="panel">
           <header><h2>{name} by city</h2><Tabs label="Show" options={Object.entries(MEASURES).map(([id, one]): [string, string] => [id, one.name])} chosen={measure} onChoose={setMeasure} /></header>
@@ -96,7 +97,7 @@ export function Cities({ argument }: { argument: string }) {
           { key: 'cancelled', label: 'Cancelled', right: true, value: (row) => row.cancelled, cell: (row) => row.cancelled || '–' },
         ]} />
       <p className="samples">Sales are compared with the {days} days before. Shares of parcels count only finished ones, not those on their way. {data.samples && 'Made-up sample orders are included.'}</p>
-      {open && <CityPlan key={open.city} row={open} days={days} onClose={close} reload={reload} />}
+      {open && <CityPlan key={open.city} row={open} days={days} query={period.query} onClose={close} reload={reload} />}
     </>
   );
 }

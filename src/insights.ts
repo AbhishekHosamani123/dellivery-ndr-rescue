@@ -140,7 +140,7 @@ export function pathReport(events: ShopEvent[], days: number, now: number) {
   const start = daysStart(days, now);
   const steps = events.filter(({ at }) => at >= start);
   const people = path(steps);
-  const before = days * 2 > KEEP_DAYS ? null : path(events.filter(({ at }) => at < start && at >= daysStart(days * 2, now)));
+  const before = daysStart(days * 2, now) < daysStart(KEEP_DAYS) ? null : path(events.filter(({ at }) => at < start && at >= daysStart(days * 2, now)));
   return { days, people, before, weakest: before && weakest(people, before), products: pathByProduct(steps), time: timeToOrder(events, start), sources: sources(steps) };
 }
 

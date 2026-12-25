@@ -1,7 +1,7 @@
 /** Stock, restocking, profit, returns, orders by city, and why sales changed. This file only reads and writes. The rules are in restock.ts, stocklog.ts, parcels.ts, profit.ts and dip.ts. */
 
 import { productById, type CartLine } from './catalogue.ts';
-import { daysStart, istDate } from './dates.ts';
+import { daysStart, istDate, type Span } from './dates.ts';
 import type { Env } from './desk.ts';
 import { averagePrices, movers, salesChange, verdict } from './dip.ts';
 import { Inbox } from './inbox.ts';
@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS no_cash (city TEXT PRIMARY KEY);
 const COVER = 45;
 const LOG_ROWS = 300;
 const ON_THE_WAY = ['new', 'packed', 'shipped', 'failed'];
+
+/** How many days have passed since the last day of a report. */
+const daysAfter = (end: number) => Math.round((daysStart(1) - daysStart(1, end)) / DAY);
 
 export class Stock extends Inbox {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -127,29 +130,30 @@ export class Stock extends Inbox {
     return this.sql.exec('DELETE FROM stock_orders WHERE id = ? AND arrived IS NULL', id).rowsWritten > 0;
   }
 
-  stockHistory(days: number) {
-    const { rows, shelf } = this.plans(COVER, Math.max(days, SEEN_DAYS + HALF));
+  stockHistory({ days, now }: Span) {
+    const later = daysAfter(now);
+    const { rows, shelf } = this.plans(COVER, Math.max(days + later, SEEN_DAYS + HALF));
     return {
-      samples: this.samplesOn(), today: istDate(Date.now()), since: istDate(Number(this.get('stock_log'))),
+      samples: this.samplesOn(), today: istDate(now), since: istDate(Number(this.get('stock_log'))),
       rows: rows.map(({ id, name, hidden, price, stock, perDay }): HistoryRow => {
-        const list = shelf[id].slice(-days);
+        const list = shelf[id].slice(0, shelf[id].length - later).slice(-days);
         const out = list.filter((day) => day.out).length;
         return {
           id, name, hidden, stock, out, low: list.filter((day) => day.low && !day.out).length, lostPieces: out * perDay, lost: Math.round(out * perDay * price),
           levels: list.map((day) => (day.out ? 'o' : day.low ? 'l' : 'i')).join(''), left: list.map((day) => day.stock), sold: list.map((day) => day.sold),
         };
       }),
-      log: (this.rows('SELECT * FROM stock_moves WHERE at >= ? ORDER BY id DESC LIMIT ?', daysStart(days), LOG_ROWS) as unknown as Move[]).map((move) => ({ ...move, name: productById(move.product)?.name ?? '' })),
+      log: (this.rows('SELECT * FROM stock_moves WHERE at >= ? AND at <= ? ORDER BY id DESC LIMIT ?', daysStart(days, now), now, LOG_ROWS) as unknown as Move[]).map((move) => ({ ...move, name: productById(move.product)?.name ?? '' })),
     };
   }
 
   // Money
 
   /** This time, and the same number of days before it. Both end at the same time of day, so a day that is not over does not look like a fall. */
-  private periods(days: number): [ShopOrder[], ShopOrder[]] {
-    const start = daysStart(days);
+  private periods({ days, now }: Span): [ShopOrder[], ShopOrder[]] {
+    const start = daysStart(days, now);
     const orders = this.ordersSince(start - days * DAY).map((order) => ({ ...order, city: cityName(order.city) }));
-    return [orders.filter(({ at }) => at >= start), orders.filter(({ at }) => at < Date.now() - days * DAY)];
+    return [orders.filter(({ at }) => at >= start && at <= now), orders.filter(({ at }) => at < now - days * DAY)];
   }
 
   protected costs = (): Costs => JSON.parse(this.get('costs') ?? JSON.stringify(COSTS)) as Costs;
@@ -158,8 +162,9 @@ export class Stock extends Inbox {
     this.set('costs', JSON.stringify(costs));
   }
 
-  money(days: number) {
-    const [now, old] = this.periods(days);
+  money(span: Span) {
+    const { days } = span;
+    const [now, old] = this.periods(span);
     const [products, costs] = [this.products(), this.costs()];
     const [current, before] = [statement(now, products, costs, days), statement(old, products, costs, days)];
     const was = <Row extends { profit: number }>(row: Row, rows: Row[], same: (one: Row) => boolean) => ({ ...row, profitBefore: rows.find(same)?.profit ?? 0 });
@@ -172,15 +177,15 @@ export class Stock extends Inbox {
 
   // Cities and returns
 
-  cities(days: number) {
+  cities(span: Span) {
     const off = new Set(this.rows('SELECT city FROM no_cash').map(({ city }) => city));
-    return { samples: this.samplesOn(), rows: cityRows(...this.periods(days)).map((row) => ({ ...row, noCash: off.has(row.city) })) };
+    return { samples: this.samplesOn(), rows: cityRows(...this.periods(span)).map((row) => ({ ...row, noCash: off.has(row.city) })) };
   }
 
   /** `reasons` says why deliveries failed, by tracking number. */
-  city(name: string, days: number, reasons: Record<string, string>) {
+  city(name: string, span: Span, reasons: Record<string, string>) {
     const city = cityName(name);
-    const { products, ...rest } = cityDetail(this.periods(days)[0].filter((order) => order.city === city), reasons);
+    const { products, ...rest } = cityDetail(this.periods(span)[0].filter((order) => order.city === city), reasons);
     return { city, ...rest, products: products.map((row) => ({ ...row, name: productById(row.id)!.name })) };
   }
 
@@ -199,8 +204,8 @@ export class Stock extends Inbox {
     this.sql.exec(on ? 'INSERT OR IGNORE INTO no_cash VALUES (?)' : 'DELETE FROM no_cash WHERE city = ?', cityName(city));
   }
 
-  returns(days: number, reasons: Record<string, string>) {
-    const [now, old] = this.periods(days);
+  returns(span: Span, reasons: Record<string, string>) {
+    const [now, old] = this.periods(span);
     const [cost, costs] = [new Map(this.products().map((product) => [product.id, product.cost])), this.costs()];
     const lossOf = (order: ShopOrder) => returnLoss(order, (id) => cost.get(id)!, costs);
     const { products, savings, ...report } = returnsReport(now, reasons, lossOf);
@@ -213,23 +218,25 @@ export class Stock extends Inbox {
 
   // Why sales changed
 
-  dip(days: number) {
-    const [now, before] = this.periods(days);
+  dip(span: Span) {
+    const { days, now: end } = span;
+    const later = daysAfter(end);
+    const [now, before] = this.periods(span);
     const [products, costs] = [this.products(), this.costs()];
-    const shelf = this.shelves(days * 2, products);
+    const shelf = Object.fromEntries(Object.entries(this.shelves(days * 2 + later, products)).map(([id, list]) => [id, list.slice(0, list.length - later)]));
     const [prices, pricesBefore] = [averagePrices(now), averagePrices(before)];
-    const views = this.events(days * 2).filter(({ kind }) => kind === 'view');
+    const views = this.events(days * 2 + later).filter(({ kind, at }) => kind === 'view' && at <= end);
     /** Both times can only be compared when views were already counted at the start of the first one. */
-    const counted = views.length > 0 && views[0].at < Date.now() - days * 1.8 * DAY;
+    const counted = views.length > 0 && views[0].at < end - days * 1.8 * DAY;
     const seen = (id: string, from: number, to: number) => views.filter(({ product, at }) => product === id && at >= from && at < to).length;
-    const middle = Date.now() - days * DAY;
+    const middle = end - days * DAY;
     const change = salesChange(now, before);
     const rows = movers(statement(now, products, costs, days).products, statement(before, products, costs, days).products, Object.fromEntries(products.map(({ id }) => [id, {
       price: [pricesBefore[id] ?? 0, prices[id] ?? 0], out: [shelf[id].slice(0, -days), shelf[id].slice(-days)].map((list) => list.filter(({ out }) => out).length) as [number, number],
       views: counted ? [seen(id, 0, middle), seen(id, middle, Infinity)] : null,
     }])), days);
     return {
-      ...change, verdict: verdict(change, days), movers: rows, daily: this.overview(days).days, samples: this.samplesOn(),
+      ...change, verdict: verdict(change, days), movers: rows, daily: this.overview(span).days, samples: this.samplesOn(),
       onTheWay: now.filter(({ status }) => ON_THE_WAY.includes(status)).length, /** Set while views cannot be compared yet. */ viewsSince: counted ? null : istDate(views[0]?.at ?? Date.now()),
     };
   }

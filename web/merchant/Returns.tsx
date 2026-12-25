@@ -5,10 +5,10 @@ import { RETURN_COST } from '../../src/growth';
 import { REASONS, type returnsReport } from '../../src/parcels';
 import { api, useLive } from './api';
 import { DataTable, saveCsv } from './DataTable';
-import { Bars, Empty } from './kit';
+import { Bars, Empty, usePeriod } from './kit';
 import { useMe } from './me';
 import { pageFor } from './nav';
-import { Change, Count, DAYS, Do, Icon, Kpi, Loading, PageTitle, rupees, Tabs, Thumb } from './ui';
+import { Change, Count, Do, Icon, Kpi, Loading, PageTitle, rupees, Tabs, Thumb } from './ui';
 import './money.css';
 
 type Report = ReturnType<typeof returnsReport>;
@@ -36,14 +36,15 @@ function Saving({ one, noCash, reload }: { one: Data['savings'][number]; noCash:
 }
 
 export function Returns({ argument: _argument }: { argument: string }) {
-  const [days, setDays] = useState('30');
-  const { data, error, reload } = useLive<Data>(`ops/returns?days=${days}`);
+  const period = usePeriod();
+  const { days } = period;
+  const { data, error, reload } = useLive<Data>(`ops/returns?${period.query}`);
   if (!data) return <Loading error={error} />;
   const { total, before, products, cities, reasons, savings } = data;
   const { label, about } = pageFor('returns');
   return (
     <>
-      <PageTitle title={label} about={about}><Tabs label="Time" options={DAYS} chosen={days} onChoose={setDays} /></PageTitle>
+      <PageTitle title={label} about={about}>{period.picker}</PageTitle>
       <div className="kpis">
         <Kpi label="Parcels that came back" change={<Change now={total.returned} before={before.returned} good="down" />}><Count value={total.returned} format={(value) => String(Math.round(value))} /><small className="mo-of">{percent(total.returned, total.ended)} of all finished</small></Kpi>
         <Kpi label="Paid for the way back" change={<small>{rupees(RETURN_COST)} for each parcel</small>}><Count value={total.courier} format={rupees} /></Kpi>

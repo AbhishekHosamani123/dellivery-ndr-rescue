@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 import { dayWord } from '../../src/figures';
 import { show, type Chapter, type Figure, type OwnerReport as Report, type Table } from '../../src/insight-report';
 import { api, useLive } from './api';
-import { Modal, Note } from './kit';
+import { Modal, Note, usePeriod } from './kit';
 import { useMe } from './me';
 import { pageFor } from './nav';
 import { ReportChart } from './report-charts';
-import { Change, DAYS, Do, Icon, Loading, PageTitle, Tabs, toast } from './ui';
+import type { Range } from './ranges';
+import { Change, Do, Icon, Loading, PageTitle, Tabs, toast } from './ui';
 import './owner-report.css';
 
 interface Plan { every: 'week' | 'month' | null; next: number | null; email: string | null }
@@ -53,7 +54,7 @@ function ChapterView({ chapter: { id, title, text, figures = [], charts = [], ta
 
 const EVERY: [string, string][] = [['never', 'Not at all'], ['week', 'Every Monday'], ['month', 'On the 1st']];
 
-function ByEmail({ days, onClose }: { days: number; onClose: () => void }) {
+function ByEmail({ range, name, onClose }: { range: Range; name: string; onClose: () => void }) {
   const { data: plan, error, reload } = useLive<Plan>('ops/owner-report/plan');
   const choose = (every: string) => api('ops/owner-report/plan', 'PUT', { every: every === 'never' ? null : every }).then(reload, (problem: Error) => toast(problem.message, true));
   return (
@@ -62,7 +63,7 @@ function ByEmail({ days, onClose }: { days: number; onClose: () => void }) {
         <Note tone="warn" icon="mail" title="Your email is not connected yet"><p>Connect it once on the page <a href="#/email">Email</a>. After that, the shop can send you this report, now or every week. It goes only to your own address.</p></Note>
       ) : (
         <div className="paper-mail">
-          <div><h3>Now</h3><p className="muted">The last {days} days, to {plan.email}.</p><Do className="main" action={() => api('ops/owner-report/email', 'POST', { days })} done="The report is on its way to you."><Icon name="mail" />Send it now</Do></div>
+          <div><h3>Now</h3><p className="muted">{name}, to {plan.email}.</p><Do className="main" action={() => api('ops/owner-report/email', 'POST', range)} done="The report is on its way to you."><Icon name="mail" />Send it now</Do></div>
           <div><h3>By itself</h3><p className="muted">Every Monday you get the last 7 days. On the 1st you get the last 30 days.</p><Tabs label="How often" options={EVERY} chosen={plan.every ?? 'never'} onChoose={choose} />{plan.next && <p className="paper-next"><Icon name="clock" />The next one goes out on {time(plan.next)}.</p>}</div>
         </div>
       )}
@@ -85,16 +86,17 @@ const jump = (id: string) => document.getElementById(`paper-${id}`)?.scrollIntoV
 export function OwnerReport({ argument }: { argument: string }) {
   const { label, about } = pageFor('reports/owner');
   const { can } = useMe();
-  const [days, setDays] = useState('30');
+  const chosen = usePeriod();
+  const { days } = chosen;
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState('');
   const [mailing, setMailing] = useState(false);
   const reading = useReading(report);
   useEffect(() => {
     let wanted = true;
-    api<Report>(`ops/owner-report?days=${days}`).then((made) => { if (wanted) { setReport(made); setError(''); } }, (problem: Error) => wanted && setError(problem.message));
+    api<Report>(`ops/owner-report?${chosen.query}`).then((made) => { if (wanted) { setReport(made); setError(''); } }, (problem: Error) => wanted && setError(problem.message));
     return () => { wanted = false; };
-  }, [days]);
+  }, [chosen.query]);
   useEffect(() => { if (report && argument) jump(argument); }, [argument, !report]);
 
   if (!report) return <Loading error={error} />;
@@ -109,7 +111,7 @@ export function OwnerReport({ argument }: { argument: string }) {
   return (
     <>
       <PageTitle title={label} about={about}>
-        <Tabs label="Time" options={DAYS} chosen={days} onChoose={setDays} />
+        {chosen.picker}
         {can('POST', '/owner-report') && <button className="plain" onClick={() => setMailing(true)}><Icon name="mail" />Get it by email</button>}
         <button className="main" onClick={print}><Icon name="download" />Save as PDF</button>
       </PageTitle>
@@ -142,7 +144,7 @@ export function OwnerReport({ argument }: { argument: string }) {
           </footer>
         </article>
       </div>
-      {mailing && <ByEmail days={report.days} onClose={() => setMailing(false)} />}
+      {mailing && <ByEmail range={chosen.range} name={chosen.name} onClose={() => setMailing(false)} />}
     </>
   );
 }

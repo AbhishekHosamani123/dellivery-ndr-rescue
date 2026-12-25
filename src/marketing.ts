@@ -321,13 +321,14 @@ export class Marketing extends Customers {
   }
 
   /** Starting it checks the customers and the discounts again. */
-  async decide(id: number, decision: Decision, name: string): Promise<{ id: number } | string> {
+  /** `inShop`: nothing goes out by WhatsApp or email. */
+  async decide(id: number, decision: Decision, name: string, inShop = false): Promise<{ id: number } | string> {
     const everyone = await this.withKeys();
     // From here on nothing waits, so two clicks cannot start it twice.
     const waiting = this.proposals().find((one) => one.id === id && one.state === 'waiting');
     if (!waiting) return 'This proposal was decided already.';
     const input = this.proposalInput(id);
-    const made = decision.yes ? this.start({ ...input, people: decision.people ?? input.people }, { by: waiting.by, app: waiting.app, approved: name }, everyone) : { id };
+    const made = decision.yes ? this.start({ ...input, people: decision.people ?? input.people, ...(inShop && { whatsapp: false, email: false }) }, { by: waiting.by, app: waiting.app, approved: name }, everyone) : { id };
     if (typeof made === 'string') return made;
     this.sql.exec('UPDATE proposals SET state = ?, decided_by = ?, decided_at = ?, why = ?, note = ? WHERE id = ?', decision.yes ? 'approved' : 'rejected', name, Date.now(), decision.yes ? null : decision.why, decision.yes ? null : decision.note, id);
     await this.wake();

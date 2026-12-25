@@ -6,11 +6,11 @@ import { addDays } from '../../src/restock';
 import type { HistoryRow, Move, Why } from '../../src/stocklog';
 import { useLive } from './api';
 import { DataTable, saveCsv } from './DataTable';
-import { Note } from './kit';
+import { Note, usePeriod } from './kit';
 import { pageFor } from './nav';
 import { dayName } from './SalesChart';
 import { useScan } from './scan';
-import { DAYS, Icon, Kpi, Loading, PageTitle, rupees, Tabs, Thumb, when } from './ui';
+import { Icon, Kpi, Loading, PageTitle, rupees, Tabs, Thumb, when } from './ui';
 
 interface Data { samples: boolean; today: string; /** The day we began to write down every change. */ since: string; rows: HistoryRow[]; log: (Move & { name: string })[] }
 
@@ -37,10 +37,11 @@ function Strip({ row, today, since }: { row: HistoryRow; today: string; since: s
 }
 
 export function StockHistory() {
-  const [span, setSpan] = useState('30');
+  const period = usePeriod();
+  const { days: span } = period;
   const [show, setShow] = useState('all');
   const [whole, setWhole] = useState(false);
-  const { data, error } = useLive<Data>(`ops/stock/history?days=${span}`);
+  const { data, error } = useLive<Data>(`ops/stock/history?${period.query}`);
   if (!data) return <Loading error={error} />;
   const { rows, log, today, since } = data;
   const [out, low] = [rows.filter((row) => row.out), rows.filter((row) => row.low && !row.out)];
@@ -50,7 +51,7 @@ export function StockHistory() {
   const longest = Math.max(...rows.map(({ levels }) => levels.length));
   return (
     <>
-      <PageTitle title={label} about={about}><Tabs label="Time" options={DAYS} chosen={span} onChoose={setSpan} /></PageTitle>
+      <PageTitle title={label} about={about}>{period.picker}</PageTitle>
       <div className="kpis">
         <Kpi label="Sales lost while sold out">{rupees(rows.reduce((sum, row) => sum + row.lost, 0))}<small className="st-under">An estimate, from the usual pace</small></Kpi>
         <Kpi label="Products that sold out">{out.length}<small className="st-under">of {rows.length}</small></Kpi>

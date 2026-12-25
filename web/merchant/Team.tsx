@@ -1,7 +1,7 @@
 /** Who works in the shop, and what each person may do. */
 
 import { useState, type FormEvent } from 'react';
-import { may, ROLES, type Role } from '../../src/roles';
+import { may, ROLES, TEAM_ROLES, type Role } from '../../src/roles';
 import { api, useLive } from './api';
 import { DataTable } from './DataTable';
 import { Switch } from './kit';
@@ -10,7 +10,7 @@ import { Avatar, Badge, Copy, Do, Icon, Loading, PageTitle, toast, when } from '
 
 interface Member { id: string; name: string; role: Role; seen: number | null; open: number }
 const EVERY = Object.keys(ROLES) as Role[];
-const CHOICES = EVERY.filter((role) => role !== 'owner');
+const CHOICES = TEAM_ROLES;
 
 /** Work in the shop, with a request that it needs. The ticks come from the rule that the server itself uses. */
 const WORK: [label: string, method: string, path: string][] = [
@@ -33,16 +33,16 @@ const MayDo = () => (
   </section>
 );
 
-/** Off by default. */
+/** The demo entry. */
 function Guests() {
   const { data, reload } = useLive<{ on: boolean }>('guests');
   if (!data) return null;
-  const allow = async (on: boolean) => { await api('ops/team/guests', 'PUT', { on }); await reload(); toast(on ? 'Guests can look around now.' : 'Guests cannot get in any more.'); };
+  const allow = async (on: boolean) => { await api('ops/team/guests', 'PUT', { on }); await reload(); toast(on ? 'The demo is open.' : 'The demo is closed.'); };
   return (
     <section className="panel">
       <ul className="rows"><li>
-        <span><b>Let anyone look around without a login</b><small>They see the numbers, orders and campaigns, but no customer names, phone numbers or addresses, and they cannot change anything. Good for showing your shop to somebody.</small></span>
-        <Switch on={data.on} onChange={allow} label="Let anyone look around without a login" />
+        <span><b>Open the dashboard as a demo, without a login</b><small>Anyone can use it and connect an AI app. Real customers stay hidden. Only you can link WhatsApp or email, send messages out, change the team, or publish products and texts.</small></span>
+        <Switch on={data.on} onChange={allow} label="Open the dashboard as a demo, without a login" />
       </li></ul>
     </section>
   );

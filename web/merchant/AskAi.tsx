@@ -101,7 +101,7 @@ export function AskAi({ argument }: { argument: string }) {
             <ol className="connect-steps">
               <li><b>Copy the address of your shop</b><Copy text={ADDRESS} label="Copy address" /></li>
               <li><b>Add it to {chosen === 'other' ? 'your app' : app.name}</b><ul>{app.steps.map((step) => <li key={step}>{step}</li>)}</ul>{app.command && <Copy text={app.command} />}{app.site && <a className="plain" href={app.site} target="_blank" rel="noopener noreferrer"><Icon name="open" />Open {app.name}</a>}<small>{app.note} Menu names can change.</small></li>
-              <li><b>Log in and say what it may do</b><p>A page of this shop opens. {actor.id === GUEST.id ? 'It asks for a login, so a guest cannot finish this step.' : `Type ${actor.role === 'owner' ? 'your dashboard password' : 'your login code'}, then choose “look” or “make changes”.`}</p></li>
+              <li><b>Log in and say what it may do</b><p>A page of this shop opens. {actor.id === GUEST.id ? 'Choose “look” or “make changes”, then press “Connect to the demo, without a password”.' : `Type ${actor.role === 'owner' ? 'your dashboard password' : 'your login code'}, then choose “look” or “make changes”.`}</p></li>
               <li><b>Come back here</b><p>This page notices by itself when the app is connected.</p></li>
             </ol>
           </>

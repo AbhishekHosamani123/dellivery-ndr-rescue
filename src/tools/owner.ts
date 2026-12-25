@@ -5,7 +5,7 @@ import type { Briefing } from '../briefing.ts';
 import { CHAPTER_IDS, type OwnerReport } from '../insight-report.ts';
 import { KINDS, LONGEST, type MemoryKind } from '../memory.ts';
 import { GOALS, type Goals, type ScoreReport } from '../score.ts';
-import { DAYS, type Toolbox } from './kit.ts';
+import { DAYS, type Toolbox, query, TO } from './kit.ts';
 
 /** A chat reads long answers badly, and some apps cut them off. */
 const MOST = 7500;
@@ -44,8 +44,8 @@ const goal = (key: keyof Goals, about: string) => z.number().int().min(GOALS[key
 
 export function ownerTools({ tool, send }: Toolbox): void {
   tool('look', 'get_owner_report', 'In-depth report', 'The complete report about the shop with checked figures: the most important news, a text for every chapter, and next steps with what each may bring. Ask again with a chapter to get its figures, tables and charts.',
-    { days: DAYS, chapter: z.enum(CHAPTER_IDS as [string, ...string[]]).optional().describe('Leave it out to get the whole report. "next" is what the next 30 days may bring') },
-    async ({ days = 30, chapter }) => reportForAi(await send(`/owner-report?days=${days}`), chapter));
+    { days: DAYS, to: TO, chapter: z.enum(CHAPTER_IDS as [string, ...string[]]).optional().describe('Leave it out to get the whole report. "next" is what the next 30 days may bring') },
+    async ({ days = 30, to, chapter }) => reportForAi(await send(`/owner-report?${query({ days, to })}`), chapter));
 
   tool('look', 'get_briefing', 'Briefing of the day', 'Yesterday against a usual day, the five things to do first with their value in rupees, good news, what the AI did, and what is planned today.', {},
     async () => briefingForAi(await send('/briefing')));

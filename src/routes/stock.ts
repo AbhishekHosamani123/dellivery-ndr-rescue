@@ -4,7 +4,7 @@ import { Hono, type Context } from 'hono';
 import { productById } from '../catalogue.ts';
 import { istDate } from '../dates.ts';
 import type { Env } from '../desk.ts';
-import { body, daysIn, mainDesk, shop, whole, type Ops, type Words } from '../http.ts';
+import { body, spanIn, mainDesk, shop, whole, type Ops, type Words } from '../http.ts';
 import { cityName } from '../parcels.ts';
 import type { StockRow } from '../restock.ts';
 import { may } from '../roles.ts';
@@ -48,7 +48,7 @@ stock.put('/stock/plan/:id', async (c) => {
   return (await shop(c.env).setStockRule(c.req.param('id'), { lead, safety }, all === true)) ? c.json({ ok: true }) : c.json({ error: 'No such product.' }, 404);
 });
 
-stock.get('/stock/history', async (c) => c.json(await shop(c.env).stockHistory(daysIn(c))));
+stock.get('/stock/history', async (c) => c.json(await shop(c.env).stockHistory(spanIn(c))));
 
 stock.post('/stock/orders', async (c) => {
   const { lines, due } = await body(c);
@@ -67,9 +67,9 @@ stock.post('/stock/orders/:id/arrived', async (c) => {
 
 stock.delete('/stock/orders/:id', async (c) => ((await shop(c.env).cancelStock(Number(c.req.param('id')))) ? c.json({ ok: true }) : c.json({ error: 'These pieces have arrived, or the order is gone already.' }, 409)));
 
-stock.get('/cities', async (c) => c.json(await shop(c.env).cities(daysIn(c))));
+stock.get('/cities', async (c) => c.json(await shop(c.env).cities(spanIn(c))));
 
-stock.get('/cities/:city', async (c) => c.json(await shop(c.env).city(c.req.param('city'), daysIn(c), await failReasons(c.env))));
+stock.get('/cities/:city', async (c) => c.json(await shop(c.env).city(c.req.param('city'), spanIn(c), await failReasons(c.env))));
 
 stock.put('/cities/:city', async (c) => {
   const { noCash } = await body(c);
@@ -79,9 +79,9 @@ stock.put('/cities/:city', async (c) => {
   return c.json({ ok: true });
 });
 
-stock.get('/returns', async (c) => c.json(await shop(c.env).returns(daysIn(c), await failReasons(c.env))));
+stock.get('/returns', async (c) => c.json(await shop(c.env).returns(spanIn(c), await failReasons(c.env))));
 
-stock.get('/money', async (c) => c.json(await shop(c.env).money(daysIn(c))));
+stock.get('/money', async (c) => c.json(await shop(c.env).money(spanIn(c))));
 
 stock.put('/money/costs', async (c) => {
   const { courier, cash, packing, fixed } = await body(c);
@@ -91,7 +91,7 @@ stock.put('/money/costs', async (c) => {
   return c.json({ ok: true });
 });
 
-stock.get('/dip', async (c) => c.json(await shop(c.env).dip(daysIn(c))));
+stock.get('/dip', async (c) => c.json(await shop(c.env).dip(spanIn(c))));
 
 export const stockWords: Words = {
   stock: ({ method, id, what, body: sent }) => {

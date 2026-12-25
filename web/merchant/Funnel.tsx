@@ -6,10 +6,11 @@ import { duration, percent, type pathReport, type Report, type Source } from '..
 import { useLive } from './api';
 import { saveCsv } from './DataTable';
 import './insights.css';
-import { Bars, Empty, Note } from './kit';
+import { KEEP_DAYS } from '../../src/insights';
+import { Bars, Empty, Note, usePeriod } from './kit';
 import { pageFor } from './nav';
 import { ShortTable } from './ShortTable';
-import { askAi, Badge, Change, Count, DAYS, Icon, Loading, PageTitle, Tabs, Thumb } from './ui';
+import { askAi, Badge, Change, Count, Icon, Loading, PageTitle, Tabs, Thumb } from './ui';
 
 type Path = Report<typeof pathReport>;
 
@@ -35,7 +36,7 @@ function Advice({ days, people, before, weakest }: Path) {
   if (!weakest || !before) {
     return (
       <Note icon="gift" title={`${whole(people[2] - people[4])} people added something and did not order`}>
-        <p>{before ? 'No step got clearly weaker.' : 'Choose 7 or 30 days to see if a step got weaker.'} An offer reaches those of the last 7 days. <Why /></p>
+        <p>{before ? 'No step got clearly weaker.' : 'Choose 45 days or fewer to see if a step got weaker.'} An offer reaches those of the last 7 days. <Why /></p>
         <a className="main" href="#/campaigns/cart">Make them an offer</a>
       </Note>
     );
@@ -53,9 +54,10 @@ function Advice({ days, people, before, weakest }: Path) {
 }
 
 export function Funnel() {
-  const [days, setDays] = useState('30');
+  const period = usePeriod(KEEP_DAYS);
+  const { days } = period;
   const [only, setOnly] = useState('all');
-  const { data, error } = useLive<Path>(`ops/insights/funnel?days=${days}`);
+  const { data, error } = useLive<Path>(`ops/insights/funnel?${period.query}`);
   const { label, about } = pageFor('insights');
   if (!data) return <Loading error={error} />;
   const { people, before, weakest, products, time, sources, samples } = data;
@@ -64,7 +66,7 @@ export function Funnel() {
   const lift = offer ? percent(offer.ordered, offer.people) / percent(people[4] - offer.ordered, people[0] - offer.people) : 0;
   return (
     <>
-      <PageTitle title={label} about={about}><Tabs label="Time" options={DAYS} chosen={days} onChoose={setDays} /></PageTitle>
+      <PageTitle title={label} about={about}>{period.picker}</PageTitle>
       {!people[0] ? <section className="panel"><Empty icon="chart" title="Nobody visited the shop in this time"><p>Share the link to your shop. Every visit shows up here at once.</p><a className="main" href="/" target="_blank" rel="noopener">Open the shop</a></Empty></section> : <>
         <div className="in-advice"><Advice {...data} /></div>
         <section className="panel"><header><h2>Of 100 visitors, {percent(people[4], people[0]).toFixed(1)} order</h2>

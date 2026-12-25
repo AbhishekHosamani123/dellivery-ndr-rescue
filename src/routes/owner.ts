@@ -1,8 +1,8 @@
 /** The briefing, the shop's score, the owner report and the shop's memory. */
 
 import { Hono, type Context } from 'hono';
-import { istDate } from '../dates.ts';
-import { body, daysIn, shop, type Ops, type Words } from '../http.ts';
+import { istDate, readSpan } from '../dates.ts';
+import { body, spanIn, shop, type Ops, type Words } from '../http.ts';
 import { isKind, KINDS, memoryProblem, type Memory } from '../memory.ts';
 import { goalProblem, GOALS, type Goals } from '../score.ts';
 import type { Language } from '../understand.ts';
@@ -17,7 +17,7 @@ owner.get('/briefing', async (c) => {
 
 // Owner report
 
-owner.get('/owner-report', async (c) => c.json(await shop(c.env).ownerReport(daysIn(c))));
+owner.get('/owner-report', async (c) => c.json(await shop(c.env).ownerReport(spanIn(c))));
 
 /** When the report goes out by email, and to which address. */
 owner.get('/owner-report/plan', async (c) => c.json(await shop(c.env).reportPlan()));
@@ -32,11 +32,11 @@ owner.put('/owner-report/plan', async (c) => {
 });
 
 owner.post('/owner-report/email', async (c) => {
-  const { days } = await body(c);
-  if (days !== 7 && days !== 30 && days !== 90) return c.json({ error: 'Choose 7, 30 or 90 days.' }, 400);
+  const sent = await body(c);
+  const span = readSpan(Object.fromEntries(['from', 'to', 'days'].map((key) => [key, String(sent[key] ?? '')])));
   const store = shop(c.env);
   await store.setSite(new URL(c.req.url).origin);
-  const problem = await store.mailReport(days);
+  const problem = await store.mailReport(span);
   return problem ? c.json({ error: problem }, 409) : c.json({ ok: true });
 });
 
@@ -106,7 +106,7 @@ owner.delete('/memory/:id', async (c) => forPeople(c) ?? ((await shop(c.env).for
 
 /** The texts of the memory stay out of the activity log. */
 export const ownerWords: Words = {
-  'owner-report': ({ method, body: { every, days } }) => [method === 'POST' ? `Sent the owner report for ${days} days to the shop's email` : every ? `Planned the owner report by email, every ${every}` : 'Stopped the owner report by email', 'reports/owner'],
+  'owner-report': ({ method, body: { every, days } }) => [method === 'POST' ? `Sent the owner report${days ? ` for ${days} days` : ''} to the shop's email` : every ? `Planned the owner report by email, every ${every}` : 'Stopped the owner report by email', 'reports/owner'],
   score: () => ['Changed the goals for the month', 'reports/score'],
   memory: ({ method, body: { kind, accepted, active } }) => [
     method === 'DELETE' ? 'Deleted an entry from the shop memory'
