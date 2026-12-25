@@ -1,0 +1,39 @@
+/* Watchlist.tsx */
+.page > .wa-add { position: relative; z-index: 2; }
+.wa-add .search { max-width: none; }
+.wa-add ul { position: absolute; inset: calc(100% - 10px) 16px auto; display: grid; padding: 6px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; box-shadow: var(--lift); animation: pop var(--fast) var(--smooth); transform-origin: top; }
+.wa-add li button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 9px; border-radius: 9px; text-align: left; transition: background-color var(--quick); }
+.wa-add li button:hover:not(:disabled), .wa-add li button:focus-visible { background: var(--accent-wash); }
+.wa-add li span { flex: 1; }
+.wa-add li small { display: block; }
+.wa-add li > button > .icon { color: var(--accent); }
+.wa-add li i, .wa-card header i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--accent-wash); color: var(--accent); }
+.wa-first { justify-content: center; margin-top: 8px; }
+.wa-first .icon { width: 16px; height: 16px; margin: 0; padding: 0; background: none; }
+
+.wa-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 12px; margin-bottom: 12px; }
+.wa-card { display: flex; flex-direction: column; gap: 12px; animation: arrive var(--slow) var(--smooth) backwards; }
+.wa-card.panel > header { flex-wrap: nowrap; margin: 0; }
+.wa-card.panel > header a { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--ink); font-weight: 400; }
+.wa-card > header a:hover b { color: var(--accent); }
+.wa-card header small { display: block; }
+.wa-star { flex: none; align-self: flex-start; color: var(--accent); }
+.wa-star .icon { fill: currentColor; }
+
+.wa-sales p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px; min-height: 28px; }
+.wa-sales p b { font: 600 18px/1.5 var(--head); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.wa-sales p span:not(.change) { color: var(--soft); font-size: 13px; }
+.wa-chart { position: relative; height: 74px; margin: 4px 0; border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
+.wa-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.wa-chart path { vector-effect: non-scaling-stroke; }
+.wa-area { fill: var(--accent-wash); opacity: 0.7; }
+.wa-chart > i { position: absolute; width: 9px; height: 9px; margin: -4.5px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); transition: left 90ms linear, top 90ms linear; }
+.wa-before { display: flex; align-items: center; gap: 7px; }
+.wa-before i { width: 18px; border-top: 2px dashed #8a94a0; }
+
+.wa-wishes { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--edge); }
+.wa-lead { font-size: 13px; font-weight: 600; }
+.wa-wishes li:not(.wa-lead) { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.wa-wishes label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.wa-off span { color: var(--soft); }
+.wa-last { margin-top: auto; }
