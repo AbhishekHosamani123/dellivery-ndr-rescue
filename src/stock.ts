@@ -35,14 +35,21 @@ export class Stock extends Inbox {
   private shelves(days: number, products: LiveProduct[]): Record<string, ShelfDay[]> {
     const orders = this.ordersSince(daysStart(days));
     const moves = this.rows('SELECT * FROM stock_moves WHERE at >= ? ORDER BY id', daysStart(days)) as unknown as Move[];
-    const began = this.rows('SELECT MIN(at) AS at FROM orders WHERE sample <= ?', this.samplesOn() ? 1 : 0)[0].at as number | null;
+    const began = this.ordersSince(0)[0]?.at ?? Date.now();
     const added = new Map(this.rows('SELECT id, at FROM own_products').map((row) => [row.id as string, row.at as number]));
     const first = (id: string) => Math.min(added.get(id)!, ...moves.filter(({ product }) => product === id).map(({ at }) => at), ...orders.filter(({ lines }) => lines.some((line) => line.id === id)).map(({ at }) => at));
     const today = istDate(Date.now());
     return shelves(
-      products.map(({ id, stock, own }) => ({ id, stock, from: istDate(own ? first(id) : began ?? Date.now()) })), orders,
+      products.map(({ id, stock, own }) => ({ id, stock, from: istDate(own ? first(id) : began) })), orders,
       { since: Number(this.get('stock_log')), moves }, Array.from({ length: days }, (_, index) => addDays(today, index - days + 1)), LOW_STOCK,
     );
+  }
+
+  /** Tells every open dashboard when someone bought the last piece. Demo orders take nothing from the stock. */
+  protected override placed(order: ShopOrder): void {
+    super.placed(order);
+    if (!order.to) return;
+    for (const { id, name, stock } of this.products()) if (!stock && order.lines.some((line) => line.id === id)) this.tell({ title: `${name} is sold out`, detail: 'See how many to order.', link: `stock/plan/${id}`, tone: 'bad' });
   }
 
   /** Every product with its pace, the day it runs out, and one next step. */
@@ -94,8 +101,8 @@ export class Stock extends Inbox {
     return true;
   }
 
-  /** What was ordered and has not arrived yet. */
-  private coming = () => this.rows('SELECT id, at, product, pieces, due FROM stock_orders WHERE arrived IS NULL ORDER BY due, id')
+  /** What was ordered and has not arrived yet. A product can be deleted while its pieces are on the way. */
+  private coming = () => this.rows('SELECT id, at, product, pieces, due FROM stock_orders WHERE arrived IS NULL AND product IN (SELECT id FROM products) ORDER BY due, id')
     .map((row) => ({ id: row.id as number, at: row.at as number, product: row.product as string, pieces: row.pieces as number, due: row.due as string }));
 
   orderStock(lines: { id: string; pieces: number }[], due: string): boolean {

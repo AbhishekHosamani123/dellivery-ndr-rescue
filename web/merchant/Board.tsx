@@ -4,11 +4,24 @@ import { useCallback, useState } from 'react';
 import type { OrderStatus } from '../../src/orders';
 import { api, useLive } from './api';
 import { useMe } from './me';
+import { nextStep } from './order';
 import { OrderDrawer, StepButton } from './Orders';
 import { Avatar, Icon, itemNames, Loading, PageTitle, rescueText, rupees, STATUS, Tabs, Thumb, toast, when, type Order } from './ui';
 
 const COLUMNS: OrderStatus[] = ['new', 'packed', 'shipped', 'failed', 'delivered'];
 interface List { rows: Order[]; counts: Partial<Record<OrderStatus, number>>; total: number }
+
+function Card({ order, step, onOpen, onDone }: { order: Order; step?: OrderStatus; onOpen: () => void; onDone: () => unknown }) {
+  const rescue = rescueText(order);
+  return (
+    <>
+      <button className="card-open" onClick={onOpen}><Thumb id={order.lines[0].id} /><span><b>{itemNames(order)}</b><small>{order.city}</small><small>{order.id}</small></span></button>
+      {rescue && <small className={`rescue ${nextStep(order) ?? ''}`}>{rescue}</small>}
+      <div><b>{rupees(order.total)}</b><small>{when(order.at)}</small>{order.assigned && <span title={order.assigned.name}><Avatar name={order.assigned.name} /></span>}</div>
+      {step && <StepButton order={order} status={step} className="small" onDone={onDone} />}
+    </>
+  );
+}
 
 export function Board() {
   const { can } = useMe();
@@ -50,10 +63,7 @@ export function Board() {
               <ul>
                 {rows.slice(0, 15).map((order) => (
                   <li key={order.id} draggable={mayChange} className={held?.id === order.id ? 'held' : ''} onDragStart={(event) => { event.dataTransfer.setData('text/plain', order.id); event.dataTransfer.effectAllowed = 'move'; setHeld(order); }} onDragEnd={() => { setHeld(null); setOver(''); }}>
-                    <button className="card-open" onClick={() => setOpen(order.id)}><Thumb id={order.lines[0].id} /><span><b>{itemNames(order)}</b><small>{order.city}</small><small>{order.id}</small></span></button>
-                    {rescueText(order) && <small className="rescue">{rescueText(order)}</small>}
-                    <div><b>{rupees(order.total)}</b><small>{when(order.at)}</small>{order.assigned && <span title={order.assigned.name}><Avatar name={order.assigned.name} /></span>}</div>
-                    {mayChange && order.next[0] && (status !== 'failed' || order.rescue?.rescued) && <StepButton order={order} status={order.next[0]} className="small" onDone={reload} />}
+                    <Card order={order} step={mayChange ? nextStep(order) : undefined} onOpen={() => setOpen(order.id)} onDone={reload} />
                   </li>
                 ))}
                 {!rows.length && <li className="none"><Icon name="check" />Nothing here</li>}

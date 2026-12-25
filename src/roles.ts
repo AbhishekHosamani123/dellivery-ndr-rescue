@@ -13,8 +13,8 @@ export interface Actor { id: string; name: string; role: Role; /** The AI app th
 export const OWNER: Actor = { id: 'owner', name: 'Owner', role: 'owner' };
 
 /** The first part of each route that the order team uses. */
-const ORDER_TEAM = ['me', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox'];
-const ORDER_TEAM_CHANGES = ['orders', 'shipments', 'conversations', 'contact-next', 'tasks', 'connections', 'inbox'];
+const ORDER_TEAM = ['me', 'live', 'orders', 'shipments', 'conversations', 'contact-next', 'metrics', 'tasks', 'products', 'brands', 'connections', 'stock', 'inbox'];
+const ORDER_TEAM_CHANGES = ['orders', 'shipments', 'conversations', 'contact-next', 'tasks', 'connections', 'inbox', 'ask'];
 /** The owner's own accounts. */
 const OWNER_ONLY = ['whatsapp', 'email'];
 
@@ -27,5 +27,5 @@ export function may(role: Role, method: string, path: string): boolean {
   if (area === 'contacts') return role === 'manager'; // Phone numbers, email and home addresses.
   if (role === 'manager') return looks || !OWNER_ONLY.includes(area);
   if (role === 'orders') return (looks ? ORDER_TEAM : ORDER_TEAM_CHANGES).includes(area);
-  return looks || area === 'connections';
+  return looks || area === 'connections' || area === 'ask'; // The chat runs each tool with this role again.
 }
