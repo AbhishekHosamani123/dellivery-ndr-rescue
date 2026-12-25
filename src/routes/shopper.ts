@@ -2,7 +2,6 @@
 
 import { Hono, type Context } from 'hono';
 import { maskContacts } from '../address.ts';
-import { chooseProducts } from '../advice.ts';
 import { productById, sizesOf, type CartLine } from '../catalogue.ts';
 import { readDetails, type Contact } from '../contacts.ts';
 import type { Env } from '../desk.ts';
@@ -197,17 +196,4 @@ export async function failDelivery(c: Context<App>) {
 shopper.post('/orders/:id/fail', async (c, next) => {
   if ((await shop(c.env).order(c.req.param('id')))?.sample) return next();
   return failDelivery(c);
-});
-
-/** Finds products for a wish the shop's own search did not understand. The model may only choose from the catalogue. */
-shopper.post('/ask', async (c) => {
-  const text = await readText(c);
-  if (!text) return c.json({ error: 'Please type a message.' }, 400);
-  if (!(await shop(c.env).allow('search', visitor(c)))) return c.json({ ids: [] });
-  const products = (await shop(c.env).products()).filter((product) => !product.hidden && product.stock);
-  try {
-    return c.json({ ids: await chooseProducts(c.env.AI, text, products) });
-  } catch {
-    return c.json({ ids: [] });
-  }
 });

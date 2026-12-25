@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import './assistant.css';
+import { callMe } from './Call';
 import { keepOpen, wasOpen } from './conversation';
 import { Icon } from './media';
 import { Head, onPhone, Sign } from './panel';
@@ -94,7 +95,7 @@ export function Assistant({ open, chat, onToggle, onProduct, onShopping }: {
       <section className={`sa-panel ${open ? 'is-open' : ''}`} aria-label="Shopi assistant" inert={!open} onKeyDown={(event) => event.key === 'Escape' && close()}>
         <Shopi open={open} hidden={!!chat} onClose={close} onProduct={onProduct} />
         {chat && <div className="sa-side">
-          <Head icon="truck" name="Dellivery" tag="AI agent" text="About your failed delivery" onClose={close}><button onClick={onShopping}>Shop</button></Head>
+          <Head icon="truck" name="Dellivery" tag="AI agent" text="About your failed delivery" onClose={close}><button onClick={() => callMe(chat)}>Talk</button><button onClick={onShopping}>Shop</button></Head>
           <DeliveryChat key={chat} id={chat} open={open} />
         </div>}
       </section>

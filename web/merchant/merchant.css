@@ -60,7 +60,7 @@ em { font-style: normal; }
 /* Nothing to list yet: two empty cards with the page's icon in front */
 .nothing { display: grid; justify-items: center; gap: 4px; padding: 38px 16px; text-align: center; color: var(--soft); grid-column: 1 / -1; }
 .nothing::before { content: ''; width: 138px; height: 74px; margin-bottom: -68px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 138 74' fill='none' stroke-linecap='round'%3E%3Cg fill='%23fff' stroke='%23d9d4ee' stroke-width='1.5'%3E%3Crect x='16' y='14' width='56' height='44' rx='8' transform='rotate(-10 44 36)'/%3E%3Crect x='66' y='14' width='56' height='44' rx='8' transform='rotate(10 94 36)'/%3E%3C/g%3E%3Cg stroke='%23e4e0f4' stroke-width='4'%3E%3Cpath d='M24 32l14-2.5M26 43l10-1.8M101 25l13 2.4M103 36l9 1.7'/%3E%3C/g%3E%3Cg fill='%23c9c2e8'%3E%3Ccircle cx='10' cy='16' r='2.5'/%3E%3Ccircle cx='128' cy='60' r='2.5'/%3E%3Ccircle cx='69' cy='5' r='2'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; animation: pop var(--slow) var(--smooth); }
-.nothing .icon { position: relative; width: 48px; height: 48px; margin-bottom: 14px; padding: 13px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); box-shadow: 0 0 0 5px #fff; }
+.nothing > .icon { position: relative; width: 48px; height: 48px; margin-bottom: 14px; padding: 13px; border-radius: 50%; background: var(--accent-wash); color: var(--accent); box-shadow: 0 0 0 5px #fff; }
 .nothing b { color: var(--ink); font-size: 15px; }
 kbd { padding: 1px 6px; border: 1px solid var(--edge-2); border-radius: 5px; background: #fff; font: 500 11.5px/1.5 Figtree, sans-serif; color: var(--soft); white-space: nowrap; }
 
