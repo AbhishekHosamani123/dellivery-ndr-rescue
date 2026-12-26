@@ -19,6 +19,7 @@ import { Listing } from './Listing';
 import { Icon, Photo } from './media';
 import { belongs, kindName, KINDS, NAV } from './names';
 import { OrderPage, Orders } from './Orders';
+import { Demo } from './Demo';
 import { Page, PAGES } from './Pages';
 import { ProductPage } from './ProductPage';
 import { QuickView } from './QuickView';
@@ -112,6 +113,9 @@ export function App() {
   else if (page === 'order' || page === 'invoice') {
     title = page === 'order' ? `Order ${argument}` : `Invoice ${argument}`;
     content = page === 'order' ? <OrderPage key={argument} id={argument} whatsapp={whatsapp} onChat={openChat} onAsk={ask} /> : <Invoice id={argument} />;
+  } else if (page === 'demo') {
+    title = 'The demo';
+    content = <Demo />;
   } else if (PAGES[page]) content = <Page page={page} whatsapp={whatsapp} onAsk={() => ask()} />;
   else {
     title = 'Page not found';

@@ -106,7 +106,7 @@ export function Header({ route }: { route: Route }) {
   return (
     <header className="shop-header">
       <div className="strip">
-        <a href={REPO}>Source code</a>
+        <div><a href="#/demo"><b>Watch the demo</b></a><a href={REPO}>Source code</a></div>
         <span>Free delivery on orders from {rupees(FREE_FROM)}</span>
         <a href="/console">Merchant dashboard</a>
       </div>

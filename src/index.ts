@@ -26,6 +26,7 @@ import { owner, ownerWords } from './routes/owner.ts';
 import { products, productsPublic, productsWords } from './routes/products.ts';
 import { failDelivery, shopper } from './routes/shopper.ts';
 import { stock, stockWords } from './routes/stock.ts';
+import { video } from './routes/video.ts';
 import { whatsapp, whatsappPublic, whatsappWords } from './routes/whatsapp.ts';
 import type { Call } from './tools.ts';
 
@@ -399,7 +400,7 @@ for (const part of [askRoutes(callAs), automation, cash, email, inbox, insights,
 app.route('/api/ops', ops);
 app.route('/api/shop', shopper);
 app.route('/api/shop', assistant);
-for (const part of [emailPublic, marketingPublic, productsPublic, whatsappPublic]) app.route('/', part);
+for (const part of [emailPublic, marketingPublic, productsPublic, video, whatsappPublic]) app.route('/', part);
 app.route('/authorize', authorize);
 
 // The TMS calls this for ndr.created. The content is not trusted: it only makes us check the feed now.

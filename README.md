@@ -6,6 +6,9 @@
 
 Built for India AI Open 2026, Round 2 (Forward Deployed Engineer, Build). The assigned problem, **Dellivery NDR Rescue**, is the rescue agent, with its ops console under **Orders → Failed deliveries**.
 
+[![Watch the 10-minute demo](web/public/demo.jpg)](https://dellivery-ndr-rescue.two27.workers.dev/#/demo)
+
+- **Demo video (10 minutes):** https://dellivery-ndr-rescue.two27.workers.dev/#/demo
 - **Shop:** https://dellivery-ndr-rescue.two27.workers.dev
 - **Merchant dashboard:** https://dellivery-ndr-rescue.two27.workers.dev/console
 - **Documents:** [discovery note](docs/discovery.md) and [architecture](ARCHITECTURE.md)
@@ -111,7 +114,7 @@ POST /api/eval/conversations/{id}/messages   {"text"}                ->  {"messa
 
 | Check | Result |
 |---|---|
-| Automatic tests | 828 of 828 |
+| Automatic tests | 832 of 832 |
 | Every dashboard page read as the demo merchant, on a local copy with a marked customer | 72 routes read, no name, number or address found |
 | A campaign on a local copy, with a stand-in for WhatsApp and a test mail server: proposal, approval, one WhatsApp, one email, order with the code, STOP | All steps passed |
 | Shop data made by the version before, opened by the new one | All orders kept |
@@ -142,6 +145,8 @@ The shop follows the design and workflow of an earlier project of mine, [Shopi](
 Product photos are from [Burst by Shopify](https://www.shopify.com/stock-photos), which are free to use under the [Burst licence](https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved). [CREDITS.md](web/public/photos/CREDITS.md) lists the original of each one. The shop's animations are plain CSS and browser APIs, with no animation library, and they switch off when a visitor asks for reduced motion.
 
 The split-flap board on the start page is [React Bits](https://reactbits.dev) SplitFlapText ([licence](web/react-bits/LICENSE.md)). `.mcp.json` and `components.json` connect Claude Code on Windows to the React Bits registry. The app does not need them.
+
+The demo video is not in the repository. `node eval/film.mjs demo.mp4 --remote` cuts it into pieces and puts them in KV; without `--remote` it goes into the local copy. `/demo.mp4` puts the pieces together again.
 
 ## Known limits
 

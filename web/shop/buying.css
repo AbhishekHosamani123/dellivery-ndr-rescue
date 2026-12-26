@@ -236,3 +236,12 @@
   .invoice-buttons { display: none; }
   .invoice { max-width: none; border: 0; padding: 0; }
 }
+
+/* The film of the project */
+.demo-film { max-width: 1080px; margin: 0 auto; padding-top: 16px; display: grid; gap: 18px; }
+.demo-film h1, .demo-film p { margin: 0; }
+.demo-film video { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 18px; background: #120b2e; }
+.demo-parts { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo-parts button { padding: 10px 16px; border: 0; border-radius: 12px; background: var(--wash); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.demo-parts button:hover { background: var(--tint); }
+.demo-parts b { color: var(--blue-text); font-variant-numeric: tabular-nums; }
